@@ -55,6 +55,31 @@ test('concurrent checkout serializes duplicates and competing stock deductions a
     const reversed=await Promise.all([reverse(one),reverse(two)]);
     assert.deepEqual(reversed[0].rows,reversed[1].rows);
     assert.equal((await owner.query('select quantity from public.stock')).rows[0].quantity,'1.000');
+    // Public beta additions: concurrent identical paid receipts and cash expenses.
+    const paidPurchase=db=>db.query("select public.purchase_settled($1,$2,$3,$4,'PAID',$5,current_date,100,'cash') id",
+      [business,store,'71000000-0000-0000-0000-000000000001',supplier,JSON.stringify([{product_id:product,quantity:1,total:100}])]);
+    const paid=await Promise.all([paidPurchase(one),paidPurchase(two)]);
+    assert.deepEqual(paid[0].rows,paid[1].rows);
+    const expense=db=>db.query("select public.expense_paid($1,$2,$3,20,'Beta expense','cash') id",
+      [business,store,'71000000-0000-0000-0000-000000000002']);
+    assert.deepEqual(...(await Promise.all([expense(one),expense(two)])).map(r=>r.rows));
+    assert.equal((await owner.query('select count(*)::int n from public.expenses')).rows[0].n,1);
+    const onboard=db=>db.query("select public.onboard_business($1,'Concurrent beta','Main','grocery','','piece','Register') id",
+      ['71000000-0000-0000-0000-000000000003']);
+    assert.deepEqual(...(await Promise.all([onboard(one),onboard(two)])).map(r=>r.rows));
+    assert.equal((await owner.query('select count(*)::int n from public.businesses')).rows[0].n,2);
+    // Hold the repayment transaction open: closing must wait rather than omit the cash.
+    await one.query('begin');
+    await one.query("select public.repay_debt_at_store($1,$3,gen_random_uuid(),$2,10,'Locked repayment','cash')",[business,purchased[0].rows[0].id,store]);
+    await two.query("set statement_timeout='150ms'");
+    await assert.rejects(two.query('select public.change_shift($1,$2,0,true)',[business,store]),/statement timeout/);
+    await one.query('commit');
+    await two.query('set statement_timeout=0');
+    const drawer=(await owner.query("select public.dashboard_cash($1,$2,now()-interval '1 hour',now()+interval '1 hour') d",[business,store])).rows[0].d.cash;
+    await two.query('select public.change_shift($1,$2,$3,true)',[business,store,drawer]);
+    assert.equal((await owner.query('select cash_variance from public.shifts where business_id=$1',[business])).rows[0].cash_variance,'0');
+    assert.deepEqual((await expense(one)).rows,(await expense(two)).rows);
+
   } finally {
     await Promise.all(clients.map(db => db.end()));
   }

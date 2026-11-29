@@ -11,12 +11,12 @@ const copy={
  en:['Credit sale return','Full return','Partial return','Quantity','Reason','Refund method','Cash','Card','Transfer','Confirm','Server confirmed the return. Stock and debt have been updated.','Return unconfirmed. Retry this request.','Connect to the internet.','Retry','Cancel','Outcome unknown. Retry will use the same operation.'],
 } as const;
 type Intent={id:string;product:string|null;quantity:number|null;reason:string;method:string};
-export function CreditReturns({client,business,user,sale,items,returned,lang,done}:{
- client:SupabaseClient;business:string;user:string;sale:string;items:Line[];returned:Returned[];lang:Language;done:()=>void;
+export function CreditReturns({client,business,user,sale,items,returned,completed,lang,done}:{
+ client:SupabaseClient;business:string;user:string;sale:string;items:Line[];returned:Returned[];completed:boolean;lang:Language;done:()=>void;
 }){
  const t=copy[lang];
  const key='tovarix.credit-return.'+user+'.'+business+'.'+sale;
- const [intent,setIntent]=useState<Intent|null>(()=>{try{return JSON.parse(sessionStorage.getItem(key)??'null');}catch{return null;}});
+ const [intent,setIntent]=useState<Intent|null>(()=>{try{return JSON.parse(localStorage.getItem(key)??sessionStorage.getItem(key)??'null');}catch{return null;}});
  const [busy,setBusy]=useState(false);
  const [status,setStatus]=useState(intent?t[15]:'');
  const [success,setSuccess]=useState(false);
@@ -30,6 +30,8 @@ export function CreditReturns({client,business,user,sale,items,returned,lang,don
    if(!navigator.onLine){setStatus(t[12]);return;}
    sending.current=true;setBusy(true);setStatus('');
    try{
+     localStorage.setItem(key,JSON.stringify(value));
+     sessionStorage.removeItem(key);
      const args={p_business:business,p_sale:sale,p_request:value.id,p_reason:value.reason,p_method:value.method};
      const result=value.product
        ?await client.rpc('partial_credit_return',{...args,p_product:value.product,p_quantity:value.quantity})
@@ -38,7 +40,7 @@ export function CreditReturns({client,business,user,sale,items,returned,lang,don
      const summary=await client.rpc('credit_return_result',{p_business:business,p_request:value.id});
      if(summary.error)throw summary.error;
      setAmounts(summary.data);
-     sessionStorage.removeItem(key);setIntent(null);setSuccess(true);setStatus(t[10]);done();
+     localStorage.removeItem(key);sessionStorage.removeItem(key);setIntent(null);setSuccess(true);setStatus(t[10]);done();
    }catch{setStatus(t[11]);}finally{sending.current=false;setBusy(false);}
  }
  function submit(event:FormEvent<HTMLFormElement>){
@@ -47,11 +49,11 @@ export function CreditReturns({client,business,user,sale,items,returned,lang,don
    const fields=new FormData(event.currentTarget);
    const value:Intent={id:crypto.randomUUID(),product:product||null,quantity:product?Number(fields.get('quantity')):null,
      reason:String(fields.get('reason')).trim(),method:String(fields.get('method'))};
-   try{sessionStorage.setItem(key,JSON.stringify(value));}catch{setStatus(t[11]);return;}
+   try{localStorage.setItem(key,JSON.stringify(value));}catch{setStatus(t[11]);return;}
    setIntent(value);void send(value);
  }
  return <details><summary>{t[0]}</summary>
-   {!success&&!intent&&<form onSubmit={submit}>
+   {!success&&!intent&&!completed&&<form onSubmit={submit}>
      <select aria-label={t[0]} value={product} onChange={event=>setProduct(event.target.value)}>
        {!returned.length&&<option value="">{t[1]}</option>}
        <option value="" disabled={returned.length>0}>{t[2]}</option>
@@ -66,6 +68,6 @@ export function CreditReturns({client,business,user,sale,items,returned,lang,don
    {intent&&<><p>{intent.reason} · {intent.quantity??t[1]} · {intent.method}</p><button disabled={busy} onClick={()=>void send(intent)}>{t[13]}</button></>}
    {amounts&&<p>{({uz:'Qarz bekor qilindi / qaytarilgan pul',ru:'Долг сторнирован / деньги возвращены',en:'Debt reversed / money refunded'})[lang]}
      {' · '}{BigInt(amounts.reversed).toLocaleString(lang)} / {BigInt(amounts.refunded).toLocaleString(lang)} UZS</p>}
-   {status&&<p role="status">{status}</p>}
+   {(status||completed)&&<p role="status">{status||t[10]}</p>}
  </details>;
 }

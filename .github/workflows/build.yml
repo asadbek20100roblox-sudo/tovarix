@@ -85,3 +85,25 @@ jobs:
           name: tovarix-v0.6.0-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+  beta-flows:
+    runs-on: ubuntu-latest
+    # Auth tests use disposable local credentials and never a hosted project.
+    env:
+      VITE_SUPABASE_URL: ''
+      VITE_SUPABASE_PUBLISHABLE_KEY: ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: bash scripts/test-beta-flows.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tovarix-v0.6.0-beta-screens
+          path: /tmp/tovarix-beta-screens
+          if-no-files-found: warn

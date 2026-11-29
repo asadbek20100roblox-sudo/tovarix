@@ -12,7 +12,7 @@ test('CONTROL alias requires service access and a confirmed bound owner, with a 
     await assert.rejects(resolve(), /permission denied/);
     await db.exec('set role service_role');
     assert.equal(await resolve(), null);
-    await db.exec(`reset role; update auth.users set email='synthetic@example.com' where id='${user(1)}';
+    await db.exec(`reset role; update auth.users set email='synthetic@example.com',email_confirmed_at=null where id='${user(1)}';
       insert into commerce_private.platform_admins(user_id,role,login_alias) values('${user(1)}','SUPER_ADMIN','ADMIN63');
       set role service_role`);
     assert.equal(await resolve(), null);

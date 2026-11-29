@@ -8,6 +8,7 @@ import { importLegacySale, listSales, removeSale, saveSale } from './sale-queue'
 import type { QueueEntry } from './sale-queue';
 import { Barcode, CreditCard, LogOut, Moon, Package, Plus, RotateCw, Search, ShoppingCart, Sun, Wallet } from 'lucide-react';
 import { CustomerDebts, debtTitle } from './CustomerDebts';
+import { operationIntent, resolveIntent, operationDraft } from './operation-intent';
 import { AccountAccess } from './AccountAccess';
 import { AppNavigation, Brand } from './AppNavigation';
 import { CreditReturns } from './CreditReturns';
@@ -135,6 +136,10 @@ export function Workspace({ client }: { client: SupabaseClient }) {
 }
 
 function BusinessPicker({ client, user, lang, profile }: { client: SupabaseClient; user: string; lang: Language; profile: string }) {
+  const creating = useRef(false);
+  const [createBusy, setCreateBusy] = useState(false);
+  const onboardingKey = 'tovarix.onboarding.' + user;
+  const [onboardingDraft] = useState(() => operationDraft<Record<string,string>>(onboardingKey));
   const [businesses, setBusinesses] = useState<(Named & { owner_id?: string })[]>(() => load('tovarix.cache.' + user + '.businesses', []));
   const [business, setBusiness] = useState(() => businesses[0]?.id ?? '');
   const [stores, setStores] = useState<Named[]>(() => load('tovarix.cache.' + user + '.stores.' + business, []));
@@ -201,12 +206,22 @@ function BusinessPicker({ client, user, lang, profile }: { client: SupabaseClien
     e.preventDefault();
     const form = e.currentTarget;
     const data = new FormData(form);
-    const { error } = await client.rpc('open_business_v04', {
-      p_name: data.get('name'), p_store: data.get('store'), p_type: data.get('businessType'),
-      p_address: data.get('businessAddress'), p_unit: data.get('unit'), p_register: data.get('register'),
-    });
-    setError(error?.message ?? '');
-    if (!error) { form.reset(); refresh(n => n + 1); }
+    if (creating.current) return;
+    if (!navigator.onLine) { setError(({uz:'Internetga ulaning.',ru:'Подключитесь к интернету.',en:'Connect to the internet.'})[lang]); return; }
+    creating.current = true; setCreateBusy(true); setError('');
+    try {
+      const payload = {
+        p_name: String(data.get('name')), p_store: String(data.get('store')), p_type: String(data.get('businessType')),
+        p_address: String(data.get('businessAddress')), p_unit: String(data.get('unit')), p_register: String(data.get('register')),
+      };
+      const request = operationIntent(onboardingKey,payload);
+      const { error } = await client.rpc('onboard_business', { ...payload, p_request: request });
+      resolveIntent(onboardingKey,error);
+      if (error) throw error;
+      form.reset(); refresh(n => n + 1);
+    } catch {
+      setError(({uz:'Korxona yaratilmadi yoki natija tasdiqlanmadi. Avvalgi ma’lumotlarni o‘zgartirmasdan qayta urinib ko‘ring.',ru:'Создание не подтверждено. Повторите запрос с прежними данными.',en:'Creation was not confirmed. Retry with the original details.'})[lang]);
+    } finally { creating.current = false; setCreateBusy(false); }
   }
 
   const businessTypes = ['supermarket','grocery','electronics','apparel','wholesale','construction','auto','cosmetics','pharmacy','other'];
@@ -239,17 +254,17 @@ function BusinessPicker({ client, user, lang, profile }: { client: SupabaseClien
     </div>
     {business && store && <Operations key={business + store} {...{ client, user, business, store, stores, lang, refresh, profile: membership?.business === business && membership.name || profile, role, owner }} member={membership?.business===business ? membership : null} />}
     <details><summary>{t[27]}</summary><form onSubmit={e => void create(e)}>
-      <input name="name" aria-label={t[6]} placeholder={t[6]} required maxLength={200} />
-      <input name="store" aria-label={t[7]} placeholder={t[7]} required maxLength={200} />
-      <input name="businessAddress" maxLength={250} aria-label={orgCopy[0]} placeholder={orgCopy[0]} />
-      <select name="businessType" aria-label={orgCopy[1]} defaultValue="other">
+      <input name="name" defaultValue={onboardingDraft?.p_name} aria-label={t[6]} placeholder={t[6]} required maxLength={200} />
+      <input name="store" defaultValue={onboardingDraft?.p_store} aria-label={t[7]} placeholder={t[7]} required maxLength={200} />
+      <input name="businessAddress" defaultValue={onboardingDraft?.p_address} maxLength={250} aria-label={orgCopy[0]} placeholder={orgCopy[0]} />
+      <select name="businessType" aria-label={orgCopy[1]} defaultValue={onboardingDraft?.p_type ?? "other"}>
         {businessTypes.map((type,index) => <option key={type} value={type}>{orgCopy[4 + index]}</option>)}
       </select>
-      <select name="unit" aria-label={orgCopy[2]} defaultValue="piece">
+      <select name="unit" aria-label={orgCopy[2]} defaultValue={onboardingDraft?.p_unit ?? "piece"}>
         {['piece','kg','l','m'].map((unit,index) => <option key={unit} value={unit}>{orgCopy[14 + index]}</option>)}
       </select>
-      <input name="register" maxLength={100} aria-label={orgCopy[3]} placeholder={orgCopy[3]} />
-      <button>{t[27]}</button>
+      <input name="register" defaultValue={onboardingDraft?.p_register} maxLength={100} aria-label={orgCopy[3]} placeholder={orgCopy[3]} />
+      <button disabled={createBusy} aria-busy={createBusy}>{t[27]}</button>
     </form></details>
   </>;
 }
@@ -316,7 +331,9 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
   const [staff, setStaff] = useState<Staff[]>([]);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const purchaseSending=useRef(false);
-  const [purchaseRows, setPurchaseRows] = useState(1);
+  const [purchaseDraft] = useState(() => operationDraft<{p_supplier:string;p_reference:string;p_lines:{product_id:string;quantity:number;total:number}[];p_due:string;p_paid:number;p_method:string}>('tovarix.purchase-request.beta.'+scope));
+  const [expenseDraft] = useState(() => operationDraft<{p_amount:number;p_description:string;p_method:string}>('tovarix.expense-request.'+scope));
+  const [purchaseRows, setPurchaseRows] = useState(purchaseDraft?.p_lines.length ?? 1);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [shiftSummary, setShiftSummary] = useState<ShiftSummary | null>(null);
   const [billing, setBilling] = useState<Billing | null>(null);
@@ -500,13 +517,26 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
   async function mutate(e: FormEvent<HTMLFormElement>, operation: (data: FormData) => PromiseLike<{ error: unknown }>) {
     e.preventDefault();
     const form = e.currentTarget;
+    if (form.dataset.submitting === 'true') return;
+    form.dataset.submitting = 'true';
+    form.setAttribute('aria-busy','true');
+    const buttons=Array.from(form.querySelectorAll<HTMLButtonElement>('button:not([type]),button[type="submit"]'));
+    const disabled=buttons.map(button=>button.disabled);
+    buttons.forEach(button=>{button.disabled=true;});
     setError('');
     try {
       const result = await operation(new FormData(form));
       if (result.error) throw result.error;
       form.reset();
       reload(n => n + 1);
-    } catch (err) { setError(explain(err)); }
+    } catch (err) { setError(/pending operation mismatch/.test(explain(err))
+      ? ({uz:'Natijasi tasdiqlanmagan so‘rov mavjud. Avvalgi ma’lumotlar bilan qayta yuborish uchun sahifani yangilang.',ru:'Есть неподтверждённый запрос. Обновите страницу и повторите исходную операцию.',en:'An operation is unconfirmed. Reload and retry the original details.'})[lang]
+      : /network unavailable|fetch|network/i.test(explain(err))
+      ? ({uz:'Internet bilan bog‘lanishda xatolik. Ma’lumotlarni o‘zgartirmasdan qayta urinib ko‘ring.',ru:'Ошибка сети. Повторите без изменения данных.',en:'Network error. Retry without changing details.'})[lang]
+      : /open shift required/.test(explain(err))
+      ? ({uz:'Naqd operatsiya uchun avval kassada smenani oching.',ru:'Откройте кассовую смену для наличной операции.',en:'Open a cashier shift before a cash operation.'})[lang]
+      : explain(err)); }
+    finally { delete form.dataset.submitting; form.removeAttribute('aria-busy'); buttons.forEach((button,index)=>{button.disabled=disabled[index];}); }
   }
 
   const synchronize = useCallback(async () => {
@@ -623,34 +653,33 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
       {snapshot.sales.map(s => <article key={s.id}><span>{new Date(s.created_at).toLocaleString(lang)} · {money(s.total)}
         {s.sale_returns && ' · ' + lifecycle[4]}</span>
         <button onClick={() => { setLabel(null); setReceipt(s); }}>{t[21]}</button>
-        {s.credit&&!s.sale_returns&&<CreditReturns {...{client,business,user,lang}} sale={s.id} items={s.items} returned={s.partial_returns??[]} done={()=>reload(n=>n+1)}/>}
+        {s.credit&&<CreditReturns {...{client,business,user,lang}} sale={s.id} items={s.items} returned={s.partial_returns??[]} completed={!!s.sale_returns} done={()=>reload(n=>n+1)}/>}
         {!s.credit && !s.sale_returns && s.items.some(item => item.partial_returnable === true) && <details>
           <summary>{lang === 'ru' ? 'Частичный возврат' : lang === 'uz' ? 'Qisman qaytarish' : 'Partial return'}</summary>
           {s.items.filter(item => item.partial_returnable === true).map(item => {
             const returned = (s.partial_returns ?? []).filter(r => r.product_id === item.product_id).reduce((sum, r) => sum + Number(r.quantity), 0);
             const maximum = Math.round((item.quantity - returned) * 1000) / 1000;
-            const requestKey = item.product_id + ':' + maximum;
-            return maximum > 0 && <form key={requestKey} onSubmit={e => {
-              const form = e.currentTarget;
-              if (form.dataset.sending === 'yes') { e.preventDefault(); return; }
-              form.dataset.sending = 'yes';
-              const id = form.dataset.request ?? crypto.randomUUID();
-              form.dataset.request = id;
+            const requestKey = 'tovarix.cash-return.'+scope+'.'+s.id+'.'+item.product_id;
+            const draft=operationDraft<{quantity:number;reason:string}>(requestKey);
+            return maximum > 0 && <form key={item.product_id+':'+maximum} onSubmit={e => {
               void mutate(e, async data => {
-                try {
-                  return await client.rpc('partial_return', {
-                    p_business: business, p_sale: s.id, p_request: id, p_product: item.product_id,
-                    p_quantity: Number(data.get('quantity')), p_reason: data.get('reason'),
-                  });
-                } finally { delete form.dataset.sending; }
+                const payload={quantity:Number(data.get('quantity')),reason:String(data.get('reason'))};
+                const request=operationIntent(requestKey,payload);
+                const result=await client.rpc('partial_return', {
+                  p_business:business,p_sale:s.id,p_request:request,p_product:item.product_id,
+                  p_quantity:payload.quantity,p_reason:payload.reason,
+                });
+                resolveIntent(requestKey,result.error);
+                return result;
               });
             }}>
               <b>{item.name}</b>
               <input name="quantity" type="number" min={item.weighted ? '0.001' : '1'} step={item.weighted ? '0.001' : '1'}
-                max={maximum} required aria-label={x[5]} />
-              <input name="reason" required maxLength={500} aria-label={t[33]} />
-              <button>{t[12]}</button>
+                max={maximum} defaultValue={draft?.quantity} readOnly={!!draft} required aria-label={x[5]} />
+              <input name="reason" defaultValue={draft?.reason} readOnly={!!draft} required maxLength={500} aria-label={t[33]} />
+              <button formNoValidate={!!draft}>{draft?t[20]:t[12]}</button>
             </form>;
+
           })}
         </details>}
         {!s.credit && !s.sale_returns && !s.partial_returns?.length && <details><summary>{lifecycle[3]}</summary>
@@ -908,37 +937,38 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
         const onAccount=data.get('account')==='on';
         if(purchaseSending.current)return {error:{message:({uz:'So‘rov bajarilmoqda.',ru:'Запрос выполняется.',en:'Request in progress.'})[lang]}};
         if(!navigator.onLine)return {error:{message:({uz:'Internetga ulaning.',ru:'Подключитесь к интернету.',en:'Connect to the internet.'})[lang]}};
-        const payload=JSON.stringify([data.get('supplier'),data.get('reference'),rows,data.get('due')]);
-        const storage='tovarix.purchase-request.'+scope;
-        let intent:{id:string;payload:string}|null;
-        try{
-          intent=JSON.parse(sessionStorage.getItem(storage)??'null');
-          if(!intent){intent={id:crypto.randomUUID(),payload};sessionStorage.setItem(storage,JSON.stringify(intent));}
-        }catch{return {error:{message:({uz:'So‘rovni saqlab bo‘lmadi.',ru:'Не удалось сохранить запрос.',en:'Could not preserve request.'})[lang]}};}
-        if(onAccount&&intent?.payload!==payload) return {error:{message:({uz:'Avvalgi so‘rovni o‘zgartirmasdan qayta yuboring.',ru:'Повторите исходный запрос без изменений.',en:'Retry the original request without changes.'})[lang]}};
+        if(sessionStorage.getItem('tovarix.purchase-request.'+scope)) {
+          return {error:{message:({uz:'Oldingi versiyadagi xarid natijasi tekshirilishi kerak. Xaridlar va qarzlar tarixini tekshirmasdan qayta yubormang.',ru:'Проверьте результат закупки из предыдущей версии в истории закупок и долгов перед повтором.',en:'Reconcile the previous-version purchase in purchase and debt history before retrying.'})[lang]}};
+        }
+        const storage='tovarix.purchase-request.beta.'+scope;
         const args={p_business:business,p_store:store,p_supplier:data.get('supplier')||null,
-          p_reference:data.get('reference'),p_lines:rows};
+          p_reference:data.get('reference'),p_lines:rows,p_due:data.get('due') || new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Tashkent'}),
+          p_paid:onAccount?0:rows.reduce((sum,row)=>sum+row.total,0),p_method:data.get('method')};
         purchaseSending.current=true;
         let result;
-        try{
-          result=onAccount?await client.rpc('purchase_on_account',{...args,p_request:intent!.id,p_due:data.get('due')})
-            :await client.rpc('receive_purchase_batch',args);
-          if(!result.error)sessionStorage.removeItem(storage);
-        }finally{purchaseSending.current=false;}
+        try {
+          const request=operationIntent(storage,args);
+          result=await client.rpc('purchase_settled',{...args,p_request:request});
+          resolveIntent(storage,result.error);
+        } finally { purchaseSending.current=false; }
 
         if (!result.error) setPurchaseRows(1);
         return result;
       })}>
-        <select name="supplier" aria-label={x[1]}><option value="">{management[6]}</option>{suppliers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
-        <label><input name="account" type="checkbox"/>{({uz:'Yetkazib beruvchi qarziga',ru:'В долг поставщику',en:'Supplier payable'})[lang]}</label>
-        <input name="due" type="date" aria-label={({uz:'To‘lov muddati',ru:'Срок оплаты',en:'Payment due'})[lang]}/>
-        <input name="reference" maxLength={120} required placeholder={management[4]} aria-label={management[4]} />
+        <select name="supplier" defaultValue={purchaseDraft?.p_supplier} required aria-label={x[1]}><option value="">{management[6]}</option>{suppliers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+        <label><input name="account" type="checkbox" defaultChecked={purchaseDraft?.p_paid===0}/>{({uz:'Yetkazib beruvchi qarziga',ru:'В долг поставщику',en:'Supplier payable'})[lang]}</label>
+        <select name="method" defaultValue={purchaseDraft?.p_method} aria-label={({uz:'To‘lov usuli',ru:'Способ оплаты',en:'Payment method'})[lang]}>
+          <option value="cash">{t[16]}</option><option value="card">{t[17]}</option>
+          <option value="transfer">{({uz:'O‘tkazma',ru:'Перевод',en:'Transfer'})[lang]}</option>
+        </select>
+        <input name="due" type="date" defaultValue={purchaseDraft?.p_due ?? new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Tashkent'})} aria-label={({uz:'To‘lov muddati',ru:'Срок оплаты',en:'Payment due'})[lang]}/>
+        <input name="reference" defaultValue={purchaseDraft?.p_reference} maxLength={120} required placeholder={management[4]} aria-label={management[4]} />
         {Array.from({ length: purchaseRows }, (_, i) => <fieldset className="controls" key={i}>
-          <select name="product" aria-label={t[2] + ' ' + (i + 1)} required><option value="">{t[2]}</option>
+          <select name="product" defaultValue={purchaseDraft?.p_lines[i]?.product_id} aria-label={t[2] + ' ' + (i + 1)} required><option value="">{t[2]}</option>
             {snapshot.products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
-          <input name="quantity" type="number" step="0.001" min="0.001" required placeholder={x[5]} aria-label={x[5] + ' ' + (i + 1)} />
-          <input name="total" type="number" min="0" required placeholder={management[5]} aria-label={management[5] + ' ' + (i + 1)} />
+          <input name="quantity" defaultValue={purchaseDraft?.p_lines[i]?.quantity} type="number" step="0.001" min="0.001" required placeholder={x[5]} aria-label={x[5] + ' ' + (i + 1)} />
+          <input name="total" defaultValue={purchaseDraft?.p_lines[i]?.total} type="number" min="0" required placeholder={management[5]} aria-label={management[5] + ' ' + (i + 1)} />
         </fieldset>)}
         <button type="button" disabled={purchaseRows === 100} onClick={() => setPurchaseRows(n => n + 1)}>+ {t[2]}</button>
         {purchaseRows > 1 && <button type="button" onClick={() => setPurchaseRows(n => n - 1)}>− {t[2]}</button>}
@@ -978,16 +1008,26 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
       {owner&&<button type="button" onClick={()=>change(5)}>{({uz:'Tariflar',ru:'Тарифы',en:'Plans'})[lang]}</button>}
     </section>}
     {tab === 12 && features?.expenses!==false && <section><h2>{cashText[2]}</h2>
-      <form onSubmit={e => void mutate(e, data => client.rpc('record_expense', {
-        p_business: business, p_store: store, p_amount: Number(data.get('amount')), p_description: data.get('description'),
-      }))}>
-        <input name="amount" type="number" min="1" required aria-label={cashText[3]} placeholder={cashText[3]} />
-        <input name="description" maxLength={300} required aria-label={cashText[4]} placeholder={cashText[4]} />
+      <form onSubmit={e => void mutate(e, async data => {
+        if (!navigator.onLine) throw new Error('network unavailable');
+        const key='tovarix.expense-request.'+scope;
+        const args={p_business:business,p_store:store,p_amount:Number(data.get('amount')),p_description:data.get('description'),p_method:data.get('method')};
+        const request=operationIntent(key,args);
+        const result=await client.rpc('expense_paid',{...args,p_request:request});
+        resolveIntent(key,result.error);
+        return result;
+      })}>
+        <input name="amount" defaultValue={expenseDraft?.p_amount} type="number" min="1" required aria-label={cashText[3]} placeholder={cashText[3]} />
+        <select name="method" defaultValue={expenseDraft?.p_method} aria-label={({uz:'To‘lov usuli',ru:'Способ оплаты',en:'Payment method'})[lang]}>
+          <option value="cash">{t[16]}</option><option value="card">{t[17]}</option>
+          <option value="transfer">{({uz:'O‘tkazma',ru:'Перевод',en:'Transfer'})[lang]}</option>
+        </select>
+        <input name="description" defaultValue={expenseDraft?.p_description} maxLength={300} required aria-label={cashText[4]} placeholder={cashText[4]} />
         <button>{t[12]}</button>
       </form>
       {expenses.map(expense => <article key={expense.id}>{expense.description} · {money(expense.amount)}</article>)}
     </section>}
-    {tab === 15 && <CustomerDebts {...{ client, business, lang }} />}
+    {tab === 15 && <CustomerDebts {...{ client, business, store, user, lang }} />}
     {tab === 13 && <SupportDesk {...{ client, lang, business }} />}
     </>;
   }

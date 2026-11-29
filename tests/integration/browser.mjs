@@ -1,17 +1,22 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
+import { confirmationLink } from './mail.mjs';
 
 test('mobile Supabase checkout, persisted offline request, and real retry', { timeout: 120000 }, async () => {
   const base = process.env.TOVARIX_TEST_WEB;
-  assert.ok(base, 'Start the configured production preview against local Supabase');
+  assert.ok(base && new URL(base).hostname==='127.0.0.1', 'Use a loopback preview against disposable local Supabase only');
   const browser = await chromium.launch({ executablePath: process.env.TOVARIX_CHROMIUM || undefined, args: ['--no-sandbox'] });
   try {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const page = await context.newPage();
     page.setDefaultTimeout(7500);
+    const failures=[];
+    const exceptions=[];
+    page.on('pageerror',error=>{failures.push(error.message);exceptions.push(error.message);});
+    page.on('requestfailed',request=>failures.push(request.url().split('?')[0]+' '+request.failure()?.errorText));
     await page.goto(base);
     assert.equal(await page.locator('html').getAttribute('lang'), 'uz');
     await page.getByRole('combobox', { name: 'Language' }).selectOption('ru');
@@ -23,9 +28,14 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     await page.getByRole('textbox', { name: 'Contact phone (unverified)', exact: true }).fill('+998901234567');
     await page.getByLabel('Repeat password').fill('Disposable-Tovarix-2026!');
     await page.getByRole('checkbox', { name: 'I accept the pilot terms' }).check();
-    await page.getByRole('textbox', { name: 'Email' }).fill('cashier-' + Date.now() + '@example.com');
+    const email='cashier-' + Date.now() + '@example.com';
+    await page.getByRole('textbox', { name: 'Email' }).fill(email);
     await page.getByLabel('Password', { exact:true }).fill('Disposable-Tovarix-2026!');
     await page.getByRole('button', { name: 'Register', exact: true }).click();
+    if(process.env.TOVARIX_TEST_MAIL) {
+      await page.getByText('Confirm your email',{exact:true}).waitFor();
+      await page.goto(await confirmationLink(email));
+    }
     await page.locator('summary').filter({ hasText: 'Create business' }).click();
     await page.getByRole('textbox', { name: 'Business', exact: true }).fill('Integration test');
     await page.getByRole('textbox', { name: 'Location', exact: true }).fill('Main');
@@ -172,15 +182,25 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
 
     await context.setOffline(true);
     await page.getByRole('button', { name: 'Submit sale' }).click();
-    await page.getByText(/Sale awaiting confirmation.*1/).waitFor();
+    await page.getByRole('status').filter({hasText:/^Sale awaiting confirmation \(1\)/}).waitFor();
     for (const count of [2, 3]) {
       await page.getByRole('button', { name: '+Tea', exact: true }).click();
       await page.getByRole('button', { name: 'Submit sale' }).click();
-      await page.getByText(new RegExp('Sale awaiting confirmation.*' + count)).waitFor();
+      await page.getByRole('status').filter({hasText:new RegExp('^Sale awaiting confirmation \\(' + count + '\\)')}).waitFor();
     }
+    const persisted=await page.evaluate(()=>new Promise((resolve,reject)=>{
+      const open=indexedDB.open('tovarix-sales',1);open.onerror=()=>reject(open.error);
+      open.onsuccess=()=>{const db=open.result,tx=db.transaction('sales','readonly'),get=tx.objectStore('sales').getAll();get.onsuccess=()=>{resolve(get.result.filter(row=>row.status==='pending').length);db.close();};};
+    }));
+    assert.equal(persisted,3,'All three pending sales are durable before reloading');
     assert.equal(await page.getByText('Internal receipt', { exact: true }).count(), 0);
     await page.reload();
-    await page.getByText('Sale awaiting confirmation', { exact: false }).waitFor();
+    try { await page.getByText('Sale awaiting confirmation', { exact: false }).waitFor(); }
+    catch(error) {
+      await writeFile('/tmp/tovarix-beta-offline-failure.txt',JSON.stringify({body:await page.locator('body').innerText(),failures,cache:await page.evaluate(async()=>({controller:!!navigator.serviceWorker.controller,keys:await caches.keys(),entries:await Promise.all((await caches.keys()).map(async key=>(await(await caches.open(key)).keys()).map(r=>r.url)))}))},null,2));
+      await page.screenshot({path:'/tmp/tovarix-beta-offline-failure.png'});
+      throw error;
+    }
 
     await context.setOffline(false);
 
@@ -189,7 +209,15 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     await page.getByText(/Stock 0/).filter({visible:true}).waitFor();
     await page.getByText('Synchronization history', { exact: true }).click();
     assert.equal(await page.getByText('Confirmed', { exact: true }).count(), 2);
-    await page.getByText('Needs review', { exact: true }).waitFor({timeout:25000});
+    try {await page.getByText('Needs review', { exact: true }).waitFor({timeout:25000});}
+    catch(error){
+      const queued=await page.evaluate(()=>new Promise((resolve,reject)=>{
+        const open=indexedDB.open('tovarix-sales',1);
+        open.onerror=()=>reject(open.error);
+        open.onsuccess=()=>{const db=open.result,tx=db.transaction('sales','readonly'),get=tx.objectStore('sales').getAll();get.onsuccess=()=>{resolve(get.result);db.close();};};
+      }));
+      await writeFile('/tmp/tovarix-beta-sync-failure.txt',JSON.stringify({body:await page.locator('body').innerText(),queued,failures},null,2));throw error;
+    }
     await page.getByText('insufficient stock', { exact: true }).waitFor();
     assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('tovarix.outbox.')).length), 0);
     await page.getByRole('spinbutton',{name:'Change'}).fill('1');
@@ -221,13 +249,52 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     await page.getByRole('combobox',{name:'Suppliers',exact:true}).selectOption({label:'Synthetic Supplier'});
     await page.getByRole('textbox',{name:'Document reference',exact:true}).fill('UI-PAYABLE');
     await page.getByRole('checkbox',{name:'Supplier payable',exact:true}).check();
-    await page.getByRole('textbox',{name:'Payment due',exact:true}).fill('2027-01-01');
+    await page.getByLabel('Payment due',{exact:true}).fill('2027-01-01');
     await page.getByRole('combobox',{name:'Products 1',exact:true}).selectOption({label:'Tea'});
     await page.getByRole('spinbutton',{name:'Quantity 1',exact:true}).fill('2');
     await page.getByRole('spinbutton',{name:'Purchase amount 1',exact:true}).fill('700');
     await page.getByRole('button',{name:'Save',exact:true}).click();
     await page.getByText('UI-PAYABLE',{exact:true}).waitFor();
-    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await page.getByRole('combobox',{name:'Suppliers',exact:true}).selectOption({label:'Synthetic Supplier'});
+    await page.getByRole('textbox',{name:'Document reference',exact:true}).fill('UI-PAID');
+    await page.getByRole('checkbox',{name:'Supplier payable',exact:true}).uncheck();
+    await page.getByRole('combobox',{name:'Products 1',exact:true}).selectOption({label:'Tea'});
+    await page.getByRole('spinbutton',{name:'Quantity 1',exact:true}).fill('1');
+    await page.getByRole('spinbutton',{name:'Purchase amount 1',exact:true}).fill('350');
+    await page.getByRole('button',{name:'Save',exact:true}).click();
+    await page.getByText('UI-PAID',{exact:true}).waitFor();
+    await page.locator('.desktop-navigation').getByRole('button',{name:'Finance',exact:true}).click();
+    await page.getByRole('dialog',{name:'Finance'}).getByRole('button',{name:'Finance',exact:true}).click();
+    await page.getByRole('spinbutton',{name:'Amount',exact:true}).fill('50');
+    await page.getByRole('textbox',{name:'Description',exact:true}).fill('Beta cash expense');
+    await page.getByRole('button',{name:'Save',exact:true}).click();
+    await page.getByText(/Beta cash expense.*50/).waitFor();
+    await page.locator('.desktop-navigation').getByRole('button',{name:'Sales',exact:true}).click();
+    await page.getByRole('dialog',{name:'Sales'}).getByRole('button',{name:'Checkout',exact:true}).click();
+    await page.getByRole('spinbutton',{name:'Cash in drawer',exact:true}).fill('10000');
+    await page.getByRole('button',{name:'Close shift',exact:true}).click();
+    await page.getByText(/Expected cash.*10,000/).waitFor();
+    await page.getByText(/Variance.*0/).waitFor();
+
+    for(const width of [320,390,768,1440]) {
+      await page.setViewportSize({width,height:900});
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Overflow at '+width);
+    }
+    assert.deepEqual(exceptions,[],'No uncaught browser exceptions');
+    for(const lang of ['uz','ru','en']) {
+      await page.getByRole('combobox',{name:'Language'}).selectOption(lang);
+      assert.equal(await page.locator('html').getAttribute('lang'),lang);
+    }
+    await screenshot('beta-shift-reconciled');
+    await page.getByRole('button',{name:'Dark theme',exact:true}).click();
+    await page.locator('.workspace.dark').waitFor();
+    for(const width of [320,390,768,1440]) {
+      await page.setViewportSize({width,height:900});
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Dark overflow at '+width);
+    }
+    await screenshot('beta-shift-dark');
+    await page.getByRole('button',{name:'Dark theme',exact:true}).click();
+    await page.locator('.workspace.light').waitFor();
 
   } finally {
     await browser.close();

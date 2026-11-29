@@ -1,21 +1,16 @@
-# Продолжение TOVARIX v0.5.4
+# TOVARIX v0.6.0 Public Beta — continuation
 
-Ветка `codex/tovarix-commerce`, PR #1. [Отчёт о готовности](V0.5.3-READINESS.md). Клиент и CONTROL в production остаются на v0.5.2. Кандидат v0.5.4 добавляет навигацию и центр инструментов поверх v0.5.3 без новых миграций..
+Branch: `codex/tovarix-commerce`, existing PR #1. Read [current evidence](V0.6.0-READINESS.md) and the [beta scope and rollout runbook](V0.6.0-PUBLIC-BETA.md) first. Do not reapply the Claude credit-reversal patch.
 
-1. **Подтвердить владельца.** В проекте `jkjexgcssglzweayztel` откройте Authentication → URL Configuration. Проверьте Site URL `https://tovarix-uz.vercel.app/` и добавьте в список Redirect URLs клиентский и административный адреса. Не открывайте публичную регистрацию.
-2. **Отправить приглашение владельцу.** После настройки и проверки SMTP откройте Authentication → Users → Invite user и укажите согласованный email владельца. Владелец открывает письмо. Оператор проверяет email, UID и `email_confirmed_at` в Auth Users. Права назначаются только после этой проверки.
-3. **Установить пароль и привязать логин.** Для выбора пароля владелец использует «Восстановить доступ» на странице CONTROL и задаёт пароль непосредственно через Supabase Auth. Оператор привязывает `ADMIN63` через `INSERT … SELECT` в `commerce_private.platform_admins` с `role='SUPER_ADMIN'`, проверенным UID и обязательным фильтром `email_confirmed_at IS NOT NULL`. Ожидается ровно одна строка. Существующий псевдоним или роль проверяются вручную перед любым изменением. Пароль и токены оператору не передаются.
-4. **Пройти первый MFA.** Войдите в [CONTROL](https://tovarix-control.vercel.app/) через Vercel SSO, затем под `ADMIN63`. Отсканируйте TOTP QR-код доверенным приложением, подтвердите код и убедитесь, что доступ появился только после AAL2.
-5. **Открыть собственный пилот.** Войдите на [клиентский сайт](https://tovarix-uz.vercel.app/) тем же подтверждённым аккаунтом и создайте отдельное предприятие с синтетическими данными. Скопируйте его UUID из CONTROL → Businesses, откройте AI Control и выдайте этому предприятию один или несколько тестовых запросов на час. Глобальный AI оставьте выключенным.
-6. **Передать бренд.** Прикрепите PNG как исходный файл или сохраните его отдельным коммитом в `public/brand/tovarix-original.png`. После получения подготовить системные иконки и splash из исходника.
-7. **Доработать оставшиеся модули.** Расширить allowlist AI по образцу подтверждаемого изменения цены. Завершить управление моделями и ошибками AI, настройку сообщений поддержки и наблюдаемость CONTROL. До юридического согласования использовать только синтетические торговые данные.
+Completed in source: mixed checkout, full/partial credit returns, purchase-linked supplier payables, complete debt export, verified/idempotent onboarding, branch-aware repayments, paid purchases/expenses, durable financial retries, shift-close locking and the offline shell cache fix. Local financial/Auth/browser/build evidence is recorded in the readiness report.
 
-## Долговая книга и выпуск
+1. Check the current commit's GitHub Actions Web, beta-flow and Android jobs. Local Android assembly could not download Gradle and there is no configured SDK here. Do not claim a new APK until the Android job succeeds.
+2. Provision or explicitly select an isolated staging environment. Compare migration history and apply only missing files in the runbook's order. The repository has 48 migrations; the two new beta files are `20261129090400_beta_onboarding.sql` and `20261129090500_beta_cash_accounting.sql`. No production migrations have been applied by this work.
+3. Configure staging client public settings and existing Edge Functions without exposing secrets. Verify Auth Site URL/Redirect URLs, real SMTP delivery and recovery. Local tests use actual Auth email verification through a disposable SMTP inbox, not external inbox delivery.
+4. Obtain approval to open signup on staging for a synthetic acceptance test. Run two-owner isolation, confirmed signup/onboarding, FREE/trial expiry, purchase → sale → debts/payments → returns → cash expense → shift close/report reconciliation. Test duplicate requests and permission revocation. Keep global AI off and automatic payments disabled.
+5. Run staging Security Advisors and resolve critical findings. Review the region/privacy/legal prerequisites before real retail personal data. Verify physical Android/PWA behavior and any equipment promised to beta stores.
+6. Prepare deployment identifiers, database backup/restore evidence, monitoring and rollback procedure. Request separate explicit approval for production migrations, application deployment and public-registration opening. Do not merge the PR or launch automatically.
 
-1. Проверить общий выпуск v0.5.4 на закрытом стенде с миграциями `20261127170000_debt_book.sql` и `20261127170100_credit_checkout.sql`. Повторить сквозную проверку с синтетическим разрешённым пилотом Gemini, затем согласовать выпуск.
-2. Добавить сторно продажи в долг с восстановлением остатков и учётом уже полученной оплаты, смешанную оплату, связь с закупкой и учёт погашений в закрытии кассовых смен.
-3. Включить полную выгрузку отчёта и сверить эвристику риска Smart Qarz с наблюдениями на разрешённом стенде.
+Optional work (not a beta launch prerequisite): advanced AI, CONTROL expansion, official original PNG and derived brand assets, advanced inventory costing and provider integrations. Existing owner/admin permissions, agreed subscription prices and limits are unchanged.
 
-## v0.6.0 handoff implementation
-
-See [V0.6.0-READINESS.md](V0.6.0-READINESS.md) for migration order and local verification. The ZIP's credit reversal patch is already imported. Apply only missing migrations to isolated staging, run the full financial pilot and obtain explicit approval before production.
+Reproduce isolated flows with `bash scripts/test-beta-flows.sh`. It accepts no hosted DB URL, enables signup only inside its own loopback test database and cleans up that named Docker test project afterward. Never clear an ambiguous financial request just to unblock a form: reconcile the operation against server history first.

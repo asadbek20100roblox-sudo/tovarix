@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ArrowDownLeft, BadgeCheck, ChevronRight, CircleAlert, Plus, Search, Wallet, X } from 'lucide-react';
+import { operationIntent, operationDraft, resolveIntent } from './operation-intent';
 import type { Language } from './labels';
 
 export const debtTitle = { uz:'Qarz daftari', ru:'Долговая книга', en:'Customer debts' };
@@ -23,7 +24,9 @@ type Overview = { total: string; count: number; overdue:string; due_today:string
 type Entry = { request_id: string; kind: string; amount: number|null; created_at: string; note: string; payment_method:string|null };
 const statuses = ['all','overdue','today','active','paid','partial','cancelled'] as const;
 
-export function CustomerDebts({ client, business, lang }: { client: SupabaseClient; business: string; lang: Language }) {
+type DebtPayload={p_business:string;p_amount:number;p_note:string;p_customer:string|null;p_due:string|null;p_debt:string|null};
+type DebtIntent={payload:DebtPayload;method:string;store:string};
+export function CustomerDebts({ client, business, store, user, lang }: { client: SupabaseClient; business: string; store:string; user:string; lang: Language }) {
   const t = copy[lang];
   const l = ledgerCopy[lang];
   const payment = {
@@ -50,7 +53,8 @@ export function CustomerDebts({ client, business, lang }: { client: SupabaseClie
   const [panelError, setPanelError] = useState('');
   const [busy, setBusy] = useState(false);
   const writing = useRef(false);
-  const intent = useRef<{ key: string; payload: string }>(null);
+  const requestKey='tovarix.debt-request.'+user+'.'+business;
+  const [pending,setPending]=useState(()=>operationDraft<DebtIntent>(requestKey));
   const dialog = useRef<HTMLDialogElement>(null);
   const money = (value: number | bigint) => new Intl.NumberFormat(lang).format(value) + (lang === 'uz' ? ' so‘m' : ' UZS');
 
@@ -104,23 +108,28 @@ export function CustomerDebts({ client, business, lang }: { client: SupabaseClie
       p_debt:panel==='new'?null:panel.id,
     };
     const method=String(form.get('method')??'');
-    const encoded=JSON.stringify([payload,method]);
-    if (intent.current?.payload!==encoded) intent.current={key:crypto.randomUUID(),payload:encoded};
-    writing.current=true;
-    setBusy(true);
-    setPanelError('');
-    try {
-      const result=panel==='new'
-        ? await client.rpc('write_debt',{...payload,p_request:intent.current.key})
-        : await client.rpc('record_debt_payment',{p_business:business,p_request:intent.current.key,p_debt:panel.id,
-          p_amount:payload.p_amount,p_note:payload.p_note,p_method:method});
-      if (result.error) { setPanelError(t[21]); return; }
-      intent.current=null;
-      dialog.current?.close();
-      refresh(n=>n+1);
-    } catch { setPanelError(t[21]); }
-    finally { writing.current=false; setBusy(false); }
+    await perform({payload,method,store});
   }
+  async function perform(value:DebtIntent) {
+    if(writing.current)return;
+    if(!navigator.onLine){setPanelError(({uz:'Internetga ulaning.',ru:'Подключитесь к интернету.',en:'Connect to the internet.'})[lang]);return;}
+    writing.current=true;setBusy(true);setPanelError('');
+    try {
+      const request=operationIntent(requestKey,value);
+      setPending(value);
+      const {payload,method}=value;
+      const result=payload.p_debt===null
+        ? await client.rpc('write_debt',{...payload,p_request:request})
+        : await client.rpc('repay_debt_at_store',{p_business:business,p_store:value.store,p_request:request,p_debt:payload.p_debt,
+          p_amount:payload.p_amount,p_note:payload.p_note,p_method:method});
+      resolveIntent(requestKey,result.error);
+      setPending(operationDraft<DebtIntent>(requestKey));
+      if(result.error){setPanelError(t[21]);return;}
+      dialog.current?.close();refresh(n=>n+1);
+    }catch{setPanelError(t[21]);}
+    finally{writing.current=false;setBusy(false);}
+  }
+
   async function reschedule(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if(!panel||panel==='new'||writing.current)return;
@@ -155,6 +164,11 @@ export function CustomerDebts({ client, business, lang }: { client: SupabaseClie
     }catch{setError(t[21]);}finally{setBusy(false);}
   }
   return <section className="debt-screen page-enter" aria-label={debtTitle[lang]}>
+    {pending&&<article className="notice" role="status">
+      <p>{({uz:'Tasdiqlanmagan operatsiya. Qayta yuborishda aynan shu so‘rov ishlatiladi.',ru:'Неподтверждённая операция. Повтор использует исходный запрос.',en:'Unconfirmed operation. Retry uses the exact original request.'})[lang]}</p>
+      <strong>{money(pending.payload.p_amount)}</strong><p>{pending.payload.p_note}</p>{panelError&&<p role="alert">{panelError}</p>}
+      <button disabled={busy} onClick={()=>void perform(pending)}>{({uz:'Qayta yuborish',ru:'Повторить',en:'Retry'})[lang]}</button>
+    </article>}
     <h2>{debtTitle[lang]}</h2>
     <div className="controls">{(['customer','supplier'] as const).map((item,i)=><button type="button" key={item} aria-pressed={kind===item} onClick={()=>{setKind(item);setPage(0);setOverview(null);}}>{l[i]}</button>)}</div>
     <div className="debt-hero"><Wallet size={22}/><span>{kind==='customer'?t[0]:l[1]}</span>
@@ -249,7 +263,7 @@ export function CustomerDebts({ client, business, lang }: { client: SupabaseClie
           {['cash','card','transfer'].map((method,i)=><option value={method} key={method}>{payment[i]}</option>)}
         </select></label>}
         <label>{t[12]}<input name="note" maxLength={300}/></label>
-        <button className="primary-button" disabled={busy}>{panel==='new'?t[13]:t[15]}</button>
+        <button className="primary-button" disabled={busy||!!pending}>{panel==='new'?t[13]:t[15]}</button>
       </form>}
       {panel&&panel!=='new'&&panel.balance>0&&!panel.repaid&&!panel.cancelled_at&&!panel.sale_id&&<details>
         <summary>{payment[5]}</summary>

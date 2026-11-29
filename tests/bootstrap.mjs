@@ -18,7 +18,7 @@ export async function bootstrap(execute) {
     create function auth.jwt() returns jsonb language sql stable as
       'select coalesce(nullif(current_setting(''request.jwt.claims'',true),''''),''{}'')::jsonb';
     grant usage on schema auth to authenticated;
-    insert into auth.users(id) values ('${user(1)}'), ('${user(2)}'), ('${user(3)}'), ('${user(4)}');
+    insert into auth.users(id,email_confirmed_at) values ('${user(1)}',now()), ('${user(2)}',null), ('${user(3)}',null), ('${user(4)}',null);
   `);
   for (const name of (await readdir('supabase/migrations')).sort()) {
     await execute(await readFile('supabase/migrations/' + name, 'utf8'));

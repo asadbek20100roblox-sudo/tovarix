@@ -1,3 +1,5 @@
+> v0.6.0 Public Beta candidate: [scope, local verification and staging/rollout gates](docs/V0.6.0-PUBLIC-BETA.md). Public signup and production rollout require explicit approval.
+
 # TOVARIX · PixelForge UZ
 
 Система управления магазином на React, TypeScript, Vite, Capacitor и Supabase.
@@ -30,7 +32,7 @@ npm run android:sync
 - Web/PWA находится в `dist/`.
 - Android APK находится в `android/app/build/outputs/apk/debug/app-debug.apk`.
 - `npm run test:postgres` использует `TOVARIX_TEST_POSTGRES`. Нужна пустая одноразовая база с правом создания тестовых ролей.
-- `npm run test:browser` использует `TOVARIX_TEST_WEB`. Запустите production preview, собранный с URL и публичным ключом локального Supabase. Для этого теста локальная регистрация должна выдавать сессию сразу. Укажите `TOVARIX_CHROMIUM` или установите Chromium командой `npx playwright install chromium`.
+- `npm run test:browser` использует `TOVARIX_TEST_WEB`. Запустите production preview, собранный с URL и публичным ключом локального Supabase. Для проверки подтверждения email используйте изолированный стенд `bash scripts/test-beta-flows.sh`; он не отключает подтверждение email. Укажите `TOVARIX_CHROMIUM` или установите Chromium командой `npx playwright install chromium`.
 
 Развёртывание, биллинг и ограничения описаны в [docs/RELEASE.md](docs/RELEASE.md).
 

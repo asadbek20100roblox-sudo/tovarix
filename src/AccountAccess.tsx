@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { authError } from './auth-error';
 import { Brand } from './AppNavigation';
 import { labels } from './labels';
 import type { Language } from './labels';
@@ -35,6 +36,7 @@ export function AccountAccess({ client, lang, recovery, finishRecovery }: {
     return () => { active = false; };
   },[client,recovery]);
   const [mode, setMode] = useState<'sign-in' | 'register' | 'reset' | 'resend'>('sign-in');
+  const sending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [invalidLink, setInvalidLink] = useState(callbackFailure);
@@ -50,7 +52,7 @@ export function AccountAccess({ client, lang, recovery, finishRecovery }: {
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (busy) return;
+    if (sending.current) return;
     const data = new FormData(e.currentTarget);
     const email = String(data.get('email') ?? '').trim();
     const password = String(data.get('password') ?? '');
@@ -64,12 +66,13 @@ export function AccountAccess({ client, lang, recovery, finishRecovery }: {
     }
     setInvalidLink(false);
     setLastEmail(email);
+    sending.current = true;
     setBusy(true);
     setStatus('');
     try {
       if (recovery) {
         const { error } = await client.auth.updateUser({ password });
-        if (error) setStatus(error.message);
+        if (error) setStatus(authError(error,lang));
         else { setStatus(t[14]); finishRecovery(); }
       } else if (resending) {
         const { error } = await client.auth.resend({ type: 'signup', email, options: { emailRedirectTo: callback } });
@@ -88,13 +91,13 @@ export function AccountAccess({ client, lang, recovery, finishRecovery }: {
             language: lang, terms_revision: 'pilot-v0.4',
           },
         } });
-        if (error) setStatus(error.message);
+        if (error) setStatus(authError(error,lang));
         else if (!result.session) setStatus(l[37]);
       } else {
         const { error } = await client.auth.signInWithPassword({ email, password });
-        if (error) setStatus(error.message);
+        if (error) setStatus(authError(error,lang));
       }
-    } catch { setStatus(messages[4]); } finally { setBusy(false); }
+    } catch { setStatus(messages[4]); } finally { sending.current=false; setBusy(false); }
   }
 
   const title = recovery ? t[7] : registering ? l[25] : resetting ? t[5] : resending ? messages[0] : l[24];
