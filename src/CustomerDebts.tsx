@@ -215,7 +215,7 @@ export function CustomerDebts({ client, business, lang }: { client: SupabaseClie
         {notice&&<p role="status">{notice}</p>}
         <h3>{t[17]}</h3><ul className="debt-history">{history.slice(0,20).map(entry=><li key={entry.request_id}>
           {entry.kind==='repayment'?<BadgeCheck size={17}/>:<ArrowDownLeft size={17}/>}
-          <span>{entry.kind==='cancelled'?payment[4]:entry.kind==='rescheduled'?l[13]:t[entry.kind==='repayment'?23:22]} <small>{new Date(entry.created_at).toLocaleString(lang,{timeZone:'Asia/Tashkent'})} {entry.note} {entry.payment_method&&payment[['cash','card','transfer'].indexOf(entry.payment_method)]}</small></span>
+          <span>{entry.kind==='reversal'?({uz:'Qarz storno',ru:'Сторно долга',en:'Debt reversal'})[lang]:entry.kind==='refund'?({uz:'Pul qaytarildi',ru:'Возврат денег',en:'Money refunded'})[lang]:entry.kind==='cancelled'?payment[4]:entry.kind==='rescheduled'?l[13]:t[entry.kind==='repayment'?23:22]} <small>{new Date(entry.created_at).toLocaleString(lang,{timeZone:'Asia/Tashkent'})} {entry.note} {entry.payment_method&&payment[['cash','card','transfer'].indexOf(entry.payment_method)]}</small></span>
           {entry.amount!==null&&<strong>{money(entry.amount)}</strong>}
         </li>)}</ul>
         {(historyPage>0 || history.length>20) && <div className="controls">
