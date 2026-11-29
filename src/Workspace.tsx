@@ -10,6 +10,7 @@ import { Barcode, CreditCard, LogOut, Moon, Package, Plus, RotateCw, Search, Sho
 import { CustomerDebts, debtTitle } from './CustomerDebts';
 import { AccountAccess } from './AccountAccess';
 import { AppNavigation, Brand } from './AppNavigation';
+import { CreditReturns } from './CreditReturns';
 import { toolAccess } from './navigation';
 import { Dashboard, dashboardCopy } from './Dashboard';
 import { HardwareDiagnostics } from './HardwareDiagnostics';
@@ -23,7 +24,7 @@ type Named = { id: string; name: string };
 type Product = Named & { barcode: string; price: number; cost: number | null; attributes: Record<string, string> };
 type Stock = { product_id: string; quantity: number };
 type Item = { product_id: string; name: string; quantity: number; price: number; weighted?: boolean; partial_returnable?: boolean };
-type Sale = { credit?: boolean; id: string; total: number; cost: number | null; created_at: string; items: Item[]; sale_returns?: { sale_id: string } | null; partial_returns?: { product_id: string; quantity: number; total: number }[] };
+type Sale = { cash?:number;card?:number;credit?: boolean; id: string; total: number; cost: number | null; created_at: string; items: Item[]; sale_returns?: { sale_id: string } | null; partial_returns?: { product_id: string; quantity: number; total: number }[] };
 type Report = {
   totals: { sales: number; revenue: number; profit: number | null; cash: number; card: number };
   branches: { id: string; name: string; sales: number; revenue: number }[];
@@ -301,6 +302,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
   const [discount, setDiscount] = useState(0);
   const [card, setCard] = useState(0);
   const [onAccount,setOnAccount]=useState(false);
+  const [creditTender,setCreditTender]=useState(0);
   const [debtor,setDebtor]=useState('');
   const [due,setDue]=useState('');
   const creditLabel={uz:'Qarzga sotish',ru:'Продажа в долг',en:'Sell on account'}[lang];
@@ -313,6 +315,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
   const [checkoutCustomers,setCheckoutCustomers]=useState<Contact[]>([]);
   const [staff, setStaff] = useState<Staff[]>([]);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
+  const purchaseSending=useRef(false);
   const [purchaseRows, setPurchaseRows] = useState(1);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [shiftSummary, setShiftSummary] = useState<ShiftSummary | null>(null);
@@ -345,7 +348,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
     void Promise.all([
       client.from('catalog_access').select('id,name,barcode,price,cost,attributes').eq('business_id', business).order('name'),
       client.from('stock').select('product_id,quantity').eq('business_id', business).eq('store_id', store),
-      client.from('sales_access').select('id,total,cost,created_at,items,credit,sale_returns(sale_id),partial_returns(product_id,quantity,total)').eq('business_id', business).eq('store_id', store).order('created_at', { ascending: false }).limit(250),
+      client.from('sales_access').select('id,total,cost,created_at,items,credit,cash,card,sale_returns(sale_id),partial_returns(product_id,quantity,total)').eq('business_id', business).eq('store_id', store).order('created_at', { ascending: false }).limit(250),
       client.rpc('financial_access', { p_business: business }),
       client.from('shifts').select('id,opening_cash,opened_at').eq('business_id', business).eq('store_id', store).eq('operator_id', user).is('closed_at', null).maybeSingle(),
     ]).then(([products, stock, sales, access, shifts]) => {
@@ -532,7 +535,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
           }
           await saveSale({ ...entry, status: 'confirmed' });
           reload(n => n + 1);
-          const row = await client.from('sales_access').select('id,total,created_at,items,credit').eq('id', data).single();
+          const row = await client.from('sales_access').select('id,total,created_at,items,credit,cash,card').eq('id', data).single();
           if (row.data) { setLabel(null); setReceipt({ ...row.data, cost: null }); }
         }
         const all = await listSales(scope);
@@ -579,13 +582,13 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
   }[lang];
 
   async function submit() {
-    if (busy || !queueReady || !lines.length || total === null || !Number.isSafeInteger(card) || card < 0 || card > total || (onAccount && (!debtor || !due || !total))) return;
+    if (busy || !queueReady || !lines.length || total === null || !Number.isSafeInteger(card) || card < 0 || card > total || (onAccount && (!debtor || !due || !total || !Number.isSafeInteger(creditTender) || creditTender<=0 || creditTender+card>total))) return;
     setBusy(true);
     setError('');
     try {
       await saveSale({ scope, created: Date.now(), status: 'pending', request: {
         p_business: business, p_store: store, p_request: crypto.randomUUID(), p_lines: lines,
-        p_cash: onAccount ? 0 : total-card, p_card: onAccount ? 0 : card, p_discount: discount, p_expected: total,
+        p_cash: onAccount ? total-card-creditTender : total-card, p_card: card, p_discount: discount, p_expected: total,
         ...(onAccount ? {p_customer:debtor,p_due:due} : {}),
       } });
       setCart({}); setDiscount(0); setCard(0); setOnAccount(false); setDebtor(''); setDue(''); setReceipt(null);
@@ -620,6 +623,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
       {snapshot.sales.map(s => <article key={s.id}><span>{new Date(s.created_at).toLocaleString(lang)} · {money(s.total)}
         {s.sale_returns && ' · ' + lifecycle[4]}</span>
         <button onClick={() => { setLabel(null); setReceipt(s); }}>{t[21]}</button>
+        {s.credit&&!s.sale_returns&&<CreditReturns {...{client,business,user,lang}} sale={s.id} items={s.items} returned={s.partial_returns??[]} done={()=>reload(n=>n+1)}/>}
         {!s.credit && !s.sale_returns && s.items.some(item => item.partial_returnable === true) && <details>
           <summary>{lang === 'ru' ? 'Частичный возврат' : lang === 'uz' ? 'Qisman qaytarish' : 'Partial return'}</summary>
           {s.items.filter(item => item.partial_returnable === true).map(item => {
@@ -757,19 +761,21 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
           <button type="button" aria-pressed={!onAccount&&card===0} onClick={() => {setCard(0);setOnAccount(false);}}><Wallet size={16} />{t[16]}</button>
           <button type="button" aria-pressed={!onAccount&&total !== null && total > 0 && card === total}
             disabled={!total} onClick={() => {setOnAccount(false);setCard(total??0);}}><CreditCard size={16} />{lang === 'ru' ? 'Карта' : lang === 'uz' ? 'Karta' : 'Card'}</button>
-          {checkoutCustomers.length>0&&<button type="button" aria-pressed={onAccount} onClick={()=>{setOnAccount(true);setCard(0);}}>{creditLabel}</button>}
+          {checkoutCustomers.length>0&&<button type="button" aria-pressed={onAccount} onClick={()=>{setOnAccount(true);setCard(0);setCreditTender(total??0);}}>{creditLabel}</button>}
         </div>
         {onAccount&&<div className="controls">
+          <label>{({uz:'Qarz miqdori',ru:'Сумма в долг',en:'Credit amount'})[lang]}<input type="number" min="1" step="1" max={total??0}
+            value={creditTender} onChange={e=>setCreditTender(Number(e.target.value))}/></label>
           <select value={debtor} onChange={e=>setDebtor(e.target.value)} aria-label={x[0]}>
             <option value="">—</option>{checkoutCustomers.map(contact=><option value={contact.id} key={contact.id}>{contact.name}</option>)}
           </select>
           <input type="date" value={due} onChange={e=>setDue(e.target.value)} aria-label={({uz:'To‘lov muddati',ru:'Срок оплаты',en:'Due date'})[lang]}/>
         </div>}
         <label>{t[15]} <input type="number" min="0" value={discount} onChange={e => setDiscount(Number(e.target.value))} /></label>
-        {!onAccount&&<label>{t[17]} <input type="number" min="0" value={card} onChange={e => setCard(Number(e.target.value))} /></label>}
-        {!onAccount && total !== null && card <= total && <p>{t[16]} · {money(total - card)}</p>}
+        {<label>{t[17]} <input type="number" min="0" value={card} onChange={e => setCard(Number(e.target.value))} /></label>}
+        {total !== null && card+(onAccount?creditTender:0)<=total && <p>{t[16]} · {money(total-card-(onAccount?creditTender:0))}</p>}
         {total !== null && <h2>{money(total)}</h2>}
-        <button disabled={busy || !queueReady || !lines.length || total === null || !Number.isSafeInteger(card) || card < 0 || card > total || (onAccount&&(!debtor||!due||!total))}
+        <button disabled={busy || !queueReady || !lines.length || total === null || !Number.isSafeInteger(card) || card < 0 || card > total || (onAccount&&(!debtor||!due||!total||!Number.isSafeInteger(creditTender)||creditTender<=0||creditTender+card>total))}
           className="primary-button block" onClick={() => void submit()}>{t[18]}</button>
       </section>}</div>
     </>}
@@ -882,14 +888,33 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
         const rows = data.getAll('product').map((product_id, i) => ({
           product_id, quantity: Number(data.getAll('quantity')[i]), total: Number(data.getAll('total')[i]),
         }));
-        const result = await client.rpc('receive_purchase_batch', {
-          p_business: business, p_store: store, p_supplier: data.get('supplier') || null,
-          p_reference: data.get('reference'), p_lines: rows,
-        });
+        const onAccount=data.get('account')==='on';
+        if(purchaseSending.current)return {error:{message:({uz:'So‘rov bajarilmoqda.',ru:'Запрос выполняется.',en:'Request in progress.'})[lang]}};
+        if(!navigator.onLine)return {error:{message:({uz:'Internetga ulaning.',ru:'Подключитесь к интернету.',en:'Connect to the internet.'})[lang]}};
+        const payload=JSON.stringify([data.get('supplier'),data.get('reference'),rows,data.get('due')]);
+        const storage='tovarix.purchase-request.'+scope;
+        let intent:{id:string;payload:string}|null;
+        try{
+          intent=JSON.parse(sessionStorage.getItem(storage)??'null');
+          if(!intent){intent={id:crypto.randomUUID(),payload};sessionStorage.setItem(storage,JSON.stringify(intent));}
+        }catch{return {error:{message:({uz:'So‘rovni saqlab bo‘lmadi.',ru:'Не удалось сохранить запрос.',en:'Could not preserve request.'})[lang]}};}
+        if(onAccount&&intent?.payload!==payload) return {error:{message:({uz:'Avvalgi so‘rovni o‘zgartirmasdan qayta yuboring.',ru:'Повторите исходный запрос без изменений.',en:'Retry the original request without changes.'})[lang]}};
+        const args={p_business:business,p_store:store,p_supplier:data.get('supplier')||null,
+          p_reference:data.get('reference'),p_lines:rows};
+        purchaseSending.current=true;
+        let result;
+        try{
+          result=onAccount?await client.rpc('purchase_on_account',{...args,p_request:intent!.id,p_due:data.get('due')})
+            :await client.rpc('receive_purchase_batch',args);
+          if(!result.error)sessionStorage.removeItem(storage);
+        }finally{purchaseSending.current=false;}
+
         if (!result.error) setPurchaseRows(1);
         return result;
       })}>
         <select name="supplier" aria-label={x[1]}><option value="">{management[6]}</option>{suppliers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+        <label><input name="account" type="checkbox"/>{({uz:'Yetkazib beruvchi qarziga',ru:'В долг поставщику',en:'Supplier payable'})[lang]}</label>
+        <input name="due" type="date" aria-label={({uz:'To‘lov muddati',ru:'Срок оплаты',en:'Payment due'})[lang]}/>
         <input name="reference" maxLength={120} required placeholder={management[4]} aria-label={management[4]} />
         {Array.from({ length: purchaseRows }, (_, i) => <fieldset className="controls" key={i}>
           <select name="product" aria-label={t[2] + ' ' + (i + 1)} required><option value="">{t[2]}</option>
@@ -929,7 +954,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
         <article>{t[17]}<strong>{money(report.totals.card)}</strong></article>
       </div>
       {report.totals.revenue > 0 && <div role="img" className="tender-chart" aria-label={t[16] + ': ' + money(report.totals.cash) + ', ' + t[17] + ': ' + money(report.totals.card)}
-        style={{ backgroundImage: 'conic-gradient(#508cf7 0 ' + 100 * report.totals.cash / report.totals.revenue + '%, #28b594 0)' }} />}
+        style={{ backgroundImage: 'conic-gradient(#508cf7 0 '+100*report.totals.cash/report.totals.revenue+'%, #28b594 0 '+100*(report.totals.cash+report.totals.card)/report.totals.revenue+'%, #9b7bf0 0)' }} />}
     </>}
     {tab === 12 && features?.expenses===false && <section>
       <p>{({uz:'Xarajatlar: START yoki yuqori tarif',ru:'Расходы доступны с тарифа START',en:'Expenses require START or higher'})[lang]}</p>
@@ -973,6 +998,8 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
       <h2>{t[21]}</h2>{receipt.credit&&<p>{creditLabel}</p>}{receipt.sale_returns && <p>{lifecycle[4]}</p>}<small>{receipt.id}</small><small>{new Date(receipt.created_at).toLocaleString(lang)}</small>
       {receipt.items.map(i => <p key={i.product_id}>{i.name} × {i.quantity} · {money(saleTotal([i], 0))}</p>)}
       <strong>{money(receipt.total)}</strong>
+      {receipt.cash!==undefined&&<p>{t[16]} · {money(receipt.cash)} / {({uz:'Karta',ru:'Карта',en:'Card'})[lang]} · {money(receipt.card??0)}
+        {receipt.credit&&' / '+creditLabel+' · '+money(receipt.total-receipt.cash-(receipt.card??0))}</p>}
       <div className="controls no-print"><select aria-label="mm" value={width} onChange={e => setWidth(Number(e.target.value))}>
         <option value={58}>58 mm</option><option value={80}>80 mm</option>
       </select><button onClick={() => window.print()}>{t[22]}</button><button onClick={() => setReceipt(null)}>×</button></div>

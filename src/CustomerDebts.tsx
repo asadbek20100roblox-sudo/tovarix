@@ -12,13 +12,13 @@ const copy = {
 } as const;
 
 const ledgerCopy = {
-  uz:['Mijozlar qarzi','Yetkazib beruvchilar qarzi','Muddati o‘tgan','Bugun to‘lanishi kerak','Qaytarilgan','Boshlang‘ich qarz','To‘langan','Qolgan qarz','Ism yoki telefon','Summa bo‘yicha','Yangi qarzlar','Muddat bo‘yicha','Qisman to‘langan','Muddatni o‘zgartirish','Eslatmani nusxalash','CSV (joriy sahifa)','Eslatma nusxalandi','Smart Qarz · avval muddati o‘tgan qarzlarni ko‘rib chiqing.','Davr boshlanishi','Davr oxiri'],
-  ru:['Долги покупателей','Долги поставщикам','Просрочено','К оплате сегодня','Погашено за период','Исходный долг','Погашено','Остаток','Имя или телефон','По сумме','Новые долги','По сроку','Частично погашено','Изменить срок','Скопировать напоминание','CSV текущей страницы','Напоминание скопировано','Smart Qarz · проверьте просроченные долги в первую очередь.','Начало периода','Конец периода'],
-  en:['Customer debt','Supplier debt','Overdue','Due today','Repaid in period','Original debt','Repaid','Balance','Name or phone','By balance','Newest first','By due date','Partially paid','Change due date','Copy reminder','CSV (current page)','Reminder copied','Smart Qarz · review overdue balances first.','Period start','Period end'],
+  uz:['Mijozlar qarzi','Yetkazib beruvchilar qarzi','Muddati o‘tgan','Bugun to‘lanishi kerak','Qaytarilgan','Boshlang‘ich qarz','To‘langan','Qolgan qarz','Ism yoki telefon','Summa bo‘yicha','Yangi qarzlar','Muddat bo‘yicha','Qisman to‘langan','Muddatni o‘zgartirish','Eslatmani nusxalash','CSV hisobot','Eslatma nusxalandi','Smart Qarz · avval muddati o‘tgan qarzlarni ko‘rib chiqing.','Davr boshlanishi','Davr oxiri'],
+  ru:['Долги покупателей','Долги поставщикам','Просрочено','К оплате сегодня','Погашено за период','Исходный долг','Погашено','Остаток','Имя или телефон','По сумме','Новые долги','По сроку','Частично погашено','Изменить срок','Скопировать напоминание','Выгрузить CSV','Напоминание скопировано','Smart Qarz · проверьте просроченные долги в первую очередь.','Начало периода','Конец периода'],
+  en:['Customer debt','Supplier debt','Overdue','Due today','Repaid in period','Original debt','Repaid','Balance','Name or phone','By balance','Newest first','By due date','Partially paid','Change due date','Copy reminder','Export CSV','Reminder copied','Smart Qarz · review overdue balances first.','Period start','Period end'],
 } as const;
 const day = (offset: number) => new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tashkent',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()+offset*86400000));
 
-type Debt = { id: string; name: string; phone: string | null; due_on: string; days: number; balance: number; opened:number; repaid:number; created_at:string; cancelled_at:string|null; sale_id:string|null; samples:number|null; late:number|null };
+type Debt = { id: string; name: string; phone: string | null; due_on: string; days: number; balance: number; opened:number; repaid:number; created_at:string; cancelled_at:string|null; sale_id:string|null; purchase_reference?:string|null; samples:number|null; late:number|null };
 type Overview = { total: string; count: number; overdue:string; due_today:string; repaid:string; smart:boolean; rows: Debt[] };
 type Entry = { request_id: string; kind: string; amount: number|null; created_at: string; note: string; payment_method:string|null };
 const statuses = ['all','overdue','today','active','paid','partial','cancelled'] as const;
@@ -133,18 +133,26 @@ export function CustomerDebts({ client, business, lang }: { client: SupabaseClie
     } catch {setPanelError(t[21]);}
     finally {writing.current=false;setBusy(false);}
   }
-  function download() {
+  async function download() {
+    if(busy)return;
+    setBusy(true);setError('');
+    try {
+    const result=await client.rpc('export_debts',{p_business:business,p_kind:kind,p_search:search,
+      p_status:status,p_sort:sort,p_from:from,p_until:until});
+    if(result.error)throw result.error;
+    const records=result.data as Debt[];
     const escape=(value:unknown)=>{
       const raw=String(value??'');
       return '"'+(/^[\s]*[=+@-]/.test(raw)?"'"+raw:raw).replaceAll('"','""')+'"';
     };
     const headers=[l[8],t[10],l[5],l[6],l[7]];
-    const rows=(overview?.rows??[]).slice(0,20).map(d=>[d.name,d.due_on,d.opened,d.repaid,d.balance]);
+    const rows=records.map(d=>[d.name,d.due_on,d.opened,d.repaid,d.balance]);
     const blob=new Blob(['\ufeff'+[headers,...rows].map(row=>row.map(escape).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
     const url=URL.createObjectURL(blob);
     const link=document.createElement('a');
     link.href=url;link.download='tovarix-qarz-'+kind+'.csv';link.click();
     window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }catch{setError(t[21]);}finally{setBusy(false);}
   }
   return <section className="debt-screen page-enter" aria-label={debtTitle[lang]}>
     <h2>{debtTitle[lang]}</h2>
@@ -163,7 +171,7 @@ export function CustomerDebts({ client, business, lang }: { client: SupabaseClie
       <select aria-label={l[11]} value={sort} onChange={e=>{setSort(e.target.value);setPage(0);}}>
         <option value="due">{l[11]}</option><option value="balance">{l[9]}</option><option value="newest">{l[10]}</option>
       </select>
-      <button type="button" disabled={!overview?.rows.length} onClick={download}>{l[15]}</button>
+      <button type="button" disabled={busy||!overview?.rows.length} onClick={()=>void download()}>{l[15]}</button>
     </div>
     <label className="search-field"><Search size={18}/><input value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}} placeholder={l[8]} aria-label={l[8]}/></label>
     <div className="controls debt-filter">{statuses.map((item,i)=><button key={item} aria-pressed={status===item} onClick={()=>{setStatus(item);setPage(0);}}>{item==='cancelled'?payment[4]:item==='partial'?l[12]:t[3+i]}</button>)}</div>
@@ -183,7 +191,7 @@ export function CustomerDebts({ client, business, lang }: { client: SupabaseClie
       <div className="notice-title"><h2>{panel==='new'?t[8]:panel?.name}</h2>
         <button type="button" className="icon-button" aria-label={t[14]} onClick={()=>dialog.current?.close()}><X size={20}/></button></div>
       {panel && panel !== 'new' && <>
-        <p>{panel.phone || '—'} · {new Date(panel.created_at).toLocaleDateString(lang,{timeZone:'Asia/Tashkent'})} → {panel.due_on}</p>
+        <p>{panel.purchase_reference&&<strong>{panel.purchase_reference} · </strong>}{panel.phone || '—'} · {new Date(panel.created_at).toLocaleDateString(lang,{timeZone:'Asia/Tashkent'})} → {panel.due_on}</p>
         <div className="debt-summary">{[panel.opened,panel.repaid,panel.balance].map((value,i)=><article key={i}><small>{l[5+i]}</small><strong>{money(value)}</strong></article>)}</div>
         {!panel.cancelled_at&&<form className="controls" onSubmit={e=>void reschedule(e)}>
           <input name="due" type="date" defaultValue={panel.due_on} aria-label={l[13]} required/>

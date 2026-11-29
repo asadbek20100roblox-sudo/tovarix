@@ -15,3 +15,7 @@
 1. Проверить общий выпуск v0.5.4 на закрытом стенде с миграциями `20261127170000_debt_book.sql` и `20261127170100_credit_checkout.sql`. Повторить сквозную проверку с синтетическим разрешённым пилотом Gemini, затем согласовать выпуск.
 2. Добавить сторно продажи в долг с восстановлением остатков и учётом уже полученной оплаты, смешанную оплату, связь с закупкой и учёт погашений в закрытии кассовых смен.
 3. Включить полную выгрузку отчёта и сверить эвристику риска Smart Qarz с наблюдениями на разрешённом стенде.
+
+## v0.6.0 handoff implementation
+
+See [V0.6.0-READINESS.md](V0.6.0-READINESS.md) for migration order and local verification. The ZIP's credit reversal patch is already imported. Apply only missing migrations to isolated staging, run the full financial pilot and obtain explicit approval before production.

@@ -75,9 +75,12 @@ test('full credit-sale return writes off the open balance, restores stock, and e
     assert.equal(await stock(), '8.000');
     await assert.rejects(rows("select public.return_credit_sale($1,$2,$3,'Bad','voucher')", [b, sale, id(12)]), /invalid refund method/);
     await rows("select public.return_credit_sale($1,$2,$3,'Customer changed mind','cash')", [b, sale, id(12)]);
+    await rows("select public.return_credit_sale($1,$2,$3,'Customer changed mind','cash')", [b, sale, id(12)]);
     assert.equal(await stock(), '10.000');
     assert.equal((await book()).total, '0');
     assert.deepEqual((await entries()).map(e => e.kind), ['opening', 'reversal']);
+    await rows("select public.return_credit_sale($1,$2,$3,'All back','card')",[b,sale,id(12)]).then(
+      ()=>assert.fail('different payload must fail'),error=>assert.match(error.message,/request mismatch/));
     await assert.rejects(rows("select public.return_credit_sale($1,$2,$3,'Again','cash')", [b, sale, id(13)]), /already returned/);
     assert.equal(await stock(), '10.000', 'a rejected replay does not restore stock twice');
 

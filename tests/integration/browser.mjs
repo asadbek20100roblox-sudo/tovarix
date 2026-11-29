@@ -45,6 +45,10 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
       await mkdir(directory, { recursive: true });
       await page.screenshot({ path: join(directory, name + '.png'), animations: 'disabled' });
     };
+    await page.locator('.bottom-navigation').getByRole('button',{name:'Checkout',exact:true}).click();
+    await page.getByRole('spinbutton',{name:'Cash in drawer'}).fill('0');
+    await page.getByRole('button',{name:'Open shift',exact:true}).click();
+    await page.getByRole('button',{name:'Close shift',exact:true}).waitFor();
     await menuTab('Customers');
     await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Synthetic Buyer');
     await page.locator('.bottom-navigation').getByRole('button',{name:'Overview',exact:true}).click();
@@ -153,8 +157,6 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     await page.getByText(/Stock 2/).filter({visible:true}).waitFor();
 
     await page.locator('.bottom-navigation').getByRole('button', { name: 'Checkout', exact: true }).click();
-    await page.getByRole('spinbutton', { name: 'Cash in drawer' }).fill('0');
-    await page.getByRole('button', { name: 'Open shift', exact: true }).click();
     await page.getByRole('button', { name: 'Close shift', exact: true }).waitFor();
     await page.getByRole('button', { name: '+Tea', exact: true }).click();
     await page.evaluate(async () => {
@@ -207,6 +209,24 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     await page.getByRole('dialog',{name:'Finance'}).getByRole('button',{name:'Customer debts',exact:true}).click();
     await page.getByRole('heading',{name:'Customer debts',exact:true,level:2}).waitFor();
     await page.getByRole('button',{name:/Synthetic Buyer.*5,000/}).waitFor();
+    await page.locator('.desktop-navigation').getByRole('button',{name:'Sales',exact:true}).click();
+    await page.getByRole('dialog',{name:'Sales'}).getByRole('button',{name:'Sales',exact:true}).click();
+    await page.getByText('Credit sale return',{exact:true}).click();
+    const creditForm=page.locator('details').filter({has:page.getByText('Credit sale return',{exact:true})});
+    await creditForm.getByRole('textbox',{name:'Reason',exact:true}).fill('Synthetic return');
+    await creditForm.getByRole('button',{name:'Confirm',exact:true}).click();
+    await creditForm.getByText('Server confirmed the return. Stock and debt have been updated.').waitFor();
+    await page.locator('.desktop-navigation').getByRole('button',{name:'Products',exact:true}).click();
+    await page.getByRole('dialog',{name:'Products'}).getByRole('button',{name:'Purchases',exact:true}).click();
+    await page.getByRole('combobox',{name:'Suppliers',exact:true}).selectOption({label:'Synthetic Supplier'});
+    await page.getByRole('textbox',{name:'Document reference',exact:true}).fill('UI-PAYABLE');
+    await page.getByRole('checkbox',{name:'Supplier payable',exact:true}).check();
+    await page.getByRole('textbox',{name:'Payment due',exact:true}).fill('2027-01-01');
+    await page.getByRole('combobox',{name:'Products 1',exact:true}).selectOption({label:'Tea'});
+    await page.getByRole('spinbutton',{name:'Quantity 1',exact:true}).fill('2');
+    await page.getByRole('spinbutton',{name:'Purchase amount 1',exact:true}).fill('700');
+    await page.getByRole('button',{name:'Save',exact:true}).click();
+    await page.getByText('UI-PAYABLE',{exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 
   } finally {

@@ -41,6 +41,20 @@ test('concurrent checkout serializes duplicates and competing stock deductions a
     assert.match(repayments.find(result => result.status === 'rejected').reason.message, /exceeds balance/);
     const { rows: [{ ledger }] } = await owner.query("select public.debt_overview($1,'','all',0) ledger", [business]);
     assert.equal(ledger.total, '300');
+    const {rows:[{id:supplier}]}=await owner.query("select public.create_debt_supplier($1,'Concurrent supplier') id",[business]);
+    const purchase=db=>db.query("select public.purchase_on_account($1,$2,$3,$4,'CONCURRENT',$5,current_date+1) id",
+      [business,store,request(9),supplier,JSON.stringify([{product_id:product,quantity:1,total:100}])]);
+    const purchased=await Promise.all([purchase(one),purchase(two)]);
+    assert.deepEqual(purchased[0].rows,purchased[1].rows);
+    assert.equal((await owner.query('select count(*)::int n from public.purchases')).rows[0].n,1);
+    const sellCredit=await owner.query("select public.checkout_on_account($1,$2,gen_random_uuid(),$3,100,0,0,5000,$4,current_date+2) id",
+      [business,store,JSON.stringify([{product_id:product,quantity:1}]),buyer]);
+    const saleCredit=sellCredit.rows[0].id;
+    const reverse=db=>db.query("select public.return_credit_sale($1,$2,$3,'Concurrent return','cash') id",
+      [business,saleCredit,'60000000-0000-0000-0000-000000000001']);
+    const reversed=await Promise.all([reverse(one),reverse(two)]);
+    assert.deepEqual(reversed[0].rows,reversed[1].rows);
+    assert.equal((await owner.query('select quantity from public.stock')).rows[0].quantity,'1.000');
   } finally {
     await Promise.all(clients.map(db => db.end()));
   }
