@@ -676,7 +676,24 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
       </article>}
       {tab === 2 && <div className="controls">
         <button onClick={async () => {
-          try { await (await import('./spreadsheet')).exportCatalog(snapshot.products); }
+          try {
+            const products:Product[]=[];
+            let last:string|undefined;
+            for(;;){
+              let request=client.from('catalog_access').select('id,name,barcode,price,cost,attributes')
+                .eq('business_id',business).order('id').limit(500);
+              if(last)request=request.gt('id',last);
+              const result=await request;
+              if(result.error)throw result.error;
+              const rows=result.data as Product[];
+              products.push(...rows);
+              if(rows.length<500)break;
+              last=rows[rows.length-1].id;
+            }
+            const term=query.trim().toLocaleLowerCase();
+            await (await import('./spreadsheet')).exportCatalog(products.filter(product=>
+              !term||(product.name+' '+product.barcode).toLocaleLowerCase().includes(term)));
+          }
           catch (err) { setError(explain(err)); }
         }}>{lifecycle[7]}</button>
         <form onSubmit={e => void mutate(e, async data => {
