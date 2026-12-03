@@ -23,6 +23,9 @@ test('concurrent checkout serializes duplicates and competing stock deductions a
     const request = n => '00000000-0000-0000-0000-00000000000' + n;
     const duplicate = await Promise.all([checkout(one, request(5)), checkout(two, request(5))]);
     assert.deepEqual(duplicate[0].rows, duplicate[1].rows);
+    await assert.rejects(one.query('select public.checkout($1,$2,$3,$4,4999,1,0,5000)',[
+      business,store,request(5),JSON.stringify([{product_id:product,quantity:1}]),
+    ]),/different payload/);
     const competition = await Promise.allSettled([checkout(one, request(6)), checkout(two, request(7))]);
     assert.equal(competition.filter(result => result.status === 'fulfilled').length, 1);
     assert.match(competition.find(result => result.status === 'rejected').reason.message, /insufficient stock/);
@@ -63,6 +66,9 @@ test('concurrent checkout serializes duplicates and competing stock deductions a
     const expense=db=>db.query("select public.expense_paid($1,$2,$3,20,'Beta expense','cash') id",
       [business,store,'71000000-0000-0000-0000-000000000002']);
     assert.deepEqual(...(await Promise.all([expense(one),expense(two)])).map(r=>r.rows));
+    await assert.rejects(one.query("select public.expense_paid($1,$2,$3,21,'Beta expense','cash')",[
+      business,store,'71000000-0000-0000-0000-000000000002',
+    ]),/request mismatch/);
     assert.equal((await owner.query('select count(*)::int n from public.expenses')).rows[0].n,1);
     const onboard=db=>db.query("select public.onboard_business($1,'Concurrent beta','Main','grocery','','piece','Register') id",
       ['71000000-0000-0000-0000-000000000003']);

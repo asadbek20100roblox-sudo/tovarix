@@ -104,3 +104,24 @@ test('full credit-sale return writes off the open balance, restores stock, and e
 });
 
 const gen = () => '30000000-0000-0000-0000-000000000000';
+
+test('legacy cash repayment refuses ambiguous drawers; branch-explicit repayment remains idempotent', async () => {
+  const db = new PGlite();
+  try {
+    const { rows, admin, b, s, c, book } = await setup(db);
+    await admin("update public.subscriptions set plan='PLUS',paid_until=now()+interval '1 month' where business_id=$1",[b]);
+    const [{id: second}] = await admin("insert into public.stores(business_id,name) values($1,'Second') returning id",[b]);
+    await rows('select public.change_shift($1,$2,20,false)',[b,second]);
+    await rows("select public.write_debt($1,$2,100,'Opening',$3,current_date+1,null)",[b,id(90),c]);
+    const debt=(await book()).rows[0].id;
+    await assert.rejects(rows("select public.record_debt_payment($1,$2,$3,25,'Cash','cash')",[b,id(91),debt]),/branch required/);
+    assert.equal((await book()).total,'100');
+    const explicit=()=>rows("select public.repay_debt_at_store($1,$2,$3,$4,25,'Cash','cash') id",[b,s,id(92),debt]);
+    assert.deepEqual(await explicit(),await explicit());
+    assert.equal((await book()).total,'75');
+    const [{shift_id}]=await admin("select shift_id from commerce_private.debt_entries where request_id=$1",[id(92)]);
+    const [{id:expected}]=await admin('select id from public.shifts where business_id=$1 and store_id=$2',[b,s]);
+    assert.equal(shift_id,expected);
+    assert.equal((await admin("select count(*)::int n from commerce_private.debt_entries where request_id=$1",[id(92)]))[0].n,1);
+  } finally { await db.close(); }
+});

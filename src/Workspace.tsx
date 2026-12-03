@@ -307,6 +307,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
   const [cashOverview, setCashOverview] = useState<{ expenses: number; cash: number | null } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const checkoutSubmitting = useRef(false);
   const sending = useRef(false);
   const [revision, reload] = useState(0);
   const [shift, setShift] = useState<Shift | null>(null);
@@ -612,7 +613,8 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
   }[lang];
 
   async function submit() {
-    if (busy || !queueReady || !lines.length || total === null || !Number.isSafeInteger(card) || card < 0 || card > total || (onAccount && (!debtor || !due || !total || !Number.isSafeInteger(creditTender) || creditTender<=0 || creditTender+card>total))) return;
+    if (checkoutSubmitting.current || busy || !queueReady || !lines.length || total === null || !Number.isSafeInteger(card) || card < 0 || card > total || (onAccount && (!debtor || !due || !total || !Number.isSafeInteger(creditTender) || creditTender<=0 || creditTender+card>total))) return;
+    checkoutSubmitting.current = true;
     setBusy(true);
     setError('');
     try {
@@ -625,7 +627,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
       setQueue(await listSales(scope));
       await synchronize();
     } catch (error) { setError(explain(error)); }
-    finally { setBusy(false); }
+    finally { checkoutSubmitting.current = false; setBusy(false); }
   }
 
   const d = dashboardCopy[lang];

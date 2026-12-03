@@ -181,8 +181,19 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
     await context.setOffline(true);
-    await page.getByRole('button', { name: 'Submit sale' }).click();
+    // Two taps in the same browser task must create one durable intent.
+    await page.evaluate(() => {
+      const submit = [...document.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Submit sale');
+      if (!submit) throw new Error('Checkout button unavailable');
+      submit.click();
+      submit.click();
+    });
     await page.getByRole('status').filter({hasText:/^Sale awaiting confirmation \(1\)/}).waitFor();
+    assert.equal(await page.evaluate(() => new Promise((resolve,reject) => {
+      const open=indexedDB.open('tovarix-sales',1);open.onerror=()=>reject(open.error);
+      open.onsuccess=()=>{const db=open.result,tx=db.transaction('sales','readonly'),get=tx.objectStore('sales').getAll();
+        get.onsuccess=()=>{resolve(get.result.filter(row=>row.status==='pending').length);db.close();};};
+    })),1,'rapid double tap must queue only one sale');
     for (const count of [2, 3]) {
       await page.getByRole('button', { name: '+Tea', exact: true }).click();
       await page.getByRole('button', { name: 'Submit sale' }).click();
