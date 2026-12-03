@@ -7,7 +7,7 @@ test('manual subscriptions require confirmed AAL2 authority and activate exactly
   const db = new PGlite();
   try {
     await bootstrap(sql => db.exec(sql));
-    await db.exec(login(1));
+    await db.exec(`${login(1)}; set request.jwt.claims='{}'`);
     const { rows: [{ id: business }] } = await db.query("select public.open_business('Synthetic subscription','Main') id");
     const create = async () => (await db.query("select public.manage_manual_subscription($1,'create',$2,'PLUS',12) result",
       [business, '10000000-0000-0000-0000-000000000005'])).rows[0].result;
@@ -22,7 +22,9 @@ test('manual subscriptions require confirmed AAL2 authority and activate exactly
     await assert.rejects(transition('CONTACTED'), /permission denied/);
     await db.exec(`set request.jwt.claims='{"aal":"aal2"}'`);
     await assert.rejects(transition('CONTACTED'), /permission denied/);
-    await db.exec(`reset role; update auth.users set email_confirmed_at=now() where id='${user(2)}'; ${login(2)}`);
+    await db.exec(`reset role; update auth.users set email_confirmed_at=now() where id='${user(2)}';
+      insert into auth.sessions(id,user_id) values('85000000-0000-0000-0000-000000000002','${user(2)}');
+      ${login(2)}; set request.jwt.claims='{"aal":"aal2","session_id":"85000000-0000-0000-0000-000000000002"}'`);
     await assert.rejects(transition('ACTIVATED'), /invalid transition/);
     await transition('CONTACTED');
     await transition('AWAITING_PAYMENT');
@@ -30,12 +32,12 @@ test('manual subscriptions require confirmed AAL2 authority and activate exactly
     await transition('PAYMENT_VERIFIED', 'synthetic-receipt-42');
     await assert.rejects(transition('PAYMENT_VERIFIED', 'wrong-receipt'), /invalid transition/);
     await transition('ACTIVATED');
-    await db.exec(login(1));
+    await db.exec(`${login(1)}; set request.jwt.claims='{}'`);
     const paid = (await db.query('select plan,paid_until from public.subscriptions')).rows[0];
     assert.equal(paid.plan, 'PLUS');
-    await db.exec(login(2));
+    await db.exec(`${login(2)}; set request.jwt.claims='{"aal":"aal2","session_id":"85000000-0000-0000-0000-000000000002"}'`);
     await transition('ACTIVATED');
-    await db.exec(login(1));
+    await db.exec(`${login(1)}; set request.jwt.claims='{}'`);
     assert.deepEqual((await db.query('select plan,paid_until from public.subscriptions')).rows[0], paid);
   } finally { await db.close(); }
 });

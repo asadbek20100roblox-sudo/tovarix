@@ -7,11 +7,12 @@ test('manual subscription applies a scoped promo once per account and keeps the 
   const db=new PGlite();
   try {
     await bootstrap(sql=>db.exec(sql));
-    await db.exec(login(1));
+    await db.exec(`${login(1)}; set request.jwt.claims='{}'`);
     const {rows:[{id:business}]}=await db.query("select public.open_business('Synthetic promo','Main') id");
     await db.exec(`reset role; update auth.users set email_confirmed_at=now() where id='${user(2)}';
-      insert into commerce_private.platform_admins(user_id,role) values('${user(2)}','SUPER_ADMIN'); ${login(2)}
-      ; set request.jwt.claims='{"aal":"aal2"}'`);
+      insert into commerce_private.platform_admins(user_id,role) values('${user(2)}','SUPER_ADMIN');
+      insert into auth.sessions(id,user_id) values('84000000-0000-0000-0000-000000000002','${user(2)}'); ${login(2)}
+      ; set request.jwt.claims='{"aal":"aal2","session_id":"84000000-0000-0000-0000-000000000002"}'`);
     const issue=(code)=>db.query("select public.control_promos('issue',$1,'START',10,now()+interval '2 days')",[code]);
     await issue('PROMO001');
     await issue('PROMO002');
@@ -24,7 +25,7 @@ test('manual subscription applies a scoped promo once per account and keeps the 
     assert.equal(first.rows[0].amount_uzs,35100);
     assert.equal((await create('START',id)).rows[0].result.created,first.created);
     await assert.rejects(create('START','10000000-0000-0000-0000-000000000031'),/subscription_request_promo_unique/);
-    await db.exec(login(2));
+    await db.exec(`${login(2)}; set request.jwt.claims='{"aal":"aal2","session_id":"84000000-0000-0000-0000-000000000002"}'`);
     const {rows:[{result}]}=await db.query("select public.control_promos() result");
     assert.equal(result.find(item=>item.code==='PROMO001').use_count,1);
   } finally {await db.close();}

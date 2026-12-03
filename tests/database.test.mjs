@@ -7,7 +7,7 @@ test('tenant isolation, stock atomicity and idempotent checkout', async () => {
   const db = new PGlite();
   try {
     await bootstrap(sql => db.exec(sql));
-    await db.exec(login(1));
+    await db.exec(`${login(1)}; set request.jwt.claims='{}'`);
     const { rows: [{ id: business }] } = await db.query("select public.open_business('Shop', 'Main') as id");
     const { rows: [{ id: store }] } = await db.query('select id from public.stores');
     const { rows: [{ id: product }] } = await db.query("insert into public.products(business_id,name,barcode,price,cost) values ($1,'Tea','TVX0001',5000,3000) returning id", [business]);
@@ -101,15 +101,17 @@ test('tenant isolation, stock atomicity and idempotent checkout', async () => {
       "insert into public.support_tickets(business_id,subject,message) values($1,'Receipt','Need help') returning id", [business]);
     await assert.rejects(db.query("select public.resolve_ticket($1,'No')", [ticket]), /permission denied/);
     await db.exec('reset role');
-    await db.query('insert into commerce_private.platform_admins values($1)', [user(4)]);
+    await db.query("insert into commerce_private.platform_admins(user_id,role) values($1,'SUPER_ADMIN')", [user(4)]);
+    await db.query('update auth.users set email_confirmed_at=now() where id=$1', [user(4)]);
+    await db.query('insert into auth.sessions(id,user_id) values($1,$2)', ['86000000-0000-0000-0000-000000000004',user(4)]);
     await db.exec(login(4));
     assert.equal((await db.query('select public.platform_overview() as panel')).rows[0].panel,null);
     await assert.rejects(db.query("select public.resolve_ticket($1,'No second factor')", [ticket]), /permission denied/);
-    await db.exec(`set request.jwt.claims = '{"aal":"aal2"}'`);
+    await db.exec(`set request.jwt.claims = '{"aal":"aal2","session_id":"86000000-0000-0000-0000-000000000004"}'`);
     const {rows:[{ panel }]} = await db.query('select public.platform_overview() as panel');
     assert.equal(panel.tickets[0].id, ticket);
     await db.query("select public.resolve_ticket($1,'Resolved')", [ticket]);
-    await db.exec(login(1));
+    await db.exec(`${login(1)}; set request.jwt.claims='{}'`);
     assert.equal((await db.query('select resolution from public.support_tickets')).rows[0].resolution, 'Resolved');
     await db.query('select public.set_store_scope($1,$2,$3)', [business, user(3), [store]]);
     const summary = await db.query('select public.billing_overview($1) as billing', [business]);
