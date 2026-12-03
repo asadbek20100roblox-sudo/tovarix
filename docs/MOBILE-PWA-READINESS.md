@@ -25,11 +25,12 @@ Implementation commit: `94fb158238932d090c432b59b90b324030891372`.
 | Dependency audit | PASS | `npm audit --audit-level=high`: 0 reported vulnerabilities |
 | Capacitor Android asset sync | PASS | `npm run android:sync`; generated Web assets copied into the Android project |
 | Standalone local HTML | PASS | `npm run test:single`: Firefox opened `dist-single/TOVARIX.html` offline from `file://` without adjacent assets |
-| Local Android APK assembly | NOT RUN | Android SDK/build-tools are not installed in this workspace; the CI Android job must verify the debug APK |
+| Local Android APK assembly | NOT RUN | Android SDK/build-tools are not installed in this workspace |
+| GitHub Actions for Stage 5 source and report | PASS | [Run 47193910920](https://github.com/asadbek20100roblox-sudo/tovarix/actions/runs/47193910920): Web, Android and beta-flows jobs successful; Android job assembled the debug APK |
 | Physical Android install, camera, HID scanner, 58/80 mm printer | NOT RUN | No test device or printer connected. Print CSS and barcode formats are preparation, not a compatibility claim. |
 | Hosted staging, Supabase and production | NOT RUN | No staging or production changes authorized for this stage. |
 
-GitHub Actions for this commit will be checked after the push; a build alone does not establish physical-device behavior. The first E2E attempt failed because the new test did not expand the existing Hardware section. The second attempt reached offline reconciliation but expected the old untranslated stock message. Both test expectations were corrected and the subsequent full Auth/retail run passed.
+The [debug APK artifact](https://github.com/asadbek20100roblox-sudo/tovarix/actions/runs/47193910920/artifacts/15769910533), [Web artifact](https://github.com/asadbek20100roblox-sudo/tovarix/actions/runs/47193910920/artifacts/15770385968), and [standalone HTML artifact](https://github.com/asadbek20100roblox-sudo/tovarix/actions/runs/47193910920/artifacts/15770351052) are CI outputs, not physical-device acceptance. The first E2E attempt failed because the new test did not expand the existing Hardware section. The second attempt reached offline reconciliation but expected the old untranslated stock message. Both test expectations were corrected and the subsequent full Auth/retail run passed.
 
 ## Remaining limits
 
