@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readdirSync, readFileSync } from 'node:fs';
+import { PGlite } from '@electric-sql/pglite';
+import ts from 'typescript';
+import { bootstrap } from './bootstrap.mjs';
+import { migrationPlan, validateTarget, PRODUCTION_REF } from '../scripts/check-staging.mjs';
+
+test('staging target guard rejects production and migration plan never masks gaps', () => {
+  assert.throws(() => validateTarget(PRODUCTION_REF, `postgres://postgres:pass@db.${PRODUCTION_REF}.supabase.co/postgres`), /distinct/);
+  assert.throws(() => validateTarget('abcdefghijklmnopqrst', `postgres://postgres:pass@db.${PRODUCTION_REF}.supabase.co/postgres`), /does not identify/);
+  assert.throws(() => validateTarget('abcdefghijklmnopqrst', 'postgres://postgres:pass@db.other.supabase.co/postgres'), /does not identify/);
+  assert.doesNotThrow(() => validateTarget('abcdefghijklmnopqrst', 'postgres://postgres:pass@db.abcdefghijklmnopqrst.supabase.co/postgres'));
+  assert.deepEqual(migrationPlan(['1','2','3'], ['1']), { pending: ['2','3'], unexpected: [], gap: false });
+  assert.deepEqual(migrationPlan(['1','2','3'], ['1','3']), { pending: ['2'], unexpected: [], gap: true });
+  assert.deepEqual(migrationPlan(['1','2'], ['1','9']), { pending: ['2'], unexpected: ['9'], gap: false });
+});
+
+test('all migrations form a secure callable catalog and direct client RPC keys match SQL', async () => {
+  const files = readdirSync('supabase/migrations').filter(name => /^\d{14}_.+\.sql$/.test(name)).sort();
+  assert.equal(files.length, 48);
+  assert.equal(new Set(files.map(name => name.slice(0,14))).size, files.length);
+  const db = new PGlite();
+  try {
+    await bootstrap(sql => db.exec(sql));
+    const query = async sql => (await db.query(sql)).rows;
+    assert.deepEqual(await query("select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','commerce_private') and c.relkind='r' and not c.relrowsecurity"), []);
+    assert.deepEqual(await query("select p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','commerce_private') and p.prosecdef and (p.proconfig is null or not exists(select 1 from unnest(p.proconfig) setting where setting in ('search_path=','search_path=\"\"')))"), []);
+    const sensitive = ['onboard_business','purchase_settled','expense_paid','repay_debt_at_store','return_credit_sale','partial_credit_return','checkout_on_account','control_platform'];
+    assert.deepEqual((await db.query("select p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname=any($1) and has_function_privilege('anon',p.oid,'EXECUTE')", [sensitive])).rows, []);
+    assert.deepEqual(await query("select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='commerce_private' and c.relkind='r' and (has_table_privilege('anon',c.oid,'SELECT') or has_table_privilege('authenticated',c.oid,'SELECT'))"), []);
+    const routines = await query("select proname,pg_get_function_identity_arguments(p.oid) args from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public'");
+    const signatures = new Map();
+    for (const routine of routines) {
+      const names = new Set([...routine.args.matchAll(/(?:^|, )([a-z_][a-z_0-9]*) /g)].map(match => match[1]));
+      signatures.set(routine.proname, [...(signatures.get(routine.proname) ?? []), names]);
+    }
+    const mismatches = [];
+    for (const file of readdirSync('src').filter(name => name.endsWith('.tsx'))) {
+      const source = ts.createSourceFile(file, readFileSync('src/' + file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+      function visit(node) {
+        if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'rpc'
+          && ts.isStringLiteral(node.arguments[0]) && node.arguments[1] && ts.isObjectLiteralExpression(node.arguments[1])) {
+          const name = node.arguments[0].text;
+          const supplied = node.arguments[1].properties.filter(ts.isPropertyAssignment).map(property => property.name.getText(source));
+          if (!(signatures.get(name) ?? []).some(signature => supplied.every(key => signature.has(key)))) mismatches.push(`${file}: ${name}(${supplied.join(',')})`);
+        }
+        ts.forEachChild(node, visit);
+      }
+      visit(source);
+    }
+    assert.deepEqual(mismatches, []);
+  } finally { await db.close(); }
+});
