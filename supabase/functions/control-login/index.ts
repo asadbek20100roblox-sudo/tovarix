@@ -1,4 +1,4 @@
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 
 Deno.serve(async request => {
   const origin = request.headers.get('Origin');

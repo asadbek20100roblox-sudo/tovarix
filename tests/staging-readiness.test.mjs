@@ -4,22 +4,32 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import ts from 'typescript';
 import { bootstrap } from './bootstrap.mjs';
-import { migrationPlan, validateTarget, PRODUCTION_REF } from '../scripts/check-staging.mjs';
+import { migrationPlan, migrationNameConflicts, validateTarget, PRODUCTION_REF } from '../scripts/check-staging.mjs';
 
 test('staging target guard rejects production and migration plan never masks gaps', () => {
-  assert.throws(() => validateTarget(PRODUCTION_REF, `postgres://postgres:pass@db.${PRODUCTION_REF}.supabase.co/postgres`), /distinct/);
-  assert.throws(() => validateTarget('abcdefghijklmnopqrst', `postgres://postgres:pass@db.${PRODUCTION_REF}.supabase.co/postgres`), /does not identify/);
-  assert.throws(() => validateTarget('abcdefghijklmnopqrst', 'postgres://postgres:pass@db.other.supabase.co/postgres'), /does not identify/);
-  assert.doesNotThrow(() => validateTarget('abcdefghijklmnopqrst', 'postgres://postgres:pass@db.abcdefghijklmnopqrst.supabase.co/postgres'));
+  const ref='abcdefghijklmnopqrst';
+  const direct=`postgres://postgres:pass@db.${ref}.supabase.co/postgres?sslmode=require`;
+  assert.throws(() => validateTarget(PRODUCTION_REF, `postgres://postgres:pass@db.${PRODUCTION_REF}.supabase.co/postgres`,PRODUCTION_REF), /distinct/);
+  assert.throws(() => validateTarget(ref,direct), /APPROVED_STAGING_REF/);
+  assert.throws(() => validateTarget(ref, `postgres://postgres:pass@db.${PRODUCTION_REF}.supabase.co/postgres?sslmode=require`,ref), /does not exactly identify/);
+  assert.throws(() => validateTarget(ref, `postgres://postgres:pass@db.${ref}.supabase.co.evil.test/postgres?sslmode=require`,ref), /does not exactly identify/);
+  assert.throws(() => validateTarget(ref, `postgres://postgres:pass@db.${ref}.supabase.co/postgres?sslmode=disable`,ref), /required TLS/);
+  assert.throws(() => validateTarget(ref, `postgres://postgres:pass@db.${ref}.supabase.co/other?sslmode=require`,ref), /staging postgres/);
+  assert.doesNotThrow(() => validateTarget(ref,direct,ref));
+  assert.doesNotThrow(() => validateTarget(ref,`postgres://postgres.${ref}:pass@aws-0-ap-south-1.pooler.supabase.com/postgres?sslmode=require`,ref));
   assert.deepEqual(migrationPlan(['1','2','3'], ['1']), { pending: ['2','3'], unexpected: [], gap: false });
   assert.deepEqual(migrationPlan(['1','2','3'], ['1','3']), { pending: ['2'], unexpected: [], gap: true });
   assert.deepEqual(migrationPlan(['1','2'], ['1','9']), { pending: ['2'], unexpected: ['9'], gap: false });
+  assert.deepEqual(migrationNameConflicts(['20261203100000_financial_integrity.sql'],[
+    {version:'20261203100000',name:'different_sql'},
+  ]),[{version:'20261203100000',localName:'financial_integrity',stagingName:'different_sql'}]);
 });
 
 test('all migrations form a secure callable catalog and direct client RPC keys match SQL', async () => {
   const files = readdirSync('supabase/migrations').filter(name => /^\d{14}_.+\.sql$/.test(name)).sort();
-  assert.ok(files.length >= 49);
+  assert.equal(files.length,50);
   assert.ok(files.includes('20261203090000_control_security.sql'));
+  assert.ok(files.includes('20261203100000_financial_integrity.sql'));
   assert.equal(new Set(files.map(name => name.slice(0,14))).size, files.length);
   const db = new PGlite();
   try {

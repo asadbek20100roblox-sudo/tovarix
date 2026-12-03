@@ -1,4 +1,5 @@
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
+import { readBoundedBody } from './body.ts';
 
 // Only a trusted relay may normalize verified PSP captures into this contract.
 Deno.serve(async request => {
@@ -14,8 +15,8 @@ Deno.serve(async request => {
   if (!/^\d{10}$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300
     || !/^[0-9a-f]{64}$/i.test(signature)) return new Response(null, { status: 401 });
 
-  const raw = await request.text();
-  if (raw.length > 16000) return new Response(null, { status: 413 });
+  const raw = await readBoundedBody(request, 16000);
+  if (raw === null) return new Response(null, { status: 413 });
   const encoder = new TextEncoder();
   const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
   const bytes = Uint8Array.from(signature.match(/../g)!, byte => Number.parseInt(byte, 16));

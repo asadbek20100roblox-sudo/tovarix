@@ -1,5 +1,7 @@
 # TOVARIX v0.6.0 — staging readiness (inspection stage)
 
+> Historical Stage 1 report (48 migrations). Stage 4 has 50 migrations and a stricter read-only preflight. Use [STAGING-INTEGRATION-REPORT.md](STAGING-INTEGRATION-REPORT.md) for the current procedure; the command below is superseded.
+
 Scope: branch `codex/tovarix-commerce`, PR #1. This stage **prepares** an isolated staging upgrade. It does not migrate or change any hosted database, Auth setting, client account or deployment. The hosted staging project and its actual migration history have not been supplied or inspected.
 
 ## Changes in this stage

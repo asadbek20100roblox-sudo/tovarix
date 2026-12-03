@@ -1,4 +1,4 @@
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { GeminiProvider, resolveGeminiModel } from './provider.ts';
 
 async function readBoundedBody(request: Request, maximum: number) {
