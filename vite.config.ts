@@ -14,12 +14,18 @@ export default defineConfig({
           const cache = namespace + 'v2-' + ${JSON.stringify(version)};
           const assets = ${JSON.stringify(['/', '/tovarix-config.json', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', ...assets.map(name => '/' + name)])};
           self.addEventListener('install', event => event.waitUntil(caches.open(cache).then(store => store.addAll(assets))));
-          self.addEventListener('activate', event => event.waitUntil(
-            caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith(namespace) && key !== cache).map(key => caches.delete(key))))
-          ));
+          self.addEventListener('message', event => {
+            if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
+          });
+          self.addEventListener('activate', event => event.waitUntil((async () => {
+            const keys = await caches.keys();
+            await Promise.all(keys.filter(key => key.startsWith(namespace) && key !== cache).map(key => caches.delete(key)));
+            await self.clients.claim();
+          })()));
           self.addEventListener('fetch', event => {
             const url = new URL(event.request.url);
             if (url.origin !== location.origin || event.request.method !== 'GET') return;
+            if (event.request.headers.has('Authorization') || /^\\/(?:rest|auth|functions)\\/v1\\//.test(url.pathname)) return;
             if (url.pathname === '/tovarix-config.json') {
               event.respondWith(fetch(event.request).then(async response => {
                 if (response.ok) await (await caches.open(cache)).put(event.request, response.clone());

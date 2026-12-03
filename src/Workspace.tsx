@@ -5,6 +5,7 @@ import { labels, languageNames } from './labels';
 import type { Language } from './labels';
 import { internalBarcode, saleTotal } from './commerce';
 import { importLegacySale, listSales, removeSale, saveSale } from './sale-queue';
+import { clearAccountCache } from './account-cache';
 import type { QueueEntry } from './sale-queue';
 import { Barcode, CreditCard, LogOut, Moon, Package, Plus, RotateCw, Search, ShoppingCart, Sun, Wallet } from 'lucide-react';
 import { CustomerDebts, debtTitle } from './CustomerDebts';
@@ -82,6 +83,7 @@ function load<T>(key: string, fallback: T): T {
 
 export function Workspace({ client }: { client: SupabaseClient }) {
   const [session, setSession] = useState<Session | null>();
+  const activeUser = useRef<string | null>(null);
   const [recovering, setRecovering] = useState(false);
   const [lang, setLang] = useState<Language>(() => {
     const value = localStorage.getItem('tovarix.language');
@@ -97,6 +99,10 @@ export function Workspace({ client }: { client: SupabaseClient }) {
   }, [client, session?.user.id, session?.user.user_metadata.terms_revision]);
   useEffect(() => {
     const { data } = client.auth.onAuthStateChange((event, next) => {
+      if (activeUser.current && activeUser.current !== (next?.user.id ?? null)) {
+        try { clearAccountCache(localStorage, activeUser.current); } catch { /* Auth state still changes without storage. */ }
+      }
+      activeUser.current = next?.user.id ?? null;
       if (event === 'PASSWORD_RECOVERY') setRecovering(true);
       if (event === 'SIGNED_OUT') setRecovering(false);
       setSession(next);
@@ -119,11 +125,6 @@ export function Workspace({ client }: { client: SupabaseClient }) {
         {session && <button className="icon-button" aria-label={t[23]} onClick={async () => {
           const { error } = await client.auth.signOut({ scope: 'local' });
           if (error) setStatus(error.message);
-          else {
-            for (const key of Object.keys(localStorage)) {
-              if (key.startsWith('tovarix.cache.' + session.user.id + '.')) localStorage.removeItem(key);
-            }
-          }
         }}><LogOut size={17} /></button>}
       </div>
     </header>
@@ -292,6 +293,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
   });
   const [queue, setQueue] = useState<QueueEntry[]>([]);
   const [queueReady, setQueueReady] = useState(false);
+  const [syncState, setSyncState] = useState<'idle' | 'syncing' | 'error'>('idle');
   const [online, setOnline] = useState(navigator.onLine);
   const [tab, setTab] = useState(0);
   const [visited,setVisited]=useState([0]);
@@ -546,22 +548,26 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
     setBusy(true);
     try {
       const transmit = async () => {
-        const raw = localStorage.getItem(outboxKey);
+        let raw: string | null = null;
+        try { raw = localStorage.getItem(outboxKey); } catch { /* IndexedDB queue remains available. */ }
         if (raw) {
           await importLegacySale(scope, raw);
-          localStorage.removeItem(outboxKey);
+          try { localStorage.removeItem(outboxKey); } catch { /* Imported request is already durable. */ }
         }
         const entries = await listSales(scope);
         setQueue(entries);
         setQueueReady(true);
         if (!navigator.onLine) return;
+        let failed = false;
+        if (entries.some(sale => sale.status === 'pending')) setSyncState('syncing');
         for (const entry of entries.filter(sale => sale.status === 'pending')) {
           const { data: session } = await client.auth.getSession();
           if (session.session?.user.id !== user) break;
           const { data, error } = await client.rpc(entry.request.p_customer?'checkout_on_account':'checkout', entry.request);
           if (error) {
-            if (!['P0001', '42501', '22P02', '22003'].includes(error.code)) break;
-            await saveSale({ ...entry, status: 'conflict', reason: error.message });
+            if (!['P0001', '42501', '22P02', '22003'].includes(error.code)) { failed = true; break; }
+            const reason = /stock/i.test(error.message) ? 'stock' : /price/i.test(error.message) ? 'price' : 'review';
+            await saveSale({ ...entry, status: 'conflict', reason });
             continue;
           }
           await saveSale({ ...entry, status: 'confirmed' });
@@ -573,12 +579,18 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
         const old = all.filter(entry => entry.status === 'confirmed').slice(0, -50);
         for (const entry of old) await removeSale(entry);
         setQueue(all.filter(entry => !old.includes(entry)));
+        setSyncState(failed ? 'error' : 'idle');
       };
       if (navigator.locks) await navigator.locks.request(outboxKey, transmit);
       else await transmit();
-    } catch (error) { setError(explain(error)); }
+    } catch {
+      setSyncState('error');
+      setError(({uz:'Sinxronlash amalga oshmadi. Internetni tekshirib, shu savdoni qayta yuboring.',
+        ru:'Не удалось синхронизировать продажу. Проверьте соединение и повторите отправку.',
+        en:'Sale synchronization failed. Check the connection and retry the same sale.'})[lang]);
+    }
     finally { sending.current = false; setBusy(false); }
-  }, [client, outboxKey, scope, user]);
+  }, [client, outboxKey, scope, user, lang]);
 
   useEffect(() => {
     const connected = () => { setOnline(true); void synchronize(); };
@@ -607,9 +619,9 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
   const pending = queue.filter(entry => entry.status === 'pending');
   const history = queue.filter(entry => entry.status !== 'pending').slice(-50).reverse();
   const queueText = {
-    uz: ['Sinxronlash tarixi', 'Tasdiqlandi', 'Tekshirish kerak', 'Tarmoqda', 'Tarmoq yo‘q'],
-    ru: ['История синхронизации', 'Подтверждено', 'Требуется проверка', 'В сети', 'Нет связи'],
-    en: ['Synchronization history', 'Confirmed', 'Needs review', 'Online', 'Offline'],
+    uz: ['Sinxronlash tarixi', 'Tasdiqlandi', 'Tekshirish kerak', 'Tarmoqda', 'Tarmoq yo‘q', 'Server tasdig‘i kutilmoqda', 'Sinxronlanmoqda', 'Sinxronlashda xatolik', 'Omborda yetarli mahsulot yo‘q', 'Mahsulot narxi o‘zgargan'],
+    ru: ['История синхронизации', 'Подтверждено', 'Требуется проверка', 'В сети', 'Нет связи', 'Ожидает подтверждения сервера', 'Синхронизация', 'Ошибка синхронизации', 'Недостаточный остаток', 'Цена товара изменилась'],
+    en: ['Synchronization history', 'Confirmed', 'Needs review', 'Online', 'Offline', 'Awaiting server confirmation', 'Synchronizing', 'Sync error', 'Insufficient stock', 'Product price changed'],
   }[lang];
 
   async function submit() {
@@ -1038,12 +1050,12 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
       alerts={[...announcements.map(notice=>notice.title+' · '+notice.message),...critical.map(p => p.name + ' · ' + p.quantity)].slice(0, 20)} />
     {activeTab !== 0 && <div className="page-heading page-enter"><div><p className="section-caption">{branchName}</p><h1>{pages[activeTab]}</h1></div></div>}
     {error && <p role="alert">{error}</p>}
-    {pending.length > 0 && <p role="status">{t[19]} ({pending.length}) <button disabled={busy || !online} onClick={() => void synchronize()}>{t[20]}</button></p>}
-    {history.length > 0 && <details><summary>{queueText[0]}</summary>
-      {history.map(entry => <article key={entry.request.p_request}>
-        <strong>{queueText[entry.status === 'confirmed' ? 1 : 2]}</strong>
+    {pending.length > 0 && <p role="status">{t[19]} ({pending.length}) · {syncState === 'syncing' ? queueText[6] : syncState === 'error' ? queueText[7] : online ? queueText[3] : queueText[4]} <button disabled={busy || !online} onClick={() => void synchronize()}>{t[20]}</button></p>}
+    {(pending.length > 0 || history.length > 0) && <details><summary>{queueText[0]}</summary>
+      {[...pending,...history].map(entry => <article key={entry.request.p_request}>
+        <strong>{queueText[entry.status === 'pending' ? 5 : entry.status === 'confirmed' ? 1 : 2]}</strong>
         <small>{entry.request.p_request} · {money(entry.request.p_expected)}</small>
-        {entry.reason && <span>{entry.reason}</span>}
+        {entry.reason && <span>{queueText[entry.reason === 'stock' ? 8 : entry.reason === 'price' ? 9 : 2]}</span>}
       </article>)}
     </details>}
     {visited.filter(id=>access(id)!=='hidden').map(page=><div key={page} hidden={page!==activeTab}>{renderPage(page)}</div>)}

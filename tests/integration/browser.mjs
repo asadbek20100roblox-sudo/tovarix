@@ -40,6 +40,14 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     await page.getByRole('textbox', { name: 'Business', exact: true }).fill('Integration test');
     await page.getByRole('textbox', { name: 'Location', exact: true }).fill('Main');
     await page.getByRole('button', { name: 'Create business', exact: true }).click();
+    const noOverflow = async label => {
+      for (const width of [320,360,390,430,768,1024]) {
+        await page.setViewportSize({width,height:844});
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true,`${label} overflow at ${width}px`);
+      }
+      await page.setViewportSize({width:390,height:844});
+    };
+    await noOverflow('overview');
     const menuTab = async name => {
       if(name==='Settings'){
         await page.locator('.app-bar').getByRole('button',{name:'Menu',exact:true}).click();
@@ -59,6 +67,7 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     await page.getByRole('spinbutton',{name:'Cash in drawer'}).fill('0');
     await page.getByRole('button',{name:'Open shift',exact:true}).click();
     await page.getByRole('button',{name:'Close shift',exact:true}).waitFor();
+    await noOverflow('checkout');
     await menuTab('Customers');
     await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Synthetic Buyer');
     await page.locator('.bottom-navigation').getByRole('button',{name:'Overview',exact:true}).click();
@@ -74,6 +83,7 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     await opening.getByLabel('Amount').fill('1000');
     await opening.getByRole('button', { name: 'Save' }).click();
     await page.getByRole('button', { name: /Synthetic Buyer/ }).waitFor();
+    await noOverflow('customer debts');
     await screenshot('customer-debts');
     await page.getByRole('button', { name: /Synthetic Buyer/ }).click();
     const debt = page.getByRole('dialog', { name: 'Synthetic Buyer' });
@@ -141,6 +151,10 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     await page.getByRole('button',{name:'Delete chat'}).click();
     await page.getByRole('heading', {name:'Let’s grow your business together.'}).waitFor();
     await menuTab('Settings');
+    await noOverflow('settings');
+    await page.locator('summary').filter({hasText:'Hardware'}).click();
+    await page.getByRole('combobox',{name:'mm',exact:true}).selectOption('58');
+    assert.equal(await page.getByRole('combobox',{name:'mm',exact:true}).inputValue(),'58');
     const subscriptions = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Subscription requests' }) });
     await subscriptions.getByRole('button', { name: 'Submit request' }).click();
     await subscriptions.getByText(/UZS · Pending/).waitFor();
@@ -175,6 +189,14 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
         await new Promise(resolve => setTimeout(resolve, 500));
       }
     });
+    assert.equal(await page.evaluate(async () => {
+      const manifest=await (await fetch('/manifest.webmanifest')).json();
+      const keys=await caches.keys();
+      const cached=(await Promise.all(keys.map(async key=>(await (await caches.open(key)).keys()).map(request=>request.url)))).flat();
+      return manifest.display==='standalone' && manifest.icons.some(icon=>icon.sizes==='192x192')
+        && manifest.icons.some(icon=>icon.sizes==='512x512')
+        && cached.every(url=>!/(?:\/auth|\/rest|\/functions)\/v1\//.test(url));
+    }),true,'PWA cache must contain no private API responses');
     await page.reload();
     await page.locator('.bottom-navigation').getByRole('button', { name: 'Checkout', exact: true }).click();
     await page.getByRole('button', { name: '+Tea', exact: true }).click();
@@ -189,6 +211,9 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
       submit.click();
     });
     await page.getByRole('status').filter({hasText:/^Sale awaiting confirmation \(1\)/}).waitFor();
+    await page.getByText('Synchronization history',{exact:true}).click();
+    await page.getByText('Awaiting server confirmation',{exact:true}).waitFor();
+    await page.getByText('Synchronization history',{exact:true}).click();
     assert.equal(await page.evaluate(() => new Promise((resolve,reject) => {
       const open=indexedDB.open('tovarix-sales',1);open.onerror=()=>reject(open.error);
       open.onsuccess=()=>{const db=open.result,tx=db.transaction('sales','readonly'),get=tx.objectStore('sales').getAll();
@@ -229,7 +254,7 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
       }));
       await writeFile('/tmp/tovarix-beta-sync-failure.txt',JSON.stringify({body:await page.locator('body').innerText(),queued,failures},null,2));throw error;
     }
-    await page.getByText('insufficient stock', { exact: true }).waitFor();
+    await page.getByText('Insufficient stock', { exact: true }).waitFor();
     assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('tovarix.outbox.')).length), 0);
     await page.getByRole('spinbutton',{name:'Change'}).fill('1');
     await page.getByRole('textbox',{name:'Reason'}).fill('Credit sale fixture');
@@ -306,6 +331,13 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     await screenshot('beta-shift-dark');
     await page.getByRole('button',{name:'Dark theme',exact:true}).click();
     await page.locator('.workspace.light').waitFor();
+    const scoped = await page.evaluate(() => Object.keys(localStorage).find(key => key.startsWith('tovarix.cache.') && key.endsWith('.businesses')));
+    assert.ok(scoped,'online account has a scoped disposable cache');
+    await page.getByRole('button',{name:'Sign out',exact:true}).click();
+    await page.getByRole('button',{name:'Sign in',exact:true}).waitFor();
+    assert.equal(await page.evaluate(user => Object.keys(localStorage).some(key =>
+      key.startsWith('tovarix.cache.'+user+'.') || key.startsWith('tovarix.checkout-access.'+user+'.')),
+      scoped.split('.')[2]),false,'sign-out clears this account’s disposable cache');
 
   } finally {
     await browser.close();
