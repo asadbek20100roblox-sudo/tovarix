@@ -13,7 +13,8 @@ Status vocabulary: **PASS**, **FAIL**, **BLOCKED**, **NOT RUN**. A local PASS do
 | CONTROL and Edge | BLOCKED | Real staging ADMIN alias, TOTP/AAL2, revoked sessions, admin-only RPC denial, Edge CORS/auth and Security Advisors. No real admin assignment here. |
 | Financial end-to-end on staging | BLOCKED | Independently reconcile cash/card/mixed/credit sales, debts, returns, purchases, expenses, parallel last stock and two-branch shifts. |
 | PWA, Android and equipment | BLOCKED | Staging PWA update/restart and offline retry; physical Android, scanner and 58/80 mm printer tests. |
-| CI and dependency review | BLOCKED | New release SHA CI jobs and remaining moderate `glob` advisory reviewed with affected export path. |
+| Implementation SHA CI | PASS | [Run 47530057537](https://github.com/asadbek20100roblox-sudo/tovarix/actions/runs/47530057537): Web, Android, beta-flows and restore-drill passed. |
+| Dependency review | BLOCKED | Five moderate `glob` findings remain in ExcelJS/archiver; resolve or accept with a documented export-path assessment. |
 | Legal/data region and beta terms | BLOCKED | Owner/legal approval before real Uzbekistan customer personal data in the configured hosting region. |
 | Public registration, AI, payments | PASS | Remain closed/disabled. Do not change during beta preparation. |
 | Owner rollout authorization | BLOCKED | Separate approval for hosted migrations, deployment, cohort opening and rollback owner. |
