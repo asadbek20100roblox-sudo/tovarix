@@ -107,3 +107,13 @@ jobs:
           name: tovarix-v0.6.0-beta-screens
           path: /tmp/tovarix-beta-screens
           if-no-files-found: warn
+
+  restore-drill:
+    runs-on: ubuntu-latest
+    # Synthetic data in a network-isolated disposable PostgreSQL container only.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: bash scripts/restore-drill.sh
