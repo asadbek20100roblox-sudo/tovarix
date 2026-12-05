@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Runs only inside a new network-isolated, disposable PostgreSQL container.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+if [[ $# -ne 0 ]]; then
+  echo 'No database target or credentials are accepted by this local drill.' >&2
+  exit 2
+fi
+command -v docker >/dev/null
+command -v node >/dev/null
+container="tovarix-restore-drill-$$"
+cleanup() { docker rm -f "$container" >/dev/null 2>&1 || true; }
+trap cleanup EXIT
+docker run --detach --rm --network none --name "$container" \
+  --mount type=tmpfs,dst=/var/lib/postgresql/data,tmpfs-size=268435456 \
+  -e POSTGRES_PASSWORD=disposable-restore-only postgres:17-alpine >/dev/null
+
+ready=0
+for _ in {1..60}; do
+  if docker exec -u postgres "$container" pg_isready -U postgres >/dev/null 2>&1; then ready=1; break; fi
+  sleep 0.5
+done
+[[ $ready -eq 1 ]] || { echo 'Disposable PostgreSQL did not start' >&2; exit 1; }
+
+docker exec -u postgres "$container" createdb -U postgres tovarix_source
+node --input-type=module -e 'import {bootstrap} from "./tests/bootstrap.mjs"; await bootstrap(async sql => process.stdout.write(sql + "\n"));' |
+  docker exec -i -u postgres "$container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d tovarix_source >/dev/null
+docker exec -i -u postgres "$container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d tovarix_source \
+  < tests/restore-seed.sql >/dev/null
+
+source_snapshot=$(docker exec -i -u postgres "$container" psql -X -A -t -v ON_ERROR_STOP=1 -U postgres -d tovarix_source < tests/restore-snapshot.sql)
+source_finance=$(docker exec -i -u postgres "$container" psql -X -A -t -v ON_ERROR_STOP=1 -U postgres -d tovarix_source < tests/restore-finance.sql)
+source_security=$(docker exec -i -u postgres "$container" psql -X -A -t -v ON_ERROR_STOP=1 -U postgres -d tovarix_source < tests/restore-security.sql)
+
+backup_start=$(date +%s%3N)
+docker exec -i -u postgres -e TOVARIX_BACKUP_DB=tovarix_source "$container" \
+  bash -s -- /tmp/tovarix.dump < scripts/backup.sh >/dev/null
+docker exec -u postgres "$container" pg_restore --list /tmp/tovarix.dump >/dev/null
+backup_end=$(date +%s%3N)
+archive_sha=$(docker exec -u postgres "$container" sha256sum /tmp/tovarix.dump | cut -d' ' -f1)
+archive_bytes=$(docker exec -u postgres "$container" stat -c %s /tmp/tovarix.dump)
+
+# A truncated archive must fail validation; the original archive remains untouched.
+docker exec -u postgres "$container" sh -c 'head -c 128 /tmp/tovarix.dump > /tmp/truncated.dump'
+if docker exec -u postgres "$container" pg_restore --list /tmp/truncated.dump >/dev/null 2>&1; then
+  echo 'Truncated archive was incorrectly accepted' >&2
+  exit 1
+fi
+
+restore_start=$(date +%s%3N)
+docker exec -u postgres "$container" createdb -U postgres -T template0 tovarix_restored
+docker exec -u postgres "$container" pg_restore --exit-on-error --no-owner \
+  -U postgres -d tovarix_restored /tmp/tovarix.dump
+restored_snapshot=$(docker exec -i -u postgres "$container" psql -X -A -t -v ON_ERROR_STOP=1 -U postgres -d tovarix_restored < tests/restore-snapshot.sql)
+restored_finance=$(docker exec -i -u postgres "$container" psql -X -A -t -v ON_ERROR_STOP=1 -U postgres -d tovarix_restored < tests/restore-finance.sql)
+restored_security=$(docker exec -i -u postgres "$container" psql -X -A -t -v ON_ERROR_STOP=1 -U postgres -d tovarix_restored < tests/restore-security.sql)
+restore_end=$(date +%s%3N)
+
+[[ "$source_snapshot" == "$restored_snapshot" ]] || { echo 'Table row/digest mismatch after restore' >&2; exit 1; }
+[[ "$source_finance" == "$restored_finance" ]] || { echo 'Financial totals mismatch after restore' >&2; exit 1; }
+if [[ "$source_security" != "$restored_security" ]]; then
+  printf '%s\n%s\n' "$source_security" "$restored_security" | node -e '
+    let input="";process.stdin.on("data",chunk=>input+=chunk).on("end",()=>{
+      const [before,after]=input.trimEnd().split("\n").map(JSON.parse);
+      for(const group of Object.keys(before))for(const key of new Set([...Object.keys(before[group]),...Object.keys(after[group])]))
+        if(JSON.stringify(before[group][key])!==JSON.stringify(after[group][key]))
+          console.error("Mismatch:",group,key,JSON.stringify(before[group][key]),JSON.stringify(after[group][key]));
+    });' >&2
+  echo 'RLS, policy, function, or ACL mismatch after restore' >&2
+  exit 1
+fi
+[[ "$(docker exec -u postgres "$container" sha256sum /tmp/tovarix.dump | cut -d' ' -f1)" == "$archive_sha" ]] || {
+  echo 'Archive changed during restore' >&2; exit 1;
+}
+
+printf 'PASS: disposable local restore, full table digests, financial totals and security metadata match\n'
+printf 'Archive bytes: %s; SHA-256: %s\n' "$archive_bytes" "$archive_sha"
+printf 'Backup elapsed: %sms; restore plus verification elapsed: %sms\n' \
+  "$((backup_end-backup_start))" "$((restore_end-restore_start))"
+printf 'Financial snapshot: %s\n' "$restored_finance"
+printf 'RPO measured for frozen fixture: 0 committed rows before backup; live-service RPO/RTO are NOT measured.\n'
