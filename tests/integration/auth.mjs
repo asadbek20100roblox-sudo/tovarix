@@ -7,7 +7,10 @@ import {confirmationLink} from './mail.mjs';
 test('real local Auth requires email confirmation, refreshes sessions, recovers passwords and isolates new owners', {timeout:120000},async()=>{
  const base=process.env.TOVARIX_TEST_WEB, url=process.env.VITE_SUPABASE_URL, key=process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
  assert.ok(base&&url&&key&&new URL(url).hostname==='127.0.0.1','Use isolated loopback Supabase only');
- const browser=await chromium.launch({args:['--no-sandbox']});
+ const browser=await chromium.launch({
+  executablePath:process.env.TOVARIX_CHROMIUM||undefined,
+  args:['--no-sandbox'],
+ });
  const client=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
  const email='beta-auth-'+Date.now()+'@example.test', password='Disposable-Beta-2026!';
  try{

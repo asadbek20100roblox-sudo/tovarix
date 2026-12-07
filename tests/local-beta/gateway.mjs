@@ -7,7 +7,7 @@ http.createServer((req,res)=>{
  if(req.method==='OPTIONS'){res.writeHead(204);return res.end();}
  const auth=req.url.startsWith('/auth/v1/'), rest=req.url.startsWith('/rest/v1/');
  if(!auth&&!rest){res.writeHead(404);return res.end();}
- const upstream=http.request({host:'127.0.0.1',port:auth?59999:53000,method:req.method,
+ const upstream=http.request({host:'127.0.0.1',port:auth?59999:(process.env.TOVARIX_TEST_REST_PORT||53000),method:req.method,
   path:req.url.slice(auth?8:8),headers:req.headers},response=>{
    const headers={...response.headers};delete headers['access-control-allow-origin'];
    res.writeHead(response.statusCode,headers);response.pipe(res);

@@ -46,7 +46,7 @@ services:
   rest:
     image: public.ecr.aws/supabase/postgrest:v16.6
     depends_on: [postgres]
-    ports: ['127.0.0.1:53000:3000']
+    ports: ['127.0.0.1:${TOVARIX_TEST_REST_PORT:-53000}:3000']
     environment:
       PGRST_DB_URI: postgres://postgres:local-beta-only@postgres:5432/postgres
       PGRST_DB_SCHEMAS: public
