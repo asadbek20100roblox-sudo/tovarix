@@ -141,10 +141,16 @@ function BusinessPicker({ client, user, lang, profile }: { client: SupabaseClien
   const [createBusy, setCreateBusy] = useState(false);
   const onboardingKey = 'tovarix.onboarding.' + user;
   const [onboardingDraft] = useState(() => operationDraft<Record<string,string>>(onboardingKey));
+  const selectionKey = 'tovarix.cache.' + user + '.selection';
+  const [preferred] = useState(() => load<{ business?: string; store?: string }>(selectionKey, {}));
   const [businesses, setBusinesses] = useState<(Named & { owner_id?: string })[]>(() => load('tovarix.cache.' + user + '.businesses', []));
-  const [business, setBusiness] = useState(() => businesses[0]?.id ?? '');
+  const [business, setBusiness] = useState(() => businesses.find(item => item.id === preferred.business)?.id ?? businesses[0]?.id ?? '');
   const [stores, setStores] = useState<Named[]>(() => load('tovarix.cache.' + user + '.stores.' + business, []));
-  const [store, setStore] = useState(() => stores[0]?.id ?? '');
+  const [store, setStore] = useState(() => stores.find(item => item.id === preferred.store)?.id ?? stores[0]?.id ?? '');
+  useEffect(() => {
+    if (!business || !store) return;
+    try { localStorage.setItem(selectionKey, JSON.stringify({ business, store })); } catch { /* Optional preference. */ }
+  }, [business, store, selectionKey]);
   const [error, setError] = useState('');
   const [revision, refresh] = useState(0);
   const [membership, setMembership] = useState<{ business: string; role: string; name: string | null; permissions: string[]; scoped: boolean } | null>(null);
