@@ -48,11 +48,11 @@ const extra = {
   en: ['Customers', 'Suppliers', 'Staff', 'Phone', 'Transfer to location', 'Quantity', 'Employee UUID', 'Permissions', 'Remove employee'],
 } as const;
 const attributeNames = {
-  uz: ['O‘lcham', 'Rang', 'Partiya', 'Yaroqlilik muddati', 'Seriya raqami', 'Kafolat', 'O‘lchov birligi'],
-  ru: ['Размер', 'Цвет', 'Партия', 'Срок годности', 'Серийный номер', 'Гарантия', 'Единица измерения'],
-  en: ['Size', 'Color', 'Batch', 'Expires', 'Serial number', 'Warranty', 'Unit of measure'],
+  uz: ['O‘lcham', 'Rang', 'Partiya', 'Yaroqlilik muddati', 'Seriya raqami', 'Kafolat', 'O‘lchov birligi', 'Toifa'],
+  ru: ['Размер', 'Цвет', 'Партия', 'Срок годности', 'Серийный номер', 'Гарантия', 'Единица измерения', 'Категория'],
+  en: ['Size', 'Color', 'Batch', 'Expires', 'Serial number', 'Warranty', 'Unit of measure', 'Category'],
 } as const;
-const attributeKeys = ['size','color','batch','expiry','serial','warranty','unit'];
+const attributeKeys = ['size','color','batch','expiry','serial','warranty','unit','category'] as const;
 const permissions = ['sell','discount','inventory','catalog','stores','analytics','audit','staff','supplier','customer','ai','returns','cost','profit'];
 type Purchase = { id: string; product_id: string; quantity: number; total_uzs: number | null; reference: string };
 type Contact = Named & { phone: string | null };
@@ -285,6 +285,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
   const favoritesKey = 'tovarix.cache.' + scope + '.favorites';
   const [favorites, setFavorites] = useState(() => load<string[]>(favoritesKey, []));
   const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [category, setCategory] = useState('');
   const [confirmedSale, setConfirmedSale] = useState<string>();
   useEffect(() => {
     if (!confirmedSale) return;
@@ -483,8 +484,11 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
 
   const inventory = new Map(snapshot.stock.map(item => [item.product_id, Number(item.quantity)]));
   const quantity = (id: string) => inventory.get(id) ?? 0;
+  const categories = [...new Set(snapshot.products.map(p => p.attributes?.category)
+    .filter((value): value is string => typeof value === 'string' && Boolean(value)))].sort((a, b) => a.localeCompare(b, lang));
+  const activeCategory = categories.includes(category) ? category : '';
   const matchingProducts = snapshot.products.filter(p => (p.name + ' ' + p.barcode).toLowerCase().includes(query.trim().toLowerCase())
-    && (tab !== 1 || !favoritesOnly || favorites.includes(p.id)));
+    && (tab !== 1 || ((!favoritesOnly || favorites.includes(p.id)) && (!activeCategory || p.attributes?.category === activeCategory))));
   const lastCatalogPage = Math.max(0, Math.ceil(matchingProducts.length / 30) - 1);
   const shownCatalogPage = Math.min(catalogPage, lastCatalogPage);
   const selected = snapshot.products.filter(p => cart[p.id] > 0);
@@ -675,9 +679,9 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
   }
   const activeTab=access(tab)==='hidden'?0:tab;
   const posText = {
-    uz: ['Sevimlilar', 'Sevimli mahsulot', 'Mahsulot topilmadi', 'Savdo serverda tasdiqlandi'],
-    ru: ['Избранные', 'Избранный товар', 'Товары не найдены', 'Продажа подтверждена сервером'],
-    en: ['Favorites', 'Favorite product', 'No matching products', 'Sale confirmed by the server'],
+    uz: ['Sevimlilar', 'Sevimli mahsulot', 'Mahsulot topilmadi', 'Savdo serverda tasdiqlandi', 'Barcha toifalar', 'Mahsulotni tahrirlash', 'Mahsulot o‘zgargan. Yangilab, qayta urinib ko‘ring.'],
+    ru: ['Избранные', 'Избранный товар', 'Товары не найдены', 'Продажа подтверждена сервером', 'Все категории', 'Редактировать товар', 'Товар изменился. Обновите данные и повторите попытку.'],
+    en: ['Favorites', 'Favorite product', 'No matching products', 'Sale confirmed by the server', 'All categories', 'Edit product', 'This product changed. Refresh and try again.'],
   }[lang];
   function renderPage(tab:number) {
     return <>
@@ -800,7 +804,12 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
       </div>
       {scanning && activeTab===1 && <video ref={video} autoPlay muted playsInline />}
       {tab === 1 && <div className="controls pos-shortcuts"><button type="button" aria-pressed={favoritesOnly}
-        onClick={() => { setFavoritesOnly(!favoritesOnly); setCatalogPage(0); }}><Star size={16} />{posText[0]}</button></div>}
+        onClick={() => { setFavoritesOnly(!favoritesOnly); setCatalogPage(0); }}><Star size={16} />{posText[0]}</button>
+        {categories.length > 0 && <select aria-label={attributeNames[lang][7]} value={activeCategory}
+          onChange={e => { setCategory(e.target.value); setCatalogPage(0); }}>
+          <option value="">{posText[4]}</option>{categories.map(value => <option key={value}>{value}</option>)}
+        </select>}
+      </div>}
       <div className={tab === 1 ? 'pos' : ''}><div>
         {matchingProducts.length === 0 && <p className="pos-empty">{posText[2]}</p>}
         {matchingProducts.slice(shownCatalogPage * 30, (shownCatalogPage + 1) * 30).map(p => <article className={tab === 1 ? 'product-row' : 'inventory-card'} key={p.id}>
@@ -810,6 +819,26 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
             aria-pressed={favorites.includes(p.id)} onClick={() => toggleFavorite(p.id)}><Star size={17} /></button>
             <button type="button" className="icon-button add-product" aria-label={'+' + p.name} disabled={(cart[p.id] || 0) >= (isWeighted(p) ? quantity(p.id) : Math.floor(quantity(p.id)))} onClick={() => add(p.id)}><Plus size={17} /></button></div>}
           {tab === 2 && <button onClick={() => void makeLabel(p)}>{t[41]}</button>}
+          {tab === 2 && (owner || member?.permissions.includes('catalog')) && <details className="catalog-edit">
+            <summary>{posText[5]}</summary>
+            <form key={JSON.stringify([p.name, p.barcode, p.price, p.attributes?.category])} onSubmit={e => void mutate(e, async data => {
+              const attributes = { ...p.attributes };
+              const value = String(data.get('category')).trim();
+              if (value) attributes.category = value;
+              else delete attributes.category;
+              const edited = await client.from('products').update({ name: String(data.get('name')).trim(),
+                barcode: String(data.get('barcode')).trim(), price: Number(data.get('price')), attributes })
+                .eq('business_id', business).eq('id', p.id).eq('name', p.name).eq('barcode', p.barcode).eq('price', p.price)
+                .eq('attributes', JSON.stringify(p.attributes ?? {})).select('id').maybeSingle();
+              return { error: edited.error ?? (edited.data ? null : new Error(posText[6])) };
+            })}>
+              <label>{t[8]}<input name="name" defaultValue={p.name} maxLength={200} required /></label>
+              <label>{t[9]}<input name="barcode" defaultValue={p.barcode} maxLength={128} required /></label>
+              <label>{t[10]}<input name="price" type="number" defaultValue={p.price} min="0" max="1000000000000" step="1" required /></label>
+              <label>{attributeNames[lang][7]}<input name="category" defaultValue={p.attributes?.category ?? ''} maxLength={120} /></label>
+              <button>{t[12]}</button>
+            </form>
+          </details>}
           {tab === 3 && <form onSubmit={e => void mutate(e, data => client.rpc('adjust_stock', {
             p_business: business, p_store: store, p_product: p.id, p_delta: Number(data.get('delta')), p_reason: data.get('reason'),
           }))}>

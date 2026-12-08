@@ -17,6 +17,7 @@ const [owner, other, admin] = ['owner', 'other', 'control'].map(role => {
   return account;
 });
 const client = () => createClient(backend, key, { auth: { persistSession: false, autoRefreshToken: false } });
+assert.match(admin.alias ?? '', /^TVX070[A-F0-9]{8}$/);
 function result(response, operation) {
   if (response.error) throw new Error(operation + ': ' + (response.error.code ?? response.error.status ?? 'request failed'));
   return response.data;
@@ -150,7 +151,10 @@ try {
   assert.deepEqual(await call(ownerClient, 'return_credit_sale', reversal), await call(ownerClient, 'return_credit_sale', reversal));
   assert.equal(Number((await stock(ownerClient))[0].quantity), 41);
   assert.equal(Number((await ledger()).rows.find(row => row.id === debt.id).balance), 0);
-  await call(ownerClient, 'change_shift', { p_business: business, p_store: store, p_cash: 12500, p_close: true });
+  const shift = await call(ownerClient, 'change_shift', { p_business: business, p_store: store, p_cash: 12500, p_close: true });
+  const drawer = result(await ownerClient.from('shifts').select('expected_cash,cash_variance').eq('id', shift).single(), 'Read drawer reconciliation');
+  assert.equal(Number(drawer.expected_cash), 12500);
+  assert.equal(Number(drawer.cash_variance), 0);
   assert.deepEqual(await stock(otherClient), []);
   assert.deepEqual(result(await otherClient.from('sales_access').select('id').eq('business_id', business), 'Tenant sales isolation'), []);
   console.log('PASS hosted credit checkout, repayment and return replays, shift closure, tenant isolation');
@@ -161,14 +165,14 @@ try {
   await controlPage.getByRole('heading', { name: 'Administrator sign-in' }).waitFor();
   const edge = await fetch(backend + '/functions/v1/control-login', {
     method: 'POST', headers: { apikey: key, 'Content-Type': 'application/json', Origin: new URL(control).origin },
-    body: JSON.stringify({ login: 'TVX070QA', password: admin.password }),
+    body: JSON.stringify({ login: admin.alias, password: admin.password }),
   });
   assert.equal(edge.status, 200, 'CONTROL alias authentication');
   const { access_token, refresh_token } = await edge.json();
   result(await adminClient.auth.setSession({ access_token, refresh_token }), 'Setup synthetic CONTROL session');
   assert.equal(await call(adminClient, 'control_eligible'), true);
   assert.ok((await adminClient.rpc('control_platform', { p_area: 'overview' })).error, 'AAL1 must be denied');
-  const enrollment = result(await adminClient.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Synthetic launch test' }), 'TOTP enrollment');
+  const enrollment = result(await adminClient.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Synthetic launch ' + run }), 'TOTP enrollment');
   result(await adminClient.auth.mfa.challengeAndVerify({ factorId: enrollment.id, code: totp(enrollment.totp.secret) }), 'TOTP challenge');
   assert.equal(result(await adminClient.auth.mfa.getAuthenticatorAssuranceLevel(), 'AAL2').currentLevel, 'aal2');
   assert.ok(await call(adminClient, 'control_platform', { p_area: 'dashboard' }));

@@ -167,6 +167,11 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     await page.getByRole('spinbutton', { name: 'Cost', exact: true }).fill('3000');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await page.getByText('Tea', { exact: true }).filter({visible:true}).waitFor();
+    const productEditor = page.locator('.catalog-edit');
+    await productEditor.getByText('Edit product', { exact: true }).click();
+    await productEditor.getByRole('textbox', { name: 'Category', exact: true }).fill('Drinks');
+    await productEditor.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByText('Category: Drinks', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Label', exact: true }).click();
     const barcodeImage = page.locator('.label-print img');
     await barcodeImage.waitFor();
@@ -182,6 +187,7 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
 
     await page.locator('.bottom-navigation').getByRole('button', { name: 'Checkout', exact: true }).click();
     await page.getByRole('button', { name: 'Close shift', exact: true }).waitFor();
+    await page.getByRole('combobox', { name: 'Category', exact: true }).selectOption({ label: 'Drinks' });
     await page.getByRole('button', { name: 'Favorite product: Tea', exact: true }).click();
     assert.equal(await page.getByRole('button', { name: 'Favorite product: Tea' }).getAttribute('aria-pressed'), 'true');
     await page.getByRole('button', { name: 'Favorites', exact: true }).click();
