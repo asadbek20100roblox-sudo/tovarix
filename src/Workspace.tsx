@@ -19,6 +19,9 @@ import { HardwareDiagnostics } from './HardwareDiagnostics';
 import { SupportDesk } from './SupportDesk';
 import { plans } from './plans';
 import { ManualSubscriptions } from './ManualSubscriptions';
+import { TelegramSettings } from './TelegramSettings';
+import { CatalogImport } from './CatalogImport';
+import { CustomerProfile } from './CustomerProfile';
 
 const AIChat = lazy(() => import('./AIChat').then(module => ({ default: module.AIChat })));
 
@@ -796,14 +799,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
           }
           catch (err) { setError(explain(err)); }
         }}>{lifecycle[7]}</button>
-        <form onSubmit={e => void mutate(e, async data => {
-          const file = data.get('workbook');
-          if (!(file instanceof File) || !file.size) throw new Error(lifecycle[6]);
-          const products = await (await import('./spreadsheet')).readCatalog(file);
-          return client.from('products').insert(products.map(p => ({ ...p, business_id: business })));
-        })}>
-          <input name="workbook" type="file" accept=".xlsx" required aria-label={lifecycle[6]} /><button>{lifecycle[6]}</button>
-        </form>
+        {finance.cost && (owner || member?.permissions.includes('catalog')) && <CatalogImport {...{ client, business, user, lang }} done={()=>reload(n=>n+1)} />}
       </div>}
       {tab === 2 && <form onSubmit={e => void mutate(e, data => client.from('products').insert({
         business_id: business, name: String(data.get('name')).trim(), barcode: barcode.trim(),
@@ -935,6 +931,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
       <input name="name" required maxLength={200} placeholder={t[7]} aria-label={t[7]} /><button>{t[12]}</button>
     </form>}
     {tab === 5 && <>
+      {owner && <TelegramSettings {...{ client, lang, business }} />}
       <ManualSubscriptions key={business} {...{ client, lang, business }} />
       <HardwareDiagnostics lang={lang} />
       <div className="grid">{plans.map(p => <article key={p.id} className={billing?.plan === p.id ? 'current-plan' : ''}>
@@ -968,7 +965,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
         <input name="phone" type="tel" maxLength={50} placeholder={x[3]} aria-label={x[3]} />
         <button>{t[12]}</button>
       </form>
-      {(tab===6?customers:suppliers).map(c => <article key={c.id}><strong>{c.name}</strong>{c.phone && <small>{c.phone}</small>}</article>)}
+      {(tab===6?customers:suppliers).map(c => <article key={c.id}><strong>{c.name}</strong>{c.phone && <small>{c.phone}</small>}{tab===6&&<CustomerProfile {...{client,business,owner,lang}} customer={c.id}/>}</article>)}
     </>}
     {tab === 8 && <>
       <form onSubmit={e => {
