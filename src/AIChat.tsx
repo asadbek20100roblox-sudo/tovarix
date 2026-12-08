@@ -5,6 +5,7 @@ import { ArrowUp, Copy, FilePlus, History, Pencil, Plus, RotateCcw, Sparkles, Sq
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { Language } from './labels';
+import { reportPeriod, tashkentDate } from './report-period';
 
 const copy = {
   uz: {
@@ -47,7 +48,14 @@ type Chat = { id: string; title: string };
 type Turn = { id: string; question: string; answer: string };
 type Point = { day: string; revenue: number; gross_profit: number | null };
 type Proposal = { id: string; name: string; old_price: number; new_price: number; status: 'pending'|'applied'|'cancelled'|'expired' };
-type AiEvent = { delta?: string; done?: { answer: string; id: string; chart: Point[] }; error?: string };
+type SourcePeriod = { from: string; until: string; as_of: string };
+const periodLabels = {
+  uz: ['Hisobot davri', 'Bugun', 'Kecha', '7 kun', '30 kun', 'Boshqa davr', 'Boshlanish', 'Oxiri', 'Ma’lumot vaqti', 'Bir daqiqadan keyin qayta urinib ko‘ring.'],
+  ru: ['Период отчёта', 'Сегодня', 'Вчера', '7 дней', '30 дней', 'Другой период', 'Начало', 'Конец', 'Данные на', 'Повторите запрос через минуту.'],
+  en: ['Reporting period', 'Today', 'Yesterday', '7 days', '30 days', 'Custom period', 'Start', 'End', 'Data as of', 'Try again in a minute.'],
+};
+const presets = ['today','yesterday','week','month','custom'] as const;
+type AiEvent = { delta?: string; done?: { answer: string; id: string; chart: Point[]; period?: SourcePeriod }; error?: string };
 
 function attachment(file: File) {
   return new Promise<{ mimeType: string; data: string }>((resolve,reject) => {
@@ -70,6 +78,12 @@ export function AIChat({ client, business, user, lang }: { client: SupabaseClien
   const [quota, setQuota] = useState<{ enabled: boolean; remaining: number }>();
   const [search, setSearch] = useState('');
   const [question, setQuestion] = useState('');
+  const [preset, setPreset] = useState<typeof presets[number]>('week');
+  const [from, setFrom] = useState(tashkentDate);
+  const [through, setThrough] = useState(tashkentDate);
+  const [sourcePeriod, setSourcePeriod] = useState<SourcePeriod>();
+  const period = reportPeriod(preset, from, through);
+  const periodText = periodLabels[lang];
   const [file, setFile] = useState<File>();
   const [draft, setDraft] = useState<{ question: string; answer: string }>();
   const [chart, setChart] = useState<Point[]>([]);
@@ -150,11 +164,11 @@ export function AIChat({ client, business, user, lang }: { client: SupabaseClien
   const blocked = !online ? message.offline : denied ? message.forbidden : quota?.enabled === false ? message.disabled : quota?.remaining === 0 ? message.quota : null;
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!question.trim() || generation.current || blocked || !quota) return;
+    if (!question.trim() || generation.current || blocked || !quota || !period) return;
     const prompt = question.trim();
     const request = new AbortController();
     generation.current = request;
-    setBusy(true); setError(''); setNotice(''); setChart([]); setPoint(undefined); setProposal(undefined);
+    setBusy(true); setError(''); setNotice(''); setChart([]); setSourcePeriod(undefined); setPoint(undefined); setProposal(undefined);
     setDraft({ question: prompt, answer: '' });
     let id = selected;
     let failure: string = message.retry;
@@ -174,11 +188,15 @@ export function AIChat({ client, business, user, lang }: { client: SupabaseClien
       request.signal.throwIfAborted();
       const response = await client.functions.invoke<Response>('tovarix-ai',{
         headers: { Authorization: 'Bearer '+session.data.session.access_token },
-        body: { business, question: prompt, image, conversation: id, language: lang, stream: true }, signal: request.signal,
+        body: { business, question: prompt, image, conversation: id, language: lang, stream: true, period }, signal: request.signal,
       });
       if (response.error || !response.data?.body) {
         const status = (response.error?.context as Response | undefined)?.status;
         failure = status===401 ? message.auth : status===403 ? message.forbidden : status===429 ? message.quota : message.retry;
+        if (status === 429) {
+          const detail = await (response.error?.context as Response).json().catch(() => null);
+          if (detail?.error === 'user_throttled') failure = periodText[9];
+        }
         throw response.error ?? new Error('Response unavailable');
       }
       const reader = response.data.body.getReader();
@@ -216,6 +234,7 @@ export function AIChat({ client, business, user, lang }: { client: SupabaseClien
       if (!final) throw new Error('Response interrupted');
       setMessages(old => [...old,{id:final.id,question:prompt,answer:final.answer}]);
       setChart(final.chart);
+      setSourcePeriod(final.period);
       setQuestion(''); setFile(undefined);
       if (attachmentInput.current) attachmentInput.current.value = '';
       await handleProposal(final.id,'get');
@@ -257,6 +276,18 @@ export function AIChat({ client, business, user, lang }: { client: SupabaseClien
       {(!quota || blocked) && !loading && online && !denied &&
         <button type="button" onClick={()=>void refresh().then(()=>setError('')).catch(()=>setError(message.retry))}>{message.check}</button>}
     </header>
+    <div className="controls">
+      <label>{periodText[0]} <select value={preset} disabled={busy} onChange={e => setPreset(e.target.value as typeof preset)}>
+        {presets.map((value,index) => <option key={value} value={value}>{periodText[index+1]}</option>)}
+      </select></label>
+      {preset === 'custom' && <>
+        <label>{periodText[6]} <input type="date" value={from} max={through} disabled={busy} onChange={e => setFrom(e.target.value)} /></label>
+        <label>{periodText[7]} <input type="date" value={through} min={from} disabled={busy} onChange={e => setThrough(e.target.value)} /></label>
+      </>}
+      {sourcePeriod && <small>{periodText[8]} <time dateTime={sourcePeriod.as_of}>
+        {new Intl.DateTimeFormat(lang, {dateStyle:'short',timeStyle:'short',timeZone:'Asia/Tashkent'}).format(new Date(sourcePeriod.as_of))}
+      </time> · {sourcePeriod.from} → &lt;{sourcePeriod.until} · Asia/Tashkent</small>}
+    </div>
     <dialog className="debt-sheet" ref={history} aria-label={t.history}>
       <form method="dialog"><button aria-label={t.cancel}>×</button></form><h3>{t.history}</h3>
       <input aria-label={t.search} placeholder={t.search} value={search} onChange={event=>setSearch(event.target.value)}/>
@@ -313,7 +344,7 @@ export function AIChat({ client, business, user, lang }: { client: SupabaseClien
               else {setFile(next);setError('');}}}/>
         </label>
         {busy ? <button type="button" className="icon-button" aria-label={t.stop} onClick={()=>generation.current?.abort()}><Square size={18}/></button> :
-          <button type="submit" className="icon-button primary-button" aria-label={t.send} disabled={!quota||Boolean(blocked)||!question.trim()}><ArrowUp size={20}/></button>}
+          <button type="submit" className="icon-button primary-button" aria-label={t.send} disabled={!quota||Boolean(blocked)||!question.trim()||!period}><ArrowUp size={20}/></button>}
       </div>
     </form>
   </section>;

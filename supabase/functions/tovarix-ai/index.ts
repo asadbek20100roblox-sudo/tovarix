@@ -45,9 +45,11 @@ Deno.serve(async request => {
   try {
     const input = await readBoundedBody(request,2_000_000);
     if (input === null) return json({ error: 'Request too large' }, 413);
-    const { business, question, image, conversation, language, stream } = JSON.parse(input);
+    const { business, question, image, conversation, language, stream, period } = JSON.parse(input);
     if (typeof business !== 'string' || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(business)
         || (conversation != null && (typeof conversation !== 'string' || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(conversation)))
+        || (period != null && (typeof period.from !== 'string' || typeof period.until !== 'string'
+          || !/^\d{4}-\d{2}-\d{2}$/.test(period.from) || !/^\d{4}-\d{2}-\d{2}$/.test(period.until)))
         || typeof question !== 'string' || !question.trim() || question.length > 2000
         || (image != null && (!['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(image.mimeType)
           || typeof image.data !== 'string' || image.data.length > 1_866_668 || image.data.length % 4 !== 0
@@ -65,15 +67,20 @@ Deno.serve(async request => {
     }
     const finance = await client.rpc('financial_access', { p_business: business });
     if (finance.error) return json({ error: 'Context unavailable' }, 502);
+    const selected = period == null ? null : await client.rpc('ai_report_period', {
+      p_business: business, p_from: period.from, p_until: period.until,
+    });
+    if (selected?.error) return json({ error: 'Reporting period unavailable' },
+      selected.error.code === '42501' ? 403 : selected.error.code.startsWith('22') ? 400 : 502);
     const { data, error } = await client.rpc('ai_context', { p_business: business });
     if (error) {
-      const status = error.code === '42501' ? 403 : /quota exceeded/.test(error.message) ? 429 : error.message === 'AI disabled' ? 503 : 502;
-      return json({ error: status === 403 ? 'Access denied' : status === 429 ? 'Quota exceeded' : status === 503 ? 'AI unavailable' : 'Context unavailable' }, status);
+      const status = error.code === '42501' ? 403 : /(?:quota|rate) exceeded/.test(error.message) ? 429 : error.message === 'AI disabled' ? 503 : 502;
+      return json({ error: error.message === 'AI user rate exceeded' ? 'user_throttled' : status === 403 ? 'Access denied' : status === 429 ? 'Quota exceeded' : status === 503 ? 'AI unavailable' : 'Context unavailable' }, status);
     }
     const analytics = await client.rpc('ai_analytics_context', { p_business: business });
     if (analytics.error) return json({ error: 'Context unavailable' }, 502);
     const reports = analytics.data ?? {};
-    const statistics = { inventory: data?.product_snapshot ?? [], reports,
+    const statistics = { inventory: data?.product_snapshot ?? [], reports, selected_period: selected?.data,
       daily_sales: reports.daily_revenue ? undefined : data?.daily_sales };
     const model = await resolveGeminiModel(key, configuredModel);
     const provider = new GeminiProvider(key, model);
@@ -85,7 +92,8 @@ Deno.serve(async request => {
     const previous = (history.data ?? []).reverse().map(turn => ({ question: turn.question, answer: turn.answer.slice(0, 1500) }));
     const server = createClient(url, serviceKey);
     const marker = '[[PRICE_PROPOSAL]]';
-    const sales = Array.isArray(reports.daily_revenue) ? reports.daily_revenue : [];
+    const periodDays = selected ? selected.data?.days : reports.daily_revenue;
+    const sales = Array.isArray(periodDays) ? periodDays : [];
     const profitScope = finance.data?.profit === true || (Array.isArray(data?.daily_sales) && data.daily_sales.some((row: { gross_profit_uzs?: unknown }) => row.gross_profit_uzs != null))
       || reports.today?.profit != null || reports.last_30_days?.profit != null;
     const user = identity.user.id;
@@ -113,7 +121,7 @@ Deno.serve(async request => {
       }
       const chart = sales.map((row: { day: string; revenue: number }) =>
         ({ day: row.day, revenue: row.revenue, gross_profit: null }));
-      return { answer, id: logged.data, model, chart };
+      return { answer, id: logged.data, model, chart, period: selected?.data ? { from: selected.data.from, until: selected.data.until, as_of: selected.data.as_of } : null };
     }
     if (stream !== true) return json(await run(request.signal), 200);
 
