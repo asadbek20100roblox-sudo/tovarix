@@ -12,6 +12,7 @@ export type QueueEntry = {
   created: number;
   status: 'pending' | 'confirmed' | 'conflict';
   reason?: string;
+  replacementId?: string;
 };
 
 function openQueue(): Promise<IDBDatabase> {
@@ -59,4 +60,44 @@ export async function importLegacySale(scope: string, raw: string) {
   } catch (error) {
     if (!(error instanceof DOMException && error.name === 'ConstraintError')) throw error;
   }
+}
+
+export function checkoutConflict(error: { code?: string; message?: string }) {
+  if (!['P0001', '42501', '22P02', '22003'].includes(error.code ?? '')) return null;
+  const message = error.message ?? '';
+  if (error.code === 'P0001') {
+    if (message === 'insufficient stock') return 'stock';
+    if (message === 'product price changed') return 'price';
+    if (message === 'no open shift') return 'shift';
+    if (message === 'customer credit limit exceeded') return 'credit';
+  }
+  return 'review';
+}
+
+export function canCorrectSale(entry: QueueEntry) {
+  return entry.status === 'conflict' && !entry.replacementId
+    && ['stock', 'price', 'shift', 'credit'].includes(entry.reason ?? '');
+}
+
+// Record the replacement and link the rejected intent in one IndexedDB commit.
+export async function replaceRejectedSale(original: QueueEntry, replacement: QueueEntry) {
+  if (original.scope !== replacement.scope || original.request.p_request === replacement.request.p_request) {
+    throw new Error('Invalid sale replacement');
+  }
+  const db = await openQueue();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction('sales', 'readwrite');
+      const records = tx.objectStore('sales');
+      const get = records.get([original.scope, original.request.p_request]);
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error ?? new Error('Sale correction no longer available'));
+      get.onsuccess = () => {
+        const current = get.result as QueueEntry | undefined;
+        if (!current || !canCorrectSale(current)) { tx.abort(); return; }
+        records.add(replacement);
+        records.put({ ...current, replacementId: replacement.request.p_request });
+      };
+    });
+  } finally { db.close(); }
 }

@@ -4,7 +4,7 @@ import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { labels, languageNames } from './labels';
 import type { Language } from './labels';
 import { internalBarcode, saleTotal } from './commerce';
-import { importLegacySale, listSales, removeSale, saveSale } from './sale-queue';
+import { canCorrectSale, checkoutConflict, importLegacySale, listSales, removeSale, replaceRejectedSale, saveSale } from './sale-queue';
 import { clearAccountCache } from './account-cache';
 import type { QueueEntry } from './sale-queue';
 import { Barcode, CheckCircle2, CreditCard, LogOut, Moon, Package, Plus, RotateCw, Search, ShoppingCart, Star, Sun, Wallet } from 'lucide-react';
@@ -590,8 +590,8 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
           if (session.session?.user.id !== user) break;
           const { data, error } = await client.rpc(entry.request.p_customer?'checkout_on_account':'checkout', entry.request);
           if (error) {
-            if (!['P0001', '42501', '22P02', '22003'].includes(error.code)) { failed = true; break; }
-            const reason = /stock/i.test(error.message) ? 'stock' : /price/i.test(error.message) ? 'price' : 'review';
+            const reason = checkoutConflict(error);
+            if (reason === null) { failed = true; break; }
             await saveSale({ ...entry, status: 'conflict', reason });
             continue;
           }
@@ -650,18 +650,44 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
     en: ['Synchronization history', 'Confirmed', 'Needs review', 'Online', 'Offline', 'Awaiting server confirmation', 'Synchronizing', 'Sync error', 'Insufficient stock', 'Product price changed'],
   }[lang];
 
+  const [correcting, setCorrecting] = useState<QueueEntry>();
+  const corrections = {
+    uz: ['Smenani ochish kerak', 'Mijoz qarz limiti oshgan', 'Savatni tiklash', 'Tuzatish bekor qilinsin'],
+    ru: ['Нужна открытая смена', 'Превышен кредитный лимит', 'Восстановить корзину', 'Отменить исправление'],
+    en: ['An open shift is required', 'Customer credit limit exceeded', 'Restore cart', 'Cancel correction'],
+  }[lang];
+
+  function correct(entry: QueueEntry) {
+    if (!online || !canCorrectSale(entry) || lines.length || correcting) return;
+    if (entry.request.p_lines.some(line => !snapshot.products.some(p => p.id === line.product_id))) return;
+    const request = entry.request;
+    setCorrecting(entry);
+    setCart(Object.fromEntries(request.p_lines.map(line => [line.product_id, line.quantity])));
+    setDiscount(request.p_discount); setCard(request.p_card);
+    setOnAccount(Boolean(request.p_customer)); setDebtor(request.p_customer ?? ''); setDue(request.p_due ?? '');
+    setCreditTender(request.p_customer ? request.p_expected - request.p_cash - request.p_card : 0);
+    change(1);
+  }
+
+  function clearCart() {
+    setCart({}); setDiscount(0); setCard(0); setOnAccount(false); setDebtor(''); setDue(''); setCreditTender(0);
+    setCorrecting(undefined);
+  }
+
   async function submit() {
     if (checkoutSubmitting.current || busy || !queueReady || !lines.length || total === null || !Number.isSafeInteger(card) || card < 0 || card > total || (onAccount && (!debtor || !due || !total || !Number.isSafeInteger(creditTender) || creditTender<=0 || creditTender+card>total))) return;
     checkoutSubmitting.current = true;
     setBusy(true);
     setError('');
     try {
-      await saveSale({ scope, created: Date.now(), status: 'pending', request: {
+      const entry: QueueEntry = { scope, created: Date.now(), status: 'pending', request: {
         p_business: business, p_store: store, p_request: crypto.randomUUID(), p_lines: lines,
         p_cash: onAccount ? total-card-creditTender : total-card, p_card: card, p_discount: discount, p_expected: total,
         ...(onAccount ? {p_customer:debtor,p_due:due} : {}),
-      } });
-      setCart({}); setDiscount(0); setCard(0); setOnAccount(false); setDebtor(''); setDue(''); setReceipt(null);
+      } };
+      if (correcting) await replaceRejectedSale(correcting, entry);
+      else await saveSale(entry);
+      clearCart(); setReceipt(null);
       setQueue(await listSales(scope));
       await synchronize();
     } catch (error) { setError(explain(error)); }
@@ -896,6 +922,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
         {<label>{t[17]} <input type="number" min="0" value={card} onChange={e => setCard(Number(e.target.value))} /></label>}
         {total !== null && card+(onAccount?creditTender:0)<=total && <p>{t[16]} · {money(total-card-(onAccount?creditTender:0))}</p>}
         {total !== null && <h2>{money(total)}</h2>}
+        {correcting && <button type="button" onClick={clearCart}>{corrections[3]}</button>}
         <button disabled={busy || !queueReady || !lines.length || total === null || !Number.isSafeInteger(card) || card < 0 || card > total || (onAccount&&(!debtor||!due||!total||!Number.isSafeInteger(creditTender)||creditTender<=0||creditTender+card>total))}
           className="primary-button block" onClick={() => void submit()}>{t[18]}</button>
       </section>}</div>
@@ -1118,7 +1145,11 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
       {[...pending,...history].map(entry => <article key={entry.request.p_request}>
         <strong>{queueText[entry.status === 'pending' ? 5 : entry.status === 'confirmed' ? 1 : 2]}</strong>
         <small>{entry.request.p_request} · {money(entry.request.p_expected)}</small>
-        {entry.reason && <span>{queueText[entry.reason === 'stock' ? 8 : entry.reason === 'price' ? 9 : 2]}</span>}
+        {entry.reason && <span>{entry.reason === 'shift' ? corrections[0] : entry.reason === 'credit' ? corrections[1] :
+          queueText[entry.reason === 'stock' ? 8 : entry.reason === 'price' ? 9 : 2]}</span>}
+        {canCorrectSale(entry) && <button type="button"
+          disabled={!online || !!correcting || lines.length > 0 || entry.request.p_lines.some(line => !snapshot.products.some(p => p.id === line.product_id))}
+          onClick={() => correct(entry)}>{corrections[2]}</button>}
       </article>)}
     </details>}
     {visited.filter(id=>access(id)!=='hidden').map(page=><div key={page} hidden={page!==activeTab}>{renderPage(page)}</div>)}

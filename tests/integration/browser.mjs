@@ -265,6 +265,9 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
       await writeFile('/tmp/tovarix-beta-sync-failure.txt',JSON.stringify({body:await page.locator('body').innerText(),queued,failures},null,2));throw error;
     }
     await page.getByText('Insufficient stock', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Restore cart', exact: true }).click();
+    await page.getByRole('button', { name: 'Cancel correction', exact: true }).click();
+    await menuTab('Inventory');
     assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('tovarix.outbox.')).length), 0);
     await page.getByRole('spinbutton',{name:'Change'}).fill('1');
     await page.getByRole('textbox',{name:'Reason'}).fill('Credit sale fixture');
