@@ -22,6 +22,10 @@ import { ManualSubscriptions } from './ManualSubscriptions';
 import { TelegramSettings } from './TelegramSettings';
 import { CatalogImport } from './CatalogImport';
 import { CustomerProfile } from './CustomerProfile';
+import { InventoryLots } from './InventoryLots';
+import { LoyaltySettings } from './LoyaltySettings';
+import type { Loyalty } from './LoyaltySettings';
+import { previousReportPeriod, reportPeriod, tashkentDate } from './report-period';
 
 const AIChat = lazy(() => import('./AIChat').then(module => ({ default: module.AIChat })));
 
@@ -29,7 +33,7 @@ type Named = { id: string; name: string };
 type Product = Named & { barcode: string; price: number; cost: number | null; attributes: Record<string, string> };
 type Stock = { product_id: string; quantity: number };
 type Item = { product_id: string; name: string; quantity: number; price: number; weighted?: boolean; partial_returnable?: boolean };
-type Sale = { cash?:number;card?:number;credit?: boolean; id: string; total: number; cost: number | null; created_at: string; items: Item[]; sale_returns?: { sale_id: string } | null; partial_returns?: { product_id: string; quantity: number; total: number }[] };
+type Sale = { operator_id?: string; cash?:number;card?:number;credit?: boolean; id: string; total: number; cost: number | null; created_at: string; items: Item[]; sale_returns?: { sale_id: string } | null; partial_returns?: { product_id: string; quantity: number; total: number }[] };
 type Report = {
   totals: { sales: number; revenue: number; profit: number | null; cash: number; card: number };
   branches: { id: string; name: string; sales: number; revenue: number }[];
@@ -262,7 +266,7 @@ function BusinessPicker({ client, user, lang, profile }: { client: SupabaseClien
       </select></label>
       <button className="icon-button" aria-label={t[42]} onClick={() => refresh(n => n + 1)}><RotateCw size={17} /></button>
     </div>
-    {business && store && <Operations key={business + store} {...{ client, user, business, store, stores, lang, refresh, profile: membership?.business === business && membership.name || profile, role, owner }} member={membership?.business===business ? membership : null} />}
+    {business && store && <Operations key={business + store} {...{ client, user, business, store, stores, lang, refresh, businessName: businesses.find(item=>item.id===business)?.name ?? '', profile: membership?.business === business && membership.name || profile, role, owner }} member={membership?.business===business ? membership : null} />}
     <details><summary>{t[27]}</summary><form onSubmit={e => void create(e)}>
       <input name="name" defaultValue={onboardingDraft?.p_name} aria-label={t[6]} placeholder={t[6]} required maxLength={200} />
       <input name="store" defaultValue={onboardingDraft?.p_store} aria-label={t[7]} placeholder={t[7]} required maxLength={200} />
@@ -279,9 +283,9 @@ function BusinessPicker({ client, user, lang, profile }: { client: SupabaseClien
   </>;
 }
 
-function Operations({ client, user, business, store, stores, lang, refresh, profile, role, owner, member }: {
+function Operations({ client, user, business, store, stores, lang, refresh, businessName, profile, role, owner, member }: {
   client: SupabaseClient; user: string; business: string; store: string; stores: Named[];
-  profile: string; role?: string; owner: boolean; member: {permissions:string[];scoped:boolean}|null;
+  businessName: string; profile: string; role?: string; owner: boolean; member: {permissions:string[];scoped:boolean}|null;
   lang: Language; refresh: (update: (n: number) => number) => void;
 }) {
   const scope = [user, business, store].join('.');
@@ -345,6 +349,18 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
   const [card, setCard] = useState(0);
   const [onAccount,setOnAccount]=useState(false);
   const [creditTender,setCreditTender]=useState(0);
+  const [loyaltyCustomer,setLoyaltyCustomer]=useState('');
+  const [loyalty,setLoyalty]=useState<Loyalty>();
+  const [points,setPoints]=useState(0);
+  useEffect(()=>{
+    if (tab!==1) return;
+    let active=true;
+    setLoyalty(undefined);
+    void client.rpc('loyalty_profile',{p_business:business,p_customer:loyaltyCustomer||null}).then(result=>{
+      if (active && !result.error) setLoyalty(result.data);
+    });
+    return ()=>{active=false;};
+  },[client,business,tab,loyaltyCustomer]);
   const [debtor,setDebtor]=useState('');
   const [due,setDue]=useState('');
   const creditLabel={uz:'Qarzga sotish',ru:'Продажа в долг',en:'Sell on account'}[lang];
@@ -372,6 +388,16 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
   },[client]);
   const [report, setReport] = useState<Report | null>(null);
   const [previousReport, setPreviousReport] = useState<Report | null>(null);
+  const [reportPreset, setReportPreset] = useState<'today'|'yesterday'|'week'|'month'|'custom'>('week');
+  const [reportStart, setReportStart] = useState(tashkentDate);
+  const [reportEnd, setReportEnd] = useState(tashkentDate);
+  const selectedReportPeriod=reportPeriod(reportPreset,reportStart,reportEnd);
+  const reportFrom=selectedReportPeriod?.from, reportUntil=selectedReportPeriod?.until;
+  const reportText={
+    uz:['Davr','Bugun','Kecha','7 kun','30 kun','Boshqa davr','Boshlanish','Oxiri','Davrni tekshiring (1–93 kun)','Yuklanmoqda','O‘rtacha chek'],
+    ru:['Период','Сегодня','Вчера','7 дней','30 дней','Другой период','Начало','Конец','Проверьте период (1–93 дня)','Загрузка','Средний чек'],
+    en:['Period','Today','Yesterday','7 days','30 days','Custom period','Start','End','Check the period (1–93 days)','Loading','Average receipt'],
+  }[lang];
   const x = extra[lang];
   const lifecycle = {
     uz: ['Smenani ochish','Smenani yopish','Kassadagi naqd','To‘liq qaytarish','Qaytarilgan','Kam qoldiq','Excel yuklash','Excel saqlash'],
@@ -392,7 +418,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
     void Promise.all([
       client.from('catalog_access').select('id,name,barcode,price,cost,attributes').eq('business_id', business).order('name'),
       client.from('stock').select('product_id,quantity').eq('business_id', business).eq('store_id', store),
-      client.from('sales_access').select('id,total,cost,created_at,items,credit,cash,card,sale_returns(sale_id),partial_returns(product_id,quantity,total)').eq('business_id', business).eq('store_id', store).order('created_at', { ascending: false }).limit(250),
+      client.from('sales_access').select('id,total,cost,created_at,items,credit,cash,card,operator_id,sale_returns(sale_id),partial_returns(product_id,quantity,total)').eq('business_id', business).eq('store_id', store).order('created_at', { ascending: false }).limit(250),
       client.rpc('financial_access', { p_business: business }),
       client.from('shifts').select('id,opening_cash,opened_at').eq('business_id', business).eq('store_id', store).eq('operator_id', user).is('closed_at', null).maybeSingle(),
     ]).then(([products, stock, sales, access, shifts]) => {
@@ -440,26 +466,28 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
       });
     }
     if (tab === 11 || tab === 12 || (tab === 8 && owner)) {
-      const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tashkent', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-      const today = new Date(date + 'T12:00:00Z');
-      const day = (offset: number) => new Date(today.getTime() + offset * 86400000).toISOString().slice(0, 10);
-      void Promise.all([
-        client.rpc('sales_report', { p_business: business, p_from: day(-6), p_until: day(1) }),
-        client.rpc('sales_report', { p_business: business, p_from: day(-13), p_until: day(-6) }),
+      setReport(null); setPreviousReport(null);
+      const selected=tab===8?reportPeriod('week','',''):reportFrom&&reportUntil?{from:reportFrom,until:reportUntil}:null;
+      if (selected) {
+        const previous=previousReportPeriod(selected);
+        void Promise.all([
+          client.rpc('sales_report', { p_business: business, p_from: selected.from, p_until: selected.until }),
+          client.rpc('sales_report', { p_business: business, p_from: previous.from, p_until: previous.until }),
       ]).then(([current, previous]) => {
         if (!active) return;
         setReport(current.data);
         setPreviousReport(previous.data);
         const error = current.error ?? previous.error;
         if (error) setError(error.message);
-      });
+        });
+      }
     }
     if (tab === 8) {
       void client.from('members').select('user_id,role,permissions,store_scope,display_name,blocked_at').eq('business_id', business)
         .then(result => { if (active) { setStaff(result.data ?? []); if (result.error) setError(result.error.message); } });
     }
     return () => { active = false; };
-  }, [tab, business, store, client, revision, user, owner]);
+  }, [tab, business, store, client, revision, user, owner, reportFrom, reportUntil]);
 
   async function makeLabel(product: Product) {
     try {
@@ -496,8 +524,17 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
   const shownCatalogPage = Math.min(catalogPage, lastCatalogPage);
   const selected = snapshot.products.filter(p => cart[p.id] > 0);
   const lines = selected.map(p => ({ product_id: p.id, quantity: cart[p.id], expected_price: p.price, operator_id: user }));
+  const spendingPoints = !onAccount && Boolean(loyaltyCustomer);
+  const rewardDiscount = spendingPoints && loyalty?.enabled ? points * loyalty.value : 0;
+  const loyaltyReady = !spendingPoints || (online && loyalty?.enabled && Number.isSafeInteger(points)
+    && points>=0 && (points===0 || BigInt(points)<=BigInt(loyalty.points)) && Number.isSafeInteger(rewardDiscount));
+  const loyaltyText = {
+    uz: ['Sodiqlik mijozi','Sarflanadigan ballar','Sodiqlik faqat internetda ishlaydi','Sodiqlik chegirmasi'],
+    ru: ['Клиент лояльности','Списать баллы','Лояльность требует подключения','Скидка лояльности'],
+    en: ['Loyalty customer','Points to redeem','Loyalty requires a connection','Loyalty discount'],
+  }[lang];
   let total: number | null = null;
-  try { total = saleTotal(selected.map(p => ({ price: p.price, quantity: cart[p.id] })), discount); }
+  try { total = saleTotal(selected.map(p => ({ price: p.price, quantity: cart[p.id] })), discount + rewardDiscount); }
   catch { /* Invalid amounts cannot be submitted. */ }
   const sales = snapshot.sales.filter(s => !s.sale_returns).map(s => ({
     ...s,
@@ -591,7 +628,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
         for (const entry of entries.filter(sale => sale.status === 'pending')) {
           const { data: session } = await client.auth.getSession();
           if (session.session?.user.id !== user) break;
-          const { data, error } = await client.rpc(entry.request.p_customer?'checkout_on_account':'checkout', entry.request);
+          const { data, error } = await client.rpc(entry.request.p_loyalty_customer?'checkout_loyalty':entry.request.p_customer?'checkout_on_account':'checkout', entry.request);
           if (error) {
             const reason = checkoutConflict(error);
             if (reason === null) { failed = true; break; }
@@ -601,7 +638,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
           await saveSale({ ...entry, status: 'confirmed' });
           setConfirmedSale(entry.request.p_request);
           reload(n => n + 1);
-          const row = await client.from('sales_access').select('id,total,created_at,items,credit,cash,card').eq('id', data).single();
+          const row = await client.from('sales_access').select('id,total,created_at,items,credit,cash,card,operator_id').eq('id', data).single();
           if (row.data) { setLabel(null); setReceipt({ ...row.data, cost: null }); }
         }
         const all = await listSales(scope);
@@ -668,17 +705,18 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
     setCart(Object.fromEntries(request.p_lines.map(line => [line.product_id, line.quantity])));
     setDiscount(request.p_discount); setCard(request.p_card);
     setOnAccount(Boolean(request.p_customer)); setDebtor(request.p_customer ?? ''); setDue(request.p_due ?? '');
+    setLoyaltyCustomer(request.p_loyalty_customer ?? ''); setPoints(request.p_points ?? 0);
     setCreditTender(request.p_customer ? request.p_expected - request.p_cash - request.p_card : 0);
     change(1);
   }
 
   function clearCart() {
     setCart({}); setDiscount(0); setCard(0); setOnAccount(false); setDebtor(''); setDue(''); setCreditTender(0);
-    setCorrecting(undefined);
+    setLoyaltyCustomer(''); setPoints(0); setCorrecting(undefined);
   }
 
   async function submit() {
-    if (checkoutSubmitting.current || busy || !queueReady || !lines.length || total === null || !Number.isSafeInteger(card) || card < 0 || card > total || (onAccount && (!debtor || !due || !total || !Number.isSafeInteger(creditTender) || creditTender<=0 || creditTender+card>total))) return;
+    if (checkoutSubmitting.current || busy || !queueReady || !loyaltyReady || !lines.length || total === null || !Number.isSafeInteger(card) || card < 0 || card > total || (onAccount && (!debtor || !due || !total || !Number.isSafeInteger(creditTender) || creditTender<=0 || creditTender+card>total))) return;
     checkoutSubmitting.current = true;
     setBusy(true);
     setError('');
@@ -686,7 +724,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
       const entry: QueueEntry = { scope, created: Date.now(), status: 'pending', request: {
         p_business: business, p_store: store, p_request: crypto.randomUUID(), p_lines: lines,
         p_cash: onAccount ? total-card-creditTender : total-card, p_card: card, p_discount: discount, p_expected: total,
-        ...(onAccount ? {p_customer:debtor,p_due:due} : {}),
+        ...(onAccount ? {p_customer:debtor,p_due:due} : spendingPoints ? {p_loyalty_customer:loyaltyCustomer,p_points:points} : {}),
       } };
       if (correcting) await replaceRejectedSale(correcting, entry);
       else await saveSale(entry);
@@ -868,6 +906,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
             <input name="reason" maxLength={500} required placeholder={t[33]} aria-label={t[33]} />
             <button>{t[12]}</button>
           </form>}
+          {tab === 3 && <InventoryLots {...{client,business,store,user,lang}} product={p.id} done={()=>reload(n=>n+1)}/>}
           {tab === 3 && <details><summary>{operationsText[0]}</summary>
             <form key={quantity(p.id)} onSubmit={e => void mutate(e, data => client.rpc('count_stock', {
               p_business: business, p_store: store, p_product: p.id, p_expected: quantity(p.id),
@@ -878,9 +917,13 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
               <button>{t[12]}</button>
             </form>
           </details>}
-          {tab === 3 && stores.some(s => s.id !== store) && <form onSubmit={e => void mutate(e, data => client.rpc('transfer_stock', {
-            p_business: business, p_from: store, p_to: data.get('to'), p_product: p.id, p_quantity: Number(data.get('quantity')),
-          }))}>
+          {tab === 3 && stores.some(s => s.id !== store) && <form onSubmit={e => void mutate(e, async data => {
+            const key='tovarix.stock-transfer.'+scope+'.'+p.id;
+            const args={p_business:business,p_from:store,p_to:data.get('to'),p_product:p.id,p_quantity:Number(data.get('quantity'))};
+            const result=await client.rpc('transfer_stock_once',{...args,p_request:operationIntent(key,args)});
+            resolveIntent(key,result.error);
+            return result;
+          })}>
             <select name="to" aria-label={x[4]}>{stores.filter(s => s.id !== store).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
             <input name="quantity" type="number" step="0.001" min="0.001" required placeholder={x[5]} aria-label={x[5]} />
             <button>{x[4]}</button>
@@ -914,12 +957,21 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
           </select>
           <input type="date" value={due} onChange={e=>setDue(e.target.value)} aria-label={({uz:'To‘lov muddati',ru:'Срок оплаты',en:'Due date'})[lang]}/>
         </div>}
+        {!onAccount && (loyalty?.enabled || loyaltyCustomer) && <div className="controls">
+          <label>{loyaltyText[0]} <select value={loyaltyCustomer} onChange={e=>{setLoyaltyCustomer(e.target.value);setPoints(0);}}>
+            <option value="">—</option>{checkoutCustomers.map(contact=><option key={contact.id} value={contact.id}>{contact.name}</option>)}
+          </select></label>
+          {spendingPoints&&<label>{loyaltyText[1]} <input type="number" min="0" step="1" value={points}
+            onChange={e=>setPoints(Number(e.target.value))}/></label>}
+          {rewardDiscount>0&&<span>{loyaltyText[3]} · {money(rewardDiscount)}</span>}
+          {!online&&<small>{loyaltyText[2]}</small>}
+        </div>}
         <label>{t[15]} <input type="number" min="0" value={discount} onChange={e => setDiscount(Number(e.target.value))} /></label>
         {<label>{t[17]} <input type="number" min="0" value={card} onChange={e => setCard(Number(e.target.value))} /></label>}
         {total !== null && card+(onAccount?creditTender:0)<=total && <p>{t[16]} · {money(total-card-(onAccount?creditTender:0))}</p>}
         {total !== null && <h2>{money(total)}</h2>}
         {correcting && <button type="button" onClick={clearCart}>{corrections[3]}</button>}
-        <button disabled={busy || !queueReady || !lines.length || total === null || !Number.isSafeInteger(card) || card < 0 || card > total || (onAccount&&(!debtor||!due||!total||!Number.isSafeInteger(creditTender)||creditTender<=0||creditTender+card>total))}
+        <button disabled={busy || !queueReady || !loyaltyReady || !lines.length || total === null || !Number.isSafeInteger(card) || card < 0 || card > total || (onAccount&&(!debtor||!due||!total||!Number.isSafeInteger(creditTender)||creditTender<=0||creditTender+card>total))}
           className="primary-button block" onClick={() => void submit()}>{t[18]}</button>
       </section>}</div>
     </>}
@@ -931,6 +983,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
       <input name="name" required maxLength={200} placeholder={t[7]} aria-label={t[7]} /><button>{t[12]}</button>
     </form>}
     {tab === 5 && <>
+      {owner && <LoyaltySettings {...{ client, lang, business }} />}
       {owner && <TelegramSettings {...{ client, lang, business }} />}
       <ManualSubscriptions key={business} {...{ client, lang, business }} />
       <HardwareDiagnostics lang={lang} />
@@ -1075,9 +1128,29 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
       </form>
       {purchases.map(p => <article key={p.id}><b>{p.reference}</b><span>{snapshot.products.find(x => x.id === p.product_id)?.name} × {p.quantity}</span><span>{money(p.total_uzs)}</span></article>)}
     </>}
+    {(tab===11||tab===12)&&<section className="controls">
+      <label>{reportText[0]} <select value={reportPreset} onChange={e=>{setReport(null);setPreviousReport(null);setReportPreset(e.target.value as typeof reportPreset);}}>
+        {(['today','yesterday','week','month','custom'] as const).map((key,i)=><option key={key} value={key}>{reportText[i+1]}</option>)}
+      </select></label>
+      {reportPreset==='custom'&&<>
+        <label>{reportText[6]} <input type="date" value={reportStart} max={reportEnd} onChange={e=>{setReport(null);setPreviousReport(null);setReportStart(e.target.value);}}/></label>
+        <label>{reportText[7]} <input type="date" value={reportEnd} min={reportStart} onChange={e=>{setReport(null);setPreviousReport(null);setReportEnd(e.target.value);}}/></label>
+      </>}
+      {!selectedReportPeriod&&<p role="alert">{reportText[8]}</p>}
+      {selectedReportPeriod&&!report&&!error&&<p role="status">{reportText[9]}</p>}
+      {report&&selectedReportPeriod&&(['csv','xlsx'] as const).map(format=><button type="button" key={format} onClick={()=>{
+        const summary=report.totals;
+        const rows=[[reportText[0],selectedReportPeriod.from,selectedReportPeriod.until],[t[29],summary.revenue],
+          [t[30],summary.profit],[t[28],summary.sales],[t[16],summary.cash],[t[17],summary.card],
+          [reportText[10],summary.sales?Math.round(summary.revenue/summary.sales):null],
+          ...report.branches.map(branch=>[branch.name,branch.sales,branch.revenue])];
+        void import('./spreadsheet').then(module=>module.exportReport(rows,format)).catch(err=>setError(explain(err)));
+      }}>{format.toUpperCase()}</button>)}
+    </section>}
     {tab === 11 && report && <>
-      <div className="grid"><article>{management[9]}<strong>{money(report.totals.revenue)}</strong></article>
-        <article>{management[10]}<strong>{previousReport ? money(previousReport.totals.revenue) : '—'}</strong></article></div>
+      <div className="grid"><article>{selectedReportPeriod?.from} → &lt;{selectedReportPeriod?.until}<strong>{money(report.totals.revenue)}</strong></article>
+        <article>{selectedReportPeriod?previousReportPeriod(selectedReportPeriod).from:''} → &lt;{selectedReportPeriod?.from}
+          <strong>{previousReport ? money(previousReport.totals.revenue) : '—'}</strong></article></div>
       <div className="pos">
         {[report.popular, report.slow].map((list, index) => <section key={index}>
           <h2>{index === 0 ? (lang === 'ru' ? 'Популярные товары' : lang === 'en' ? 'Top products' : 'Ommabop mahsulotlar')
@@ -1094,6 +1167,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
       <h2>{management[9]}</h2>
       <div className="grid">
         <article>{t[29]}<strong>{money(report.totals.revenue)}</strong></article>
+        <article>{reportText[10]}<strong>{money(report.totals.sales?Math.round(report.totals.revenue/report.totals.sales):null)}</strong></article>
         <article>{t[30]}<strong>{money(report.totals.profit)}</strong></article>
         <article>{management[8]}<strong>{report.totals.revenue && report.totals.profit !== null ? new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 1 }).format(report.totals.profit / report.totals.revenue) : '—'}</strong></article>
         <article>{t[16]}<strong>{money(report.totals.cash)}</strong></article>
@@ -1157,8 +1231,13 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
         <button onClick={() => setLabel(null)}>×</button></div>
     </section>}
     {receipt && <section className="receipt" style={{ width: width + 'mm' }}>
-      <h2>{t[21]}</h2>{receipt.credit&&<p>{creditLabel}</p>}{receipt.sale_returns && <p>{lifecycle[4]}</p>}<small>{receipt.id}</small><small>{new Date(receipt.created_at).toLocaleString(lang)}</small>
-      {receipt.items.map(i => <p key={i.product_id}>{i.name} × {i.quantity} · {money(saleTotal([i], 0))}</p>)}
+      <h2>{t[21]}</h2>
+      <p>{businessName} · {branchName}</p>
+      <small>{({uz:'Fiskal chek emas',ru:'Нефискальный чек',en:'Non-fiscal receipt'})[lang]}</small>
+      <small>{({uz:'Kassir',ru:'Кассир',en:'Cashier'})[lang]} · {receipt.operator_id===user && !profile.includes('@') ? profile : receipt.operator_id ?? '—'}</small>
+      {receipt.credit&&<p>{creditLabel}</p>}{receipt.sale_returns && <p>{lifecycle[4]}</p>}<small>{receipt.id}</small><small>{new Date(receipt.created_at).toLocaleString(lang,{timeZone:'Asia/Tashkent'})}</small>
+      {receipt.items.map(i => <p key={i.product_id}>{i.name} · {i.quantity} × {money(i.price)} · {money(saleTotal([i], 0))}</p>)}
+      {saleTotal(receipt.items,0)>receipt.total&&<p>{t[15]} · {money(saleTotal(receipt.items,0)-receipt.total)}</p>}
       <strong>{money(receipt.total)}</strong>
       {receipt.cash!==undefined&&<p>{t[16]} · {money(receipt.cash)} / {({uz:'Karta',ru:'Карта',en:'Card'})[lang]} · {money(receipt.card??0)}
         {receipt.credit&&' / '+creditLabel+' · '+money(receipt.total-receipt.cash-(receipt.card??0))}</p>}

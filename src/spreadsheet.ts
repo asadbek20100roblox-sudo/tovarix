@@ -28,3 +28,23 @@ export async function readSpreadsheetRows(file: File): Promise<unknown[][]> {
   return Array.from({length:sheet.rowCount},(_,row)=>Array.from({length:sheet.columnCount},(_,column)=>
     sheet.getCell(row+1,column+1).value));
 }
+
+export async function exportReport(rows: (string|number|null)[][], format: 'csv'|'xlsx') {
+  let blob: Blob;
+  if (format==='csv') {
+    const field=(value:string|number|null)=>{
+      const leading=typeof value==='string' ? [...value].find(char=>char.charCodeAt(0)>32&&!/\s/.test(char)) : undefined;
+      const literal=leading&&'=+@-'.includes(leading) ? "'"+value : String(value??'');
+      return '"' + literal.replace(/"/g,'""') + '"';
+    };
+    blob=new Blob(['\uFEFF',rows.map(row=>row.map(field).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
+  } else {
+    const book=new Workbook();
+    book.addWorksheet('Report').addRows(rows);
+    blob=new Blob([await book.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  }
+  const url=URL.createObjectURL(blob);
+  const anchor=document.createElement('a');
+  anchor.href=url;anchor.download='tovarix-report.'+format;anchor.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}

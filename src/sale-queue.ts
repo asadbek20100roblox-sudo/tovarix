@@ -4,6 +4,8 @@ export type Checkout = {
   p_cash: number; p_card: number; p_discount: number; p_expected: number;
   p_customer?: string;
   p_due?: string;
+  p_loyalty_customer?: string;
+  p_points?: number;
 };
 
 export type QueueEntry = {
@@ -66,7 +68,7 @@ export function checkoutConflict(error: { code?: string; message?: string }) {
   if (!['P0001', '42501', '22P02', '22003'].includes(error.code ?? '')) return null;
   const message = error.message ?? '';
   if (error.code === 'P0001') {
-    if (message === 'insufficient stock') return 'stock';
+    if (message === 'insufficient stock' || message === 'insufficient unexpired stock') return 'stock';
     if (message === 'product price changed') return 'price';
     if (message === 'no open shift') return 'shift';
     if (message === 'customer credit limit exceeded') return 'credit';

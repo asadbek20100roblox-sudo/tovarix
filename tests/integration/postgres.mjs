@@ -86,6 +86,19 @@ test('concurrent checkout serializes duplicates and competing stock deductions a
     assert.equal((await owner.query('select cash_variance from public.shifts where business_id=$1',[business])).rows[0].cash_variance,'0');
     assert.deepEqual((await expense(one)).rows,(await expense(two)).rows);
 
+    // Distinct stock rows must compete for the same customer's credit room.
+    await owner.query('select public.change_shift($1,$2,0,false)',[business,store]);
+    const {rows:[{id:otherProduct}]}=await owner.query(
+      "insert into public.products(business_id,name,barcode,price) values($1,'Coffee','002',5000) returning id",[business]);
+    await owner.query("select public.adjust_stock($1,$2,$3,1,'Credit contention')",[business,store,otherProduct]);
+    await owner.query("select public.customer_profile($1,$2,'save',6000)",[business,buyer]);
+    const creditOn=(db,sku)=>db.query(
+      'select public.checkout_on_account($1,$2,gen_random_uuid(),$3,0,0,0,5000,$4,current_date+1)',
+      [business,store,JSON.stringify([{product_id:sku,quantity:1}]),buyer]);
+    const competing=await Promise.allSettled([creditOn(one,product),creditOn(two,otherProduct)]);
+    assert.equal(competing.filter(result=>result.status==='fulfilled').length,1);
+    assert.match(competing.find(result=>result.status==='rejected').reason.message,/customer credit limit exceeded/);
+
   } finally {
     await Promise.all(clients.map(db => db.end()));
   }

@@ -35,6 +35,20 @@ export function ControlConsole({client,lang}:{client:SupabaseClient;lang:Languag
   const [search,setSearch]=useState('');
   const [result,setResult]=useState<unknown>();
   const [busy,setBusy]=useState(false);
+  const [health,setHealth]=useState<{telegram_pending:number;telegram_uncertain:number}>();
+  const healthText={
+    uz:['Telegram navbati','Yetkazilishi noma’lum','Zaxira nusxasi: ma’lumot yo‘q','Xizmat holatini olishda xato'],
+    ru:['Очередь Telegram','Доставка не подтверждена','Резервная копия: статус неизвестен','Статус сервиса недоступен'],
+    en:['Telegram queue','Unconfirmed deliveries','Backup status unavailable','Service health unavailable'],
+  }[lang];
+  useEffect(()=>{
+    if(section!=='dashboard') return;
+    let active=true;
+    void client.rpc('control_integration_health').then(response=>{
+      if(active)setHealth(response.error?undefined:response.data);
+    });
+    return ()=>{active=false;};
+  },[client,section]);
   const [error,setError]=useState(false);
   const hasRpc=section!=='payments'&&section!=='settings'&&section!=='support'&&section!=='ai';
 
@@ -87,6 +101,11 @@ export function ControlConsole({client,lang}:{client:SupabaseClient;lang:Languag
       {section==='ai'&&<AIControl client={client} lang={lang}/>}
       {section==='dashboard'&&result!=null&&<>
         <div className="grid">{metricKeys.map((key,i)=><article key={key}><span>{metrics[i]}</span><strong>{String(object[key]??'—')}</strong></article>)}</div>
+        {health?<div className="grid">
+          <article>{healthText[0]} <strong>{health.telegram_pending}</strong></article>
+          <article>{healthText[1]} <strong>{health.telegram_uncertain}</strong></article>
+          <article>{healthText[2]}</article>
+        </div>:<p>{healthText[3]}</p>}
         {amounts&&<div className="control-plan-chart">{Object.entries(amounts).map(([plan,count])=><label key={plan}>{plan}
           <meter min={0} max={Math.max(1,...Object.values(amounts))} value={count}/><span>{count}</span></label>)}</div>}
       </>}

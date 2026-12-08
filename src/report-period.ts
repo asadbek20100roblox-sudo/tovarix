@@ -22,3 +22,8 @@ export function reportPeriod(preset: 'today' | 'yesterday' | 'week' | 'month' | 
   const days = (Date.parse(through) - Date.parse(from)) / day + 1;
   return days >= 1 && days <= 93 ? { from, until: offset(through, 1) } : null;
 }
+
+export function previousReportPeriod(period: {from:string;until:string}) {
+  const days = (Date.parse(period.until)-Date.parse(period.from))/day;
+  return {from:offset(period.from,-days),until:period.from};
+}
