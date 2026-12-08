@@ -7,7 +7,7 @@ import { internalBarcode, saleTotal } from './commerce';
 import { importLegacySale, listSales, removeSale, saveSale } from './sale-queue';
 import { clearAccountCache } from './account-cache';
 import type { QueueEntry } from './sale-queue';
-import { Barcode, CreditCard, LogOut, Moon, Package, Plus, RotateCw, Search, ShoppingCart, Sun, Wallet } from 'lucide-react';
+import { Barcode, CheckCircle2, CreditCard, LogOut, Moon, Package, Plus, RotateCw, Search, ShoppingCart, Star, Sun, Wallet } from 'lucide-react';
 import { CustomerDebts, debtTitle } from './CustomerDebts';
 import { operationIntent, resolveIntent, operationDraft } from './operation-intent';
 import { AccountAccess } from './AccountAccess';
@@ -276,6 +276,20 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
   lang: Language; refresh: (update: (n: number) => number) => void;
 }) {
   const scope = [user, business, store].join('.');
+  const favoritesKey = 'tovarix.cache.' + scope + '.favorites';
+  const [favorites, setFavorites] = useState(() => load<string[]>(favoritesKey, []));
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [confirmedSale, setConfirmedSale] = useState<string>();
+  useEffect(() => {
+    if (!confirmedSale) return;
+    const timer = window.setTimeout(() => setConfirmedSale(undefined), 4500);
+    return () => window.clearTimeout(timer);
+  }, [confirmedSale]);
+  function toggleFavorite(id: string) {
+    const next = favorites.includes(id) ? favorites.filter(value => value !== id) : [...favorites, id];
+    setFavorites(next);
+    try { localStorage.setItem(favoritesKey, JSON.stringify(next)); } catch { /* Still available in this session. */ }
+  }
   const legacyCacheKey = 'tovarix.cache.' + scope;
   const cacheKey = legacyCacheKey + '.v041';
   const [finance, setFinance] = useState({ cost: false, profit: false });
@@ -463,7 +477,8 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
 
   const inventory = new Map(snapshot.stock.map(item => [item.product_id, Number(item.quantity)]));
   const quantity = (id: string) => inventory.get(id) ?? 0;
-  const matchingProducts = snapshot.products.filter(p => (p.name + ' ' + p.barcode).toLowerCase().includes(query.toLowerCase()));
+  const matchingProducts = snapshot.products.filter(p => (p.name + ' ' + p.barcode).toLowerCase().includes(query.trim().toLowerCase())
+    && (tab !== 1 || !favoritesOnly || favorites.includes(p.id)));
   const lastCatalogPage = Math.max(0, Math.ceil(matchingProducts.length / 30) - 1);
   const shownCatalogPage = Math.min(catalogPage, lastCatalogPage);
   const selected = snapshot.products.filter(p => cart[p.id] > 0);
@@ -571,6 +586,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
             continue;
           }
           await saveSale({ ...entry, status: 'confirmed' });
+          setConfirmedSale(entry.request.p_request);
           reload(n => n + 1);
           const row = await client.from('sales_access').select('id,total,created_at,items,credit,cash,card').eq('id', data).single();
           if (row.data) { setLabel(null); setReceipt({ ...row.data, cost: null }); }
@@ -652,6 +668,11 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
     window.scrollTo(0, 0);
   }
   const activeTab=access(tab)==='hidden'?0:tab;
+  const posText = {
+    uz: ['Sevimlilar', 'Sevimli mahsulot', 'Mahsulot topilmadi', 'Savdo serverda tasdiqlandi'],
+    ru: ['Избранные', 'Избранный товар', 'Товары не найдены', 'Продажа подтверждена сервером'],
+    en: ['Favorites', 'Favorite product', 'No matching products', 'Sale confirmed by the server'],
+  }[lang];
   function renderPage(tab:number) {
     return <>
     {tab === 0 && <Dashboard lang={lang} days={period} setDays={setPeriod} storeName={branchName} money={money} go={change}
@@ -772,11 +793,16 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
         {tab === 1 && <button onClick={() => setScanning(!scanning)} aria-pressed={scanning}><Barcode size={19} />{t[31]}</button>}
       </div>
       {scanning && activeTab===1 && <video ref={video} autoPlay muted playsInline />}
+      {tab === 1 && <div className="controls pos-shortcuts"><button type="button" aria-pressed={favoritesOnly}
+        onClick={() => { setFavoritesOnly(!favoritesOnly); setCatalogPage(0); }}><Star size={16} />{posText[0]}</button></div>}
       <div className={tab === 1 ? 'pos' : ''}><div>
+        {matchingProducts.length === 0 && <p className="pos-empty">{posText[2]}</p>}
         {matchingProducts.slice(shownCatalogPage * 30, (shownCatalogPage + 1) * 30).map(p => <article className={tab === 1 ? 'product-row' : 'inventory-card'} key={p.id}>
           <span className="product-icon blue"><Package size={20} /></span>
           <div className="product-name"><b>{p.name}</b>{tab === 2 && <small>{attributeKeys.map((key, i) => p.attributes?.[key] ? attributeNames[lang][i] + ': ' + p.attributes[key] : '').filter(Boolean).join(' · ')}</small>}<small>{p.barcode} · {t[13]} {quantity(p.id)}{tab === 3 && quantity(p.id) <= 5 && ' · ' + lifecycle[5]}</small></div><strong>{money(p.price)}</strong>
-          {tab === 1 && <button className="icon-button add-product" aria-label={'+' + p.name} disabled={(cart[p.id] || 0) >= (isWeighted(p) ? quantity(p.id) : Math.floor(quantity(p.id)))} onClick={() => add(p.id)}><Plus size={17} /></button>}
+          {tab === 1 && <div className="pos-item-actions"><button type="button" className="icon-button" aria-label={posText[1] + ': ' + p.name}
+            aria-pressed={favorites.includes(p.id)} onClick={() => toggleFavorite(p.id)}><Star size={17} /></button>
+            <button type="button" className="icon-button add-product" aria-label={'+' + p.name} disabled={(cart[p.id] || 0) >= (isWeighted(p) ? quantity(p.id) : Math.floor(quantity(p.id)))} onClick={() => add(p.id)}><Plus size={17} /></button></div>}
           {tab === 2 && <button onClick={() => void makeLabel(p)}>{t[41]}</button>}
           {tab === 3 && <form onSubmit={e => void mutate(e, data => client.rpc('adjust_stock', {
             p_business: business, p_store: store, p_product: p.id, p_delta: Number(data.get('delta')), p_reason: data.get('reason'),
@@ -1050,6 +1076,8 @@ function Operations({ client, user, business, store, stores, lang, refresh, prof
       alerts={[...announcements.map(notice=>notice.title+' · '+notice.message),...critical.map(p => p.name + ' · ' + p.quantity)].slice(0, 20)} />
     {activeTab !== 0 && <div className="page-heading page-enter"><div><p className="section-caption">{branchName}</p><h1>{pages[activeTab]}</h1></div></div>}
     {error && <p role="alert">{error}</p>}
+    <div className="sale-announcer no-print" role="status" aria-atomic="true">{confirmedSale &&
+      <span key={confirmedSale} className="sale-toast"><CheckCircle2 size={19} aria-hidden="true" />{posText[3]}</span>}</div>
     {pending.length > 0 && <p role="status">{t[19]} ({pending.length}) · {syncState === 'syncing' ? queueText[6] : syncState === 'error' ? queueText[7] : online ? queueText[3] : queueText[4]} <button disabled={busy || !online} onClick={() => void synchronize()}>{t[20]}</button></p>}
     {(pending.length > 0 || history.length > 0) && <details><summary>{queueText[0]}</summary>
       {[...pending,...history].map(entry => <article key={entry.request.p_request}>

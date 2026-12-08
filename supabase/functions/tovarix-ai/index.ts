@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
-import { GeminiProvider, resolveGeminiModel } from './provider.ts';
+import { GeminiProvider, GeminiThrottled, resolveGeminiModel } from './provider.ts';
 
 async function readBoundedBody(request: Request, maximum: number) {
   const reader = request.body?.getReader();
@@ -20,7 +20,7 @@ async function readBoundedBody(request: Request, maximum: number) {
 
 Deno.serve(async request => {
   const origin = request.headers.get('Origin');
-  const allowed = new Set(['https://tovarix-uz.vercel.app', 'https://tovarix-preview-hyikxbavp-pixel-forge-d3e8.vercel.app', 'https://localhost',
+  const allowed = new Set(['https://tovarix-uz.vercel.app', 'https://tovarix-cloud.vercel.app', 'https://tovarix-preview-hyikxbavp-pixel-forge-d3e8.vercel.app', 'https://localhost',
     ...(Deno.env.get('TOVARIX_ALLOWED_ORIGINS') ?? '').split(',').map(value => value.trim())]);
   const headers = origin && allowed.has(origin) ? {
     'Access-Control-Allow-Origin': origin,
@@ -142,8 +142,8 @@ Deno.serve(async request => {
             if (end > sent) { send({ delta: received.slice(sent,end) }); sent = end; }
           });
           send({ done: result });
-        } catch {
-          send({ error: 'AI unavailable' });
+        } catch (error) {
+          send({ error: error instanceof GeminiThrottled ? 'provider_throttled' : 'AI unavailable' });
         } finally {
           if (!cancel.signal.aborted) controller.close();
         }
@@ -152,6 +152,7 @@ Deno.serve(async request => {
     });
     return new Response(output, { headers: { ...headers, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' } });
   } catch (error) {
+    if (error instanceof GeminiThrottled) return json({ error: 'provider_throttled' }, 503);
     return json({ error: error instanceof SyntaxError ? 'Invalid input' : 'AI unavailable' }, error instanceof SyntaxError ? 400 : 502);
   }
 });

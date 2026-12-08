@@ -42,6 +42,7 @@ const delivery = {
 } as const;
 
 const accepted = ['image/jpeg','image/png','image/webp','application/pdf'];
+const providerBusy = { uz:'AI xizmati band. Birozdan keyin qayta urinib ko‘ring.', ru:'Сервис AI перегружен. Повторите запрос чуть позже.', en:'The AI service is busy. Try again shortly.' };
 type Chat = { id: string; title: string };
 type Turn = { id: string; question: string; answer: string };
 type Point = { day: string; revenue: number; gross_profit: number | null };
@@ -197,7 +198,10 @@ export function AIChat({ client, business, user, lang }: { client: SupabaseClien
           pending = lines.pop() ?? '';
           for (const line of lines) if (line.startsWith('data: ')) {
             const item = JSON.parse(line.slice(6)) as AiEvent;
-            if (item.error) throw new Error(item.error);
+            if (item.error) {
+              if (item.error === 'provider_throttled') failure = providerBusy[lang];
+              throw new Error(item.error);
+            }
             if (item.done) final = item.done;
             if (item.delta) answer += item.delta;
           }

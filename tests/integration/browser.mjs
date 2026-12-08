@@ -182,6 +182,9 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
 
     await page.locator('.bottom-navigation').getByRole('button', { name: 'Checkout', exact: true }).click();
     await page.getByRole('button', { name: 'Close shift', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Favorite product: Tea', exact: true }).click();
+    assert.equal(await page.getByRole('button', { name: 'Favorite product: Tea' }).getAttribute('aria-pressed'), 'true');
+    await page.getByRole('button', { name: 'Favorites', exact: true }).click();
     await page.getByRole('button', { name: '+Tea', exact: true }).click();
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;
@@ -199,6 +202,7 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     }),true,'PWA cache must contain no private API responses');
     await page.reload();
     await page.locator('.bottom-navigation').getByRole('button', { name: 'Checkout', exact: true }).click();
+    assert.equal(await page.getByRole('button', { name: 'Favorite product: Tea' }).getAttribute('aria-pressed'), 'true');
     await page.getByRole('button', { name: '+Tea', exact: true }).click();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
