@@ -1,4 +1,4 @@
-> v0.6.0 Public Beta candidate: [scope, local verification and staging/rollout gates](docs/V0.6.0-PUBLIC-BETA.md). Public signup and production rollout require explicit approval.
+> v0.8.0-rc.1: [implementation and migration report](docs/ULTIMATE-UPGRADE-REPORT.md) · [commercial launch checklist](docs/COMMERCIAL-LAUNCH-CHECKLIST.md). The active cloud deployment remains on v0.7.0.
 
 # TOVARIX · PixelForge UZ
 
