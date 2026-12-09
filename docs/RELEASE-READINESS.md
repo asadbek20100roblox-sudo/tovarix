@@ -7,13 +7,13 @@
 | Area | Verified | Still open |
 | --- | --- | --- |
 | Instant registration, recovery, branch, cash register, FREE | Local mobile Chromium E2E uses GoTrue, PostgreSQL and Mailpit. It verifies an immediate session, one FREE tenant on retry and recovery. | Tvx's public registration gate remains closed and mailer autoconfirm remains off. No separate Auth branch, native hosted CAPTCHA or hosted rate-limit test for instant signup. |
-| CONTROL, assisted shops, MFA, Trial | Local invitation activation, owner password, first product, FREE/Trial, TOTP, session revocation and AAL2 tests. Current hosted CONTROL preflight paths deny unauthenticated operations. | No active ADMIN63 binding. Hosted SMTP delivery, end-to-end setup, exact customer redirect allowlist and real MFA remain unverified. |
+| CONTROL, assisted shops, MFA, Trial | Local invitation activation, owner password, first product, FREE/Trial, TOTP, session revocation and AAL2 tests. Current hosted CONTROL preflight paths deny unauthenticated operations. | The existing owner email is confirmed. The ADMIN63 binding awaits independent approval. Hosted SMTP delivery, end-to-end setup, exact customer redirect allowlist and real MFA remain unverified. |
 | Tenants and RLS | Hosted public tables all have RLS. Hosted stock references products by tenant and product ID. Read-only check found zero foreign-tenant stock rows. Automated RLS and cross-tenant tests cover the financial paths. | Repeat approved synthetic staff/store E2E on the candidate schema. |
 | Catalogue and inventory | Creation, editing, receipts, stocktake, transfer and lots have automated coverage. Cursor regression verifies a catalogue above 1,000 records. Stock-adjust retries require a matching payload. | Catalogue archiving/hard deletion needs a designed lifecycle and historical record retention. Full-catalogue hydration needs a large-tenant benchmark before rollout. |
 | Sales, refunds, profit, offline | SQL and browser tests exercise mixed tender, competing sales, refunds, persisted offline sale recovery and idempotency. Actual historical hosted v0.7.0 evidence is recorded in the rc.2 report. | No new hosted store write tests in this audit. The Dashboard with partial returns defers profit figures to the full server reports. Dashboard sales remain limited to the 250 visible sales. |
 | Barcode, receipts, mobile | Existing camera decoder, keyboard input, generated label and non-fiscal browser receipt. Chromium checks software paths and mobile layouts. | Physical Android, USB/Bluetooth HID, printer transport/output, PDF sharing and fiscal integration remain unverified or outside scope. |
 | Edge Functions | Hosted CONTROL and AI unauthenticated requests denied, unknown CONTROL origin denied, payment webhook unavailable and former invite helper returned 410. | Provider and tenant-specific authenticated checks against the complete candidate, Telegram delivery and the new exact origin/redirect matrix. The earlier live Gemini pilot does not validate the entire candidate. |
-| Migrations and backup | The 52 hosted names match the first 52 files in order. Disposable PostgreSQL restore checks table fingerprints, financial data and security metadata. | No authorized Tvx archive or backup connection for a hosted-data restore drill. Eleven files are pending after the release fix. A hosted list does not prove historical SQL hashes. |
+| Migrations and backup | The 52 hosted names match the first 52 files in order. Disposable PostgreSQL restore checks table fingerprints, financial data and security metadata. | No authorized Tvx archive or backup connection for a hosted-data restore drill. Twelve files are pending after the owner-access changes. A hosted list does not prove historical SQL hashes. |
 
 ## Fixed during the audit
 
@@ -28,7 +28,7 @@
 
 ## Before GO
 
-1. Complete independent owner verification, bind ADMIN63 and test TOTP/AAL2 in the approved protected CONTROL environment.
+1. Reuse the confirmed owner Auth identity, obtain independent approval of the exact UID, then bind ADMIN63 and test TOTP/AAL2 in the approved protected CONTROL environment. See the [private owner-access procedure](CONTROL-OWNER-ACCESS.md).
 2. Establish isolated Auth with native Turnstile, server rate limits, SMTP and exact callbacks. Verify invitation and recovery links in controlled mailboxes.
 3. Restore and reconcile a Tvx backup in an isolated environment. Verify the pending migrations and financial invariants in order before any hosted application.
 4. Run a synthetic end-to-end shop lifecycle on the reviewed hosted candidate, including offline recovery, returns, cashier roles and physical Android/scanner/printer checks. Confirm data processing and fiscal deployment requirements before real use.
