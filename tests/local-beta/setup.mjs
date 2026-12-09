@@ -29,5 +29,7 @@ try{
   await writeFile('dist/tovarix-config.json',JSON.stringify({url:'http://127.0.0.1:54321',publishableKey:key}));
   await writeFile(process.env.TOVARIX_TEST_EDGE_ENV,`SUPABASE_URL=http://127.0.0.1:54321\nSUPABASE_ANON_KEY=${key}\nSUPABASE_SERVICE_ROLE_KEY=${jwt('service_role')}\nTOVARIX_ALLOWED_ORIGINS=http://127.0.0.1:4173\n`,{mode:0o600});
   await writeFile('/tmp/tovarix-beta-env.sh',`export VITE_SUPABASE_URL=http://127.0.0.1:54321\nexport VITE_SUPABASE_PUBLISHABLE_KEY=${key}\nexport TOVARIX_TEST_WEB=http://127.0.0.1:4173\nexport TOVARIX_TEST_MAIL=http://127.0.0.1:54324\n`);
- }else throw new Error('Use init or migrate');
+ }else if(process.argv[2]==='preview-signup'){
+  await db.query('update commerce_private.platform_settings set public_signup_enabled=false,preview_self_signup=true where singleton');
+ }else throw new Error('Use init, migrate or preview-signup');
 }finally{await db.end();}

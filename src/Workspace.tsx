@@ -11,6 +11,7 @@ import { Barcode, CheckCircle2, CreditCard, LogOut, Moon, Package, Plus, RotateC
 import { CustomerDebts, debtTitle } from './CustomerDebts';
 import { operationIntent, resolveIntent, operationDraft } from './operation-intent';
 import { AccountAccess } from './AccountAccess';
+import { previewSignup } from './preview-signup';
 import { AppNavigation, Brand } from './AppNavigation';
 import { CreditReturns } from './CreditReturns';
 import { toolAccess } from './navigation';
@@ -100,12 +101,31 @@ export function Workspace({ client }: { client: SupabaseClient }) {
   });
   const [dark, setDark] = useState(() => localStorage.getItem('tovarix.theme') === 'dark');
   const [status, setStatus] = useState('');
+  const [setup, setSetup] = useState<{ uid:string; failed:boolean }>();
+  const [setupRetry,setSetupRetry]=useState(0);
+  const uid=session?.user.id;
+  const resumeSetup=({
+    uz:'Magazinni tayyorlashda xato. Qayta urinib ko‘ring.',
+    ru:'Не удалось создать магазин. Повторите попытку.',
+    en:'Shop setup did not finish. Try again.',
+  } as const)[lang];
   const t = labels[lang];
   useEffect(() => {
-    if (session?.user.user_metadata.terms_revision === 'pilot-v0.4') {
+    if (!previewSignup && session?.user.user_metadata.terms_revision === 'pilot-v0.4') {
       void client.rpc('complete_profile').then(result => { if (result.error) setStatus(result.error.message); });
     }
   }, [client, session?.user.id, session?.user.user_metadata.terms_revision]);
+  useEffect(()=>{
+    if (!previewSignup || !uid) return;
+    let active=true;
+    void (async()=>{
+      try {
+        const {error}=await client.rpc('finish_preview_signup');
+        if(active)setSetup({uid,failed:Boolean(error)});
+      } catch {if(active)setSetup({uid,failed:true});}
+    })();
+    return ()=>{active=false;};
+  },[client,uid,setupRetry]);
   useEffect(() => {
     const { data } = client.auth.onAuthStateChange((event, next) => {
       if (activeUser.current && activeUser.current !== (next?.user.id ?? null)) {
@@ -141,7 +161,12 @@ export function Workspace({ client }: { client: SupabaseClient }) {
     {session === undefined && <div className="loading-skeleton" aria-busy="true" /> }
     {(session === null || recovering) && <AccountAccess client={client} lang={lang} recovery={recovering} finishRecovery={() => setRecovering(false)} />}
     {session && !recovering && new URLSearchParams(location.search).get('mode') === 'platform' && <SupportDesk key={session.user.id} client={client} lang={lang} />}
-    {session && !recovering && new URLSearchParams(location.search).get('mode') !== 'platform' && <BusinessPicker key={session.user.id} client={client} user={session.user.id} profile={typeof session.user.user_metadata.full_name === 'string' && session.user.user_metadata.full_name.trim() || session.user.email || session.user.id} lang={lang} />}
+    {session && !recovering && new URLSearchParams(location.search).get('mode') !== 'platform' &&
+      (previewSignup && (setup?.uid!==uid || setup?.failed)
+        ? setup?.uid===uid && setup?.failed
+          ? <button onClick={()=>{setSetup(undefined);setSetupRetry(value=>value+1);}}>{resumeSetup}</button>
+          : <div className="loading-skeleton" aria-busy="true"/>
+        : <BusinessPicker key={session.user.id} client={client} user={session.user.id} profile={typeof session.user.user_metadata.full_name === 'string' && session.user.user_metadata.full_name.trim() || session.user.email || session.user.id} lang={lang} />)}
   </main>;
 }
 

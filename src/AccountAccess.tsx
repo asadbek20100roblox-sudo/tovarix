@@ -5,6 +5,8 @@ import { authError } from './auth-error';
 import { Brand } from './AppNavigation';
 import { labels } from './labels';
 import type { Language } from './labels';
+import { PreviewCaptcha } from './PreviewCaptcha';
+import { previewCaptchaKey, previewSignup } from './preview-signup';
 
 const copy = {
   uz: ['Ism', 'Familiya', 'Otasining ismi (ixtiyoriy)', 'Aloqa telefoni (tasdiqlanmagan)', 'Parolni takrorlang', 'Parolni tiklash', 'Tiklash havolasini so‘rash', 'Yangi parolni saqlash', 'Parollar mos emas', 'Agar hisob mavjud bo‘lsa, tiklash xati yuborish uchun so‘rov qabul qilindi.', 'Hisobga kirish', 'Sinov shartlari', 'Faqat test ma’lumotlari. Telefon aloqa uchun. Sinovda haqiqiy to‘lovlar amalga oshirilmaydi.', 'Sinov shartlarini qabul qilaman', 'Parol yangilandi'],
@@ -30,7 +32,7 @@ export function AccountAccess({ client, lang, recovery, finishRecovery }: {
   useEffect(() => {
     if (recovery) return;
     let active = true;
-    void client.rpc('registration_open').then(result => {
+    void client.rpc(previewSignup?'preview_self_signup_open':'registration_open').then(result => {
       if (active) setRegistrationOpen(result.data === true);
     });
     return () => { active = false; };
@@ -42,17 +44,25 @@ export function AccountAccess({ client, lang, recovery, finishRecovery }: {
   const [invalidLink, setInvalidLink] = useState(callbackFailure);
   const [lastEmail, setLastEmail] = useState('');
   const [retryAfter, setRetryAfter] = useState(0);
+  const [captcha, setCaptcha] = useState('');
+  const [challenge,setChallenge] = useState(0);
   const t = copy[lang];
   const l = labels[lang];
   const registering = !recovery && registrationOpen && mode === 'register';
   const resetting = !recovery && mode === 'reset';
   const resending = !recovery && mode === 'resend';
+  const requiresCaptcha = Boolean(previewCaptchaKey && !recovery && !resending);
+  const previewCopy = ({
+    uz: ['Magazin nomi','Xavfsizlik tekshiruvini qayta boshlash','Ro‘yxatdan o‘tish hozircha mavjud emas','Akkaunt ochilmadi. Kirish yoki parolni tiklashni sinab ko‘ring.'],
+    ru: ['Название магазина','Повторить проверку безопасности','Регистрация сейчас недоступна','Не удалось открыть аккаунт. Попробуйте войти или восстановить пароль.'],
+    en: ['Shop name','Retry security check','Registration is currently unavailable','Could not open the account. Try signing in or resetting the password.'],
+  } as const)[lang];
   const messages = verification[lang];
   const callback = import.meta.env.VITE_TOVARIX_AUTH_REDIRECT_URL || window.location.origin + '/';
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (sending.current) return;
+    if (sending.current || (requiresCaptcha && !captcha)) return;
     const data = new FormData(e.currentTarget);
     const email = String(data.get('email') ?? '').trim();
     const password = String(data.get('password') ?? '');
@@ -79,25 +89,30 @@ export function AccountAccess({ client, lang, recovery, finishRecovery }: {
         setRetryAfter(Date.now() + 60_000);
         setStatus(error ? (error.status === 429 ? messages[3] : messages[4]) : messages[1]);
       } else if (resetting) {
-        const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: callback });
+        const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: callback, captchaToken: captcha||undefined });
         setRetryAfter(Date.now() + 60_000);
-        setStatus(error ? (error.status === 429 ? messages[3] : messages[4]) : t[9]);
+        setStatus(previewSignup ? t[9] : error ? (error.status === 429 ? messages[3] : messages[4]) : t[9]);
       } else if (registering) {
         const { error, data: result } = await client.auth.signUp({ email, password, options: {
           emailRedirectTo: callback,
+          captchaToken: captcha||undefined,
           data: {
             given_name: String(data.get('given_name')).trim(), family_name: String(data.get('family_name')).trim(),
             middle_name: String(data.get('middle_name')).trim(), contact_phone: String(data.get('contact_phone')).trim(),
             language: lang, terms_revision: 'pilot-v0.4',
+            ...(previewSignup ? {preview_shop:String(data.get('shop')).trim()} : {}),
           },
         } });
-        if (error) setStatus(authError(error,lang));
-        else if (!result.session) setStatus(l[37]);
+        if (error) setStatus(previewSignup && ['email_exists','user_already_exists'].includes(error.code??'') ? previewCopy[3] : authError(error,lang));
+        else if (!result.session) setStatus(previewSignup?previewCopy[2]:l[37]);
       } else {
-        const { error } = await client.auth.signInWithPassword({ email, password });
+        const { error } = await client.auth.signInWithPassword({ email, password, options:{captchaToken:captcha||undefined} });
         if (error) setStatus(authError(error,lang));
       }
-    } catch { setStatus(messages[4]); } finally { sending.current=false; setBusy(false); }
+    } catch { setStatus(messages[4]); } finally {
+      if(requiresCaptcha){setCaptcha('');setChallenge(value=>value+1);}
+      sending.current=false; setBusy(false);
+    }
   }
 
   const title = recovery ? t[7] : registering ? l[25] : resetting ? t[5] : resending ? messages[0] : l[24];
@@ -106,7 +121,8 @@ export function AccountAccess({ client, lang, recovery, finishRecovery }: {
     <form key={title} onSubmit={e => void submit(e)}>
       {registering && <>
         {['given_name','family_name','middle_name'].map((name,i) => <input key={name} name={name} aria-label={t[i]} placeholder={t[i]} maxLength={80} required={i<2} />)}
-        <input type="tel" name="contact_phone" aria-label={t[3]} placeholder={t[3]} pattern="\+[1-9][0-9]{7,14}" required maxLength={16} />
+        {previewSignup&&<input name="shop" aria-label={previewCopy[0]} placeholder={previewCopy[0]} minLength={2} maxLength={100} required/>}
+        <input type="tel" name="contact_phone" aria-label={t[3]} placeholder={t[3]} pattern={previewSignup?'\\+998[1-9][0-9]{8}':'\\+[1-9][0-9]{7,14}'} required maxLength={16} />
       </>}
       {!recovery && <input name="email" defaultValue={lastEmail} type="email" placeholder="Email" aria-label="Email" autoComplete="email" required />}
       {!resetting && !resending && <input name="password" type="password" placeholder={l[26]} aria-label={l[26]} autoComplete={registering || recovery ? 'new-password' : 'current-password'} minLength={8} required />}
@@ -115,16 +131,17 @@ export function AccountAccess({ client, lang, recovery, finishRecovery }: {
         <details><summary>{t[11]}</summary><p>{t[12]}</p></details>
         <label className="permission"><input type="checkbox" required name="terms" />{t[13]}</label>
       </>}
-      <button className="primary-button" disabled={busy}>{resetting ? t[6] : title}</button>
+      {requiresCaptcha&&<PreviewCaptcha key={mode+challenge} siteKey={previewCaptchaKey} onToken={setCaptcha} errorText={previewCopy[1]}/>}
+      <button className="primary-button" disabled={busy||(requiresCaptcha&&!captcha)}>{resetting ? t[6] : title}</button>
     </form>
     {invalidLink && <p role="alert">{messages[2]}</p>}
     {status && <p role="status">{status}</p>}
     {!recovery && <div className="controls">
-      {mode !== 'resend' && <button onClick={() => { setStatus(''); setMode('resend'); }}>{messages[0]}</button>}
+      {!previewSignup&&mode !== 'resend' && <button onClick={() => { setStatus(''); setMode('resend'); }}>{messages[0]}</button>}
       {mode === 'sign-in' ? <>
-        {registrationOpen && <button onClick={() => { setStatus(''); setMode('register'); }}>{l[25]}</button>}
-        <button onClick={() => { setStatus(''); setMode('reset'); }}>{t[5]}</button>
-      </> : <button onClick={() => { setStatus(''); setMode('sign-in'); }}>{t[10]}</button>}
+        {registrationOpen && <button onClick={() => { setStatus(''); setCaptcha(''); setMode('register'); }}>{l[25]}</button>}
+        <button onClick={() => { setStatus(''); setCaptcha(''); setMode('reset'); }}>{t[5]}</button>
+      </> : <button onClick={() => { setStatus(''); setCaptcha(''); setMode('sign-in'); }}>{t[10]}</button>}
     </div>}
   </section>;
 }

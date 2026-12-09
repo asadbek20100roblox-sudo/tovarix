@@ -43,3 +43,13 @@ export TOVARIX_SCREENSHOTS=/tmp/tovarix-beta-screens
 npm run test:auth
 node --test tests/integration/control.mjs
 npm run test:browser
+
+# Only this disposable Auth instance enables automatic confirmation.
+kill "$preview"
+wait "$preview" 2>/dev/null || true
+preview=''
+TOVARIX_TEST_AUTH_AUTOCONFIRM=true "${stack[@]}" up -d --force-recreate --no-deps auth
+node tests/local-beta/setup.mjs preview-signup
+VITE_TOVARIX_PREVIEW_SIGNUP=local npm run build
+node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 --strictPort & preview=$!
+node --test tests/integration/preview-signup.mjs
