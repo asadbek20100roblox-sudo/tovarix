@@ -66,8 +66,9 @@ begin
     returning * into item;
   else
     if item.id is null or item.business_id is not null then raise exception 'invitation unavailable' using errcode='22023'; end if;
-    select u.id into recovery_owner from auth.users u where u.id=item.owner_id
-      and lower(u.email)=item.email and u.email_confirmed_at is not null;
+    select u.id into recovery_owner from auth.users u where lower(u.email)=item.email
+      and u.email_confirmed_at is not null
+      and (u.id=item.owner_id or (item.owner_id is null and u.invited_at>=item.created_at));
     if item.sent_at > issued-interval '1 minute' or item.attempts>=8 then
       raise exception 'invitation retry limit' using errcode='P0001';
     end if;
@@ -112,8 +113,8 @@ begin
       select i.id,i.name,i.owner_name,i.phone,i.email,i.address,i.trial,i.delivery,i.expires_at,i.created_at,
         i.business_id,i.activated_at,s.trial_until,commerce_private.effective_plan(i.business_id) as plan,
         case when i.business_id is not null then 'active'
-          when a.email_confirmed_at is not null then 'setup'
-          when i.expires_at<=now() then 'expired' else 'pending' end as status
+          when i.expires_at<=now() then 'expired'
+          when a.email_confirmed_at is not null then 'setup' else 'pending' end as status
       from commerce_private.shop_invitations i
       left join auth.users a on a.id=i.owner_id
       left join public.subscriptions s on s.business_id=i.business_id

@@ -51,7 +51,11 @@ test('CONTROL shop requests require AAL2 and activate one isolated FREE or Trial
       await as(index);
       await assert.rejects(activate(),/invitation expired/);
       await as(1,'aal2');
-      assert.equal((await db.query("select jsonb_array_length(public.control_shop_list($1,'setup',0)) as n",[email])).rows[0].n,1);
+      assert.equal((await db.query("select jsonb_array_length(public.control_shop_list($1,'expired',0)) as n",[email])).rows[0].n,1);
+      // A delivered email may be confirmed after the Edge invocation lost its response.
+      await db.exec('reset role');
+      await db.query('update commerce_private.shop_invitations set owner_id=null where id=$1',[id]);
+      await as(1,'aal2');
       const resend=(await prepare(id,digest,null)).rows[0].result;
       assert.equal(resend.recovery_owner,user(index));
       await db.exec('reset role; set role service_role');

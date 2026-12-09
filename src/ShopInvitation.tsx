@@ -15,7 +15,8 @@ const copy = {
 export function ShopInvitation({client,id}:{client:SupabaseClient;id:string}) {
   const [lang,setLang]=useState<Language>('uz');
   const [session,setSession]=useState<Session | null>();
-  const [shop,setShop]=useState<{ name:string; email:string; active:boolean } | null>();
+  const [verified,setVerified]=useState<{ userId:string; shop:{ name:string; email:string; active:boolean } | null }>();
+  const [complete,setComplete]=useState(false);
   const [busy,setBusy]=useState(false);
   const [issue,setIssue]=useState<'mismatch'|'unavailable'|{code?:string;status?:number}>();
   const submitting=useRef(false);
@@ -25,11 +26,12 @@ export function ShopInvitation({client,id}:{client:SupabaseClient;id:string}) {
     return ()=>data.subscription.unsubscribe();
   },[client]);
   const userId=session?.user.id;
+  const shop=verified?.userId===userId?verified?.shop:undefined;
   useEffect(()=>{
     if(!userId) return;
     let current=true;
     void client.rpc('shop_invitation_preview',{p_id:id}).then(result=>{
-      if(current)setShop(result.error?null:result.data);
+      if(current)setVerified({userId,shop:result.error?null:result.data});
     });
     return ()=>{current=false;};
   },[client,id,userId]);
@@ -45,7 +47,7 @@ export function ShopInvitation({client,id}:{client:SupabaseClient;id:string}) {
       if(updated.error && updated.error.code!=='same_password') {setIssue(updated.error);return;}
       const accepted=await client.rpc('accept_shop_invitation',{p_id:id,p_accept_terms:values.get('terms')==='on'});
       if(accepted.error || !accepted.data){setIssue('unavailable');return;}
-      setShop({...shop,active:true});
+      setComplete(true);
       await client.auth.signOut({scope:'local'});
     } catch {setIssue('unavailable');}
     finally {submitting.current=false;setBusy(false);}
@@ -55,7 +57,7 @@ export function ShopInvitation({client,id}:{client:SupabaseClient;id:string}) {
     <select aria-label="Language" value={lang} onChange={event=>setLang(event.target.value as Language)}>
       {Object.entries(languageNames).map(([code,name])=><option key={code} value={code}>{name}</option>)}
     </select>
-    {shop?.active?<><p role="status">{t.done}</p><a href="/">{t.signIn}</a></>:
+    {complete||shop?.active?<><p role="status">{t.done}</p><a href="/">{t.signIn}</a></>:
       session&&shop?<form onSubmit={event=>void save(event)}>
         <h2>{shop.name}</h2><p>{shop.email}</p>
         <label>{t.password}<input name="password" type="password" minLength={8} autoComplete="new-password" required/></label>
