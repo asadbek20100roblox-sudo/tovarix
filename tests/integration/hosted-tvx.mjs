@@ -8,16 +8,19 @@ const backend = 'https://zocckgjhgzaxzqoggjfe.supabase.co';
 const web = 'https://tovarix-cloud.vercel.app/';
 const control = 'https://tovarix-cloud-control.vercel.app/';
 const key = process.env.TOVARIX_TVX_PUBLISHABLE_KEY;
-assert.match(key ?? '', /^sb_publishable_[A-Za-z0-9_-]+$/);
+if (!key || !/^sb_publishable_[A-Za-z0-9_-]+$/.test(key)) throw new Error('Tvx publishable key required');
+const retailOnly = process.argv.includes('--retail-only');
 const fixture = JSON.parse(await readFile(process.env.TOVARIX_TVX_FIXTURE, 'utf8'));
-const [owner, other, admin] = ['owner', 'other', 'control'].map(role => {
+const roles = retailOnly ? ['owner', 'other'] : ['owner', 'other', 'control'];
+const [owner, other, admin] = roles.map(role => {
   const account = fixture.find(entry => entry.role === role);
-  assert.match(account?.email ?? '', new RegExp('^tvx070-' + role + '-[a-f0-9]{8}@example\\.test$'));
+  const prefix = retailOnly ? 'tvx(?:070|082)' : 'tvx070';
+  assert.ok(new RegExp('^' + prefix + '-' + role + '-[a-f0-9]{8}@example\\.test$').test(account?.email ?? ''), 'synthetic account required');
   assert.ok(account.password.length >= 25);
   return account;
 });
 const client = () => createClient(backend, key, { auth: { persistSession: false, autoRefreshToken: false } });
-assert.match(admin.alias ?? '', /^TVX070[A-F0-9]{8}$/);
+if (!retailOnly) assert.match(admin.alias ?? '', /^TVX070[A-F0-9]{8}$/);
 function result(response, operation) {
   if (response.error) throw new Error(operation + ': ' + (response.error.code ?? response.error.status ?? 'request failed'));
   return response.data;
@@ -159,24 +162,26 @@ try {
   assert.deepEqual(result(await otherClient.from('sales_access').select('id').eq('business_id', business), 'Tenant sales isolation'), []);
   console.log('PASS hosted credit checkout, repayment and return replays, shift closure, tenant isolation');
 
-  const controlPage = await browser.newPage({ ...devices['Pixel 7'] });
-  assert.equal((await controlPage.goto(control)).status(), 200);
-  await controlPage.getByRole('combobox', { name: 'Language' }).selectOption('en');
-  await controlPage.getByRole('heading', { name: 'Administrator sign-in' }).waitFor();
-  const edge = await fetch(backend + '/functions/v1/control-login', {
-    method: 'POST', headers: { apikey: key, 'Content-Type': 'application/json', Origin: new URL(control).origin },
-    body: JSON.stringify({ login: admin.alias, password: admin.password }),
-  });
-  assert.equal(edge.status, 200, 'CONTROL alias authentication');
-  const { access_token, refresh_token } = await edge.json();
-  result(await adminClient.auth.setSession({ access_token, refresh_token }), 'Setup synthetic CONTROL session');
-  assert.equal(await call(adminClient, 'control_eligible'), true);
-  assert.ok((await adminClient.rpc('control_platform', { p_area: 'overview' })).error, 'AAL1 must be denied');
-  const enrollment = result(await adminClient.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Synthetic launch ' + run }), 'TOTP enrollment');
-  result(await adminClient.auth.mfa.challengeAndVerify({ factorId: enrollment.id, code: totp(enrollment.totp.secret) }), 'TOTP challenge');
-  assert.equal(result(await adminClient.auth.mfa.getAuthenticatorAssuranceLevel(), 'AAL2').currentLevel, 'aal2');
-  assert.ok(await call(adminClient, 'control_platform', { p_area: 'dashboard' }));
-  console.log('PASS hosted CONTROL page, alias login, AAL1 denial, TOTP AAL2 access, ordinary user denial');
+  if (!retailOnly) {
+    const controlPage = await browser.newPage({ ...devices['Pixel 7'] });
+    assert.equal((await controlPage.goto(control)).status(), 200);
+    await controlPage.getByRole('combobox', { name: 'Language' }).selectOption('en');
+    await controlPage.getByRole('heading', { name: 'Administrator sign-in' }).waitFor();
+    const edge = await fetch(backend + '/functions/v1/control-login', {
+      method: 'POST', headers: { apikey: key, 'Content-Type': 'application/json', Origin: new URL(control).origin },
+      body: JSON.stringify({ login: admin.alias, password: admin.password }),
+    });
+    assert.equal(edge.status, 200, 'CONTROL alias authentication');
+    const { access_token, refresh_token } = await edge.json();
+    result(await adminClient.auth.setSession({ access_token, refresh_token }), 'Setup synthetic CONTROL session');
+    assert.equal(await call(adminClient, 'control_eligible'), true);
+    assert.ok((await adminClient.rpc('control_platform', { p_area: 'overview' })).error, 'AAL1 must be denied');
+    const enrollment = result(await adminClient.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Synthetic launch ' + run }), 'TOTP enrollment');
+    result(await adminClient.auth.mfa.challengeAndVerify({ factorId: enrollment.id, code: totp(enrollment.totp.secret) }), 'TOTP challenge');
+    assert.equal(result(await adminClient.auth.mfa.getAuthenticatorAssuranceLevel(), 'AAL2').currentLevel, 'aal2');
+    assert.ok(await call(adminClient, 'control_platform', { p_area: 'dashboard' }));
+    console.log('PASS hosted CONTROL page, alias login, AAL1 denial, TOTP AAL2 access, ordinary user denial');
+  }
 } finally {
   await browser.close();
   await Promise.allSettled([ownerClient, otherClient, adminClient].map(db => db.auth.signOut({ scope: 'local' })));
