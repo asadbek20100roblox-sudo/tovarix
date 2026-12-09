@@ -24,6 +24,10 @@ begin
   if found and (existing.role<>'SUPER_ADMIN' or existing.login_alias is not null) then
     raise exception 'Owner already has an incompatible role or alias';
   end if;
+  if exists(select 1 from commerce_private.platform_audit
+    where actor=owner_uid and action='control.owner.alias.bound') then
+    raise exception 'This owner approval has already been consumed';
+  end if;
   if exists(select 1 from commerce_private.platform_admins where login_alias='ADMIN63') then
     raise exception 'ADMIN63 is already bound to another UID';
   end if;

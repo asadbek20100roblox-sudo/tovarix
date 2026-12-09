@@ -28,5 +28,8 @@ test('operator approval binds a verified existing UID once, with no application-
       (select count(*)::int from commerce_private.platform_audit where action='control.owner.alias.bound') events,
       (select count(*)::int from auth.users) users`,[user(1)]);
     assert.deepEqual(row,{bound:1,events:1,users:4});
+    await db.query('delete from commerce_private.platform_admins where user_id=$1',[user(1)]);
+    await assert.rejects(apply(user(1),'owner@example.test'),/already been consumed/);
+    await db.exec('rollback');
   } finally { await db.close(); }
 });
