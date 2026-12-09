@@ -3,7 +3,7 @@ import { readBoundedBody } from '../payment-webhook/body.ts';
 
 Deno.serve(async request => {
   const origin = request.headers.get('Origin');
-  const controlOrigins = (Deno.env.get('TOVARIX_SHOP_CONTROL_ORIGINS') ?? '').split(',').map(value => value.trim()).filter(Boolean);
+  const controlOrigins = (Deno.env.get('TOVARIX_SHOP_CONTROL_ORIGINS') ?? 'https://tovarix-cloud-control-midpl2lgj-pixel-forge-d3e8.vercel.app').split(',').map(value => value.trim()).filter(Boolean);
   const headers = new Headers({ 'Cache-Control': 'no-store', 'Vary': 'Origin' });
   if (origin && !controlOrigins.includes(origin)) return new Response(null, { status: 403, headers });
   if (origin) {
@@ -19,7 +19,7 @@ Deno.serve(async request => {
   const url = Deno.env.get('SUPABASE_URL');
   const pub = Deno.env.get('SUPABASE_ANON_KEY');
   const secret = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  const landing = Deno.env.get('TOVARIX_SHOP_INVITE_ORIGIN');
+  const landing = Deno.env.get('TOVARIX_SHOP_INVITE_ORIGIN') ?? 'https://tovarix-cloud-i918k0bxs-pixel-forge-d3e8.vercel.app';
   if (!url || !pub || !secret || !landing) return reply(503,'configuration');
   try {
     const callback = new URL(landing);
