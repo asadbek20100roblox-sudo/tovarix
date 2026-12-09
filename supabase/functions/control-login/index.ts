@@ -43,8 +43,11 @@ Deno.serve(async request => {
     const { data: email } = await service.rpc('control_login_target', { p_alias: alias });
     if (typeof email !== 'string') return denied();
     const client = createClient(url, publicKey, options);
-    const { data } = await client.auth.signInWithPassword({ email, password });
-    if (!data.session || !data.user) return denied();
+    const { data,error } = await client.auth.signInWithPassword({ email, password });
+    if (!data.session || !data.user) {
+      if (error?.code === 'invalid_credentials') await service.rpc('control_password_rejected',{p_alias:alias});
+      return denied();
+    }
     const audit = await service.rpc('control_password_verified', { p_alias: alias, p_uid: data.user.id });
     if (audit.data !== true) {
       await client.auth.signOut({ scope: 'local' });

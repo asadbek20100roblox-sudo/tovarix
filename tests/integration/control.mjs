@@ -73,7 +73,7 @@ test('disposable Chromium CONTROL validates aliases, recovery, AAL2 and session 
     await page.getByRole('button',{name:'Скрыть пароль'}).click();
     await page.getByRole('combobox',{name:'Language'}).selectOption('en');
     const enter = async pass => {
-      await page.getByRole('textbox',{name:'Username or email'}).fill(alias);
+      await page.getByRole('textbox',{name:'Username'}).fill(alias);
       await page.getByLabel('Password',{exact:true}).fill(pass);
       await page.getByRole('button',{name:'Sign in',exact:true}).click();
     };
@@ -135,9 +135,15 @@ test('disposable Chromium CONTROL validates aliases, recovery, AAL2 and session 
     await ownerPage.close();
     await db.query('update commerce_private.platform_settings set public_signup_enabled=true where singleton');
     console.log('PASS mobile CONTROL assisted invitation, Mailpit, password, isolated tenant and first product');
-    await page.getByRole('button',{name:'Sign out',exact:true}).click();
+    await page.getByRole('combobox',{name:'CONTROL',exact:true}).selectOption('settings');
+    const settingsPassword='Settings!'+randomUUID();
+    await page.getByLabel('New password',{exact:true}).fill(settingsPassword);
+    await page.getByLabel('Repeat password',{exact:true}).fill(settingsPassword);
+    await page.getByRole('button',{name:'Save password',exact:true}).click();
+    await page.getByText('Password changed. Sign in again.',{exact:true}).waitFor();
     await page.getByRole('heading',{name:'Administrator sign-in'}).waitFor();
     assert.equal((await authorized.rpc('control_platform',{p_area:'dashboard'})).error?.code,'42501');
+    assert.ifError((await client.auth.signInWithPassword({email,password:settingsPassword})).error);
     await page.getByRole('button',{name:'Recover access',exact:true}).click();
     await page.getByRole('textbox',{name:'Administrator email'}).fill(email);
     await page.getByRole('button',{name:'Recover access',exact:true}).click();
@@ -159,12 +165,17 @@ test('disposable Chromium CONTROL validates aliases, recovery, AAL2 and session 
     assert.equal((await changed).status(),200);
     await page.getByRole('heading',{name:'Administrator sign-in'}).waitFor();
     assert.equal((await login(alias,password)).status,401);
+    await page.clock.install();
     await enter(newPassword);
     await page.getByRole('heading',{name:'Two-factor verification'}).waitFor();
     assert.equal(await page.getByRole('button',{name:'Set up TOTP'}).count(),0);
+    await page.clock.fastForward(15*60_000+1);
+    await page.getByText('Session ended due to inactivity. Sign in again.',{exact:true}).waitFor();
+    await page.getByRole('heading',{name:'Administrator sign-in'}).waitFor();
     await db.query("update auth.users set banned_until=now()+interval '1 hour' where id=$1",[uid]);
     assert.equal((await login(alias,newPassword)).status,401);
     assert.equal((await db.query("select count(*)::int n from commerce_private.platform_audit where actor=$1 and action='control.password.verified'",[uid])).rows[0].n,3);
+    assert.ok((await db.query("select count(*)::int n from commerce_private.platform_audit where actor=$1 and action='control.password.rejected'",[uid])).rows[0].n>=1);
   } finally {
     await browser.close();
     await db.end();

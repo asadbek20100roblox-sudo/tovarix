@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ControlShops } from './ControlShops';
+import { ControlPassword } from './ControlPassword';
 import { AIControl } from './AIControl';
 import { ManualSubscriptions } from './ManualSubscriptions';
 import { SupportDesk } from './SupportDesk';
@@ -28,7 +29,7 @@ const promoCopy={
 } as const;
 const metricKeys=['users','businesses','signed_in_7d','new_7d','previous_new_7d','trial','paid','free','confirmed_revenue','ai_requests','open_tickets'];
 
-export function ControlConsole({client,lang}:{client:SupabaseClient;lang:Language}) {
+export function ControlConsole({client,lang,passwordChanged}:{client:SupabaseClient;lang:Language;passwordChanged:()=>Promise<void>}) {
   const [nav,t,metrics]=copy[lang];
   const promo=promoCopy[lang];
   const [section,setSection]=useState<Section>('dashboard');
@@ -104,6 +105,7 @@ export function ControlConsole({client,lang}:{client:SupabaseClient;lang:Languag
       {error&&<p role="alert">{t[5]}</p>}
       {hasRpc&&result===undefined&&!error&&<div className="loading-skeleton" role="status" aria-label={t[4]}/>}
       {(section==='payments'||section==='settings')&&<ManualSubscriptions client={client} lang={lang}/>}
+      {section==='settings'&&<ControlPassword client={client} lang={lang} changed={passwordChanged}/>}
       {section==='support'&&<SupportDesk client={client} lang={lang}/>}
       {section==='ai'&&<AIControl client={client} lang={lang}/>}
       {section==='shops'&&<ControlShops client={client} lang={lang}/>}

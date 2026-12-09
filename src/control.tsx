@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
@@ -9,6 +9,7 @@ import { ControlConsole } from './ControlConsole';
 import { languageNames } from './labels';
 import type { Language } from './labels';
 import { connectSupabase } from './supabase';
+import { controlStorageKey, watchControlIdle } from './control-idle';
 import './style.css';
 
 const copy = {
@@ -18,9 +19,9 @@ const copy = {
 } as const;
 
 const accessCopy = {
-  uz: ['Login yoki email','Parolni ko‘rsatish','Parolni yashirish','Kirishni tiklash','Agar manzil mos kelsa, tiklash xati yuboriladi.','Kirish muvaffaqiyatsiz. Ma’lumotlarni tekshiring yoki keyinroq urinib ko‘ring.'],
-  ru: ['Логин или email','Показать пароль','Скрыть пароль','Восстановить доступ','Если адрес подходит, будет отправлено письмо для восстановления.','Вход не выполнен. Проверьте данные или попробуйте позже.'],
-  en: ['Username or email','Show password','Hide password','Recover access','If the address is eligible, a recovery email will be sent.','Sign-in failed. Check your details or try again later.'],
+  uz: ['Login','Parolni ko‘rsatish','Parolni yashirish','Kirishni tiklash','Agar manzil mos kelsa, tiklash xati yuboriladi.','Kirish muvaffaqiyatsiz. Ma’lumotlarni tekshiring yoki keyinroq urinib ko‘ring.'],
+  ru: ['Логин','Показать пароль','Скрыть пароль','Восстановить доступ','Если адрес подходит, будет отправлено письмо для восстановления.','Вход не выполнен. Проверьте данные или попробуйте позже.'],
+  en: ['Username','Show password','Hide password','Recover access','If the address is eligible, a recovery email will be sent.','Sign-in failed. Check your details or try again later.'],
 } as const;
 const feedback = {
   uz: { working: 'Iltimos, kuting…', mfa: 'Ikki bosqichli tasdiqlash', code: 'Kod tasdiqlanmadi. Yangi kod bilan qayta urinib ko‘ring.', retry: 'So‘rov bajarilmadi. Keyinroq qayta urinib ko‘ring.', expired: 'Havola eskirgan yoki yaroqsiz. Yangi tiklash havolasini so‘rang.', email: 'Administrator emaili' },
@@ -37,6 +38,9 @@ function Control({ client }: { client: SupabaseClient | null }) {
   const [status, setStatus] = useState<'signIn' | 'recoverySent' | 'code' | 'retry' | ''>('');
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
+  const closing = useRef(false);
+  const [locked,setLocked]=useState(false);
+  const [ended,setEnded]=useState<'idle'|'password'>();
   const t = copy[lang];
   const a = accessCopy[lang];
   const f = feedback[lang];
@@ -52,11 +56,35 @@ function Control({ client }: { client: SupabaseClient | null }) {
     if (!client) return;
     const { data } = client.auth.onAuthStateChange((event, value) => {
       if (event === 'PASSWORD_RECOVERY') setResetSession(true);
-      if (event === 'SIGNED_OUT') { setResetSession(false); setFactor(null); setState('pending'); setStatus(''); }
+      if (event === 'SIGNED_OUT') {
+        setResetSession(false); setFactor(null); setState('pending'); setStatus('');
+      } else if (closing.current) return;
       setSession(previous => previous !== undefined && previous?.access_token === value?.access_token ? previous : value);
     });
     return () => data.subscription.unsubscribe();
   }, [client]);
+  const uid=session?.user.id;
+  const endSession=useCallback(async(reason:'idle'|'password'|'manual')=>{
+    if(!client || closing.current) return;
+    closing.current=true;
+    setLocked(true);setSession(null);setState('pending');setFactor(null);setResetSession(false);setStatus('');
+    if(reason!=='manual')setEnded(reason);
+    try {
+      await client.auth.stopAutoRefresh();
+      await client.auth.signOut({scope:reason==='idle'?'local':'global'});
+    } catch { /* Clear the tab even when revocation cannot reach Auth. */ }
+    finally {
+      try {
+        sessionStorage.removeItem(controlStorageKey);
+        if(uid)sessionStorage.removeItem(controlStorageKey+':activity:'+uid);
+      } catch { /* The console is already closed. */ }
+      closing.current=false;setLocked(false);
+    }
+  },[client,uid]);
+  useEffect(()=>{
+    if(!uid) return;
+    return watchControlIdle(sessionStorage,uid,()=>void endSession('idle'));
+  },[uid,endSession]);
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
   useEffect(() => {
     if (!client || !session) return;
@@ -102,13 +130,12 @@ function Control({ client }: { client: SupabaseClient | null }) {
     const login = String(data.get('login')).trim();
     const password = String(data.get('password'));
     void run(async () => {
-      if (login.includes('@')) {
-        const response = await client!.auth.signInWithPassword({ email: login, password });
-        return response;
-      }
+      setEnded(undefined);
       const response = await client!.functions.invoke('control-login', { body: { login, password } });
       if (response.error || !response.data?.access_token || !response.data?.refresh_token) return { error: true };
-      return client!.auth.setSession(response.data);
+      const established = await client!.auth.setSession(response.data);
+      if(!established.error) await client!.auth.startAutoRefresh();
+      return established;
     }, 'signIn');
   }
   return <main className={'workspace ' + (dark ? 'dark' : 'light')}>
@@ -116,11 +143,16 @@ function Control({ client }: { client: SupabaseClient | null }) {
       <select aria-label="Language" value={lang} onChange={e => setLang(e.target.value as Language)}>
         {Object.entries(languageNames).map(([code,name]) => <option key={code} value={code}>{name}</option>)}
       </select><button className="icon-button" aria-label={t[8]} aria-pressed={dark} onClick={() => setDark(!dark)}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
-      {session && <button className="icon-button" disabled={busy} aria-label={t[7]} onClick={() => void run(() => client!.auth.signOut({ scope:'global' }))}><LogOut size={17} /></button>}
+      {session && <button className="icon-button" disabled={busy} aria-label={t[7]} onClick={() => void endSession('manual')}><LogOut size={17} /></button>}
     </div></header>
     <div className="page-heading"><h1>TOVARIX CONTROL</h1></div>
     {(!client || (session && state === 'closed')) && <p role="status">{t[6]}</p>}
-    {client && session === null && <section className="auth-card">
+    {ended&&<p role="status">{({
+      uz:{idle:'Seans faollik bo‘lmagani uchun yakunlandi. Qayta kiring.',password:'Parol o‘zgardi. Qayta kiring.'},
+      ru:{idle:'Сеанс завершён из-за бездействия. Войдите снова.',password:'Пароль изменён. Войдите снова.'},
+      en:{idle:'Session ended due to inactivity. Sign in again.',password:'Password changed. Sign in again.'},
+    })[lang][ended]}</p>}
+    {client && session === null && !locked && <section className="auth-card">
       <h2>{t[0]}</h2>
       {recovering ? <form onSubmit={event => {
         event.preventDefault();
@@ -149,7 +181,7 @@ function Control({ client }: { client: SupabaseClient | null }) {
       <button type="button" disabled={busy} onClick={() => { setRecovering(value => !value); setStatus(''); }}>{recovering ? t[2] : a[3]}</button>
     </section>}
     {client && session && resetSession && state === 'recovery' && <AccountAccess client={client} lang={lang} recovery
-      finishRecovery={() => void run(async () => client.auth.signOut({ scope: 'global' }))}/>}
+      finishRecovery={() => void endSession('password')}/>}
     {client && session && state === 'mfa' && <section className="auth-card">
       <h2>{f.mfa}</h2>
       {!factor && !resetSession && <button disabled={busy} onClick={() => void run(async () => {
@@ -173,10 +205,10 @@ function Control({ client }: { client: SupabaseClient | null }) {
     {busy && <p role="status">{f.working}</p>}
     {invalidLink && session === null && <p role="alert">{f.expired}</p>}
     {message && <p role={status === 'recoverySent' ? 'status' : 'alert'}>{message}</p>}
-    {client && session && !resetSession && state === 'ready' && <ControlConsole key={session.user.id} client={client} lang={lang}/>}
+    {client && session && !resetSession && state === 'ready' && <ControlConsole key={session.user.id} client={client} lang={lang} passwordChanged={()=>endSession('password')}/>}
   </main>;
 }
 
 const root = createRoot(document.getElementById('root')!);
-void connectSupabase('tovarix-control-auth').then(client => root.render(<Control client={client} />))
+void Promise.resolve().then(()=>connectSupabase(controlStorageKey,sessionStorage)).then(client => root.render(<Control client={client} />))
   .catch(() => root.render(<Control client={null} />));

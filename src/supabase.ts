@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 
-export async function connectSupabase(storageKey?: string) {
-  const options = storageKey ? { auth: { storageKey } } : undefined;
+export async function connectSupabase(storageKey?: string, storage?: Storage) {
+  const options = storageKey ? { auth: { storageKey, storage } } : undefined;
   const url = import.meta.env.VITE_SUPABASE_URL;
   const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
   if (url && key) return createClient(url, key, options);
