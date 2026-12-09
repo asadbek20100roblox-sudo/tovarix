@@ -1,8 +1,18 @@
 # CONTROL administrator recovery
 
+## Tvx invitation sent
+
+On 2026-12-09 Supabase Auth Admin accepted an invitation for the designated owner mailbox and created one Auth UID. The read-back confirmed `invited_at`. Email confirmation and independent approval of the UID are pending. `ADMIN63` remains unbound and no administrative role was assigned. Mailbox delivery and the hosted recovery redirect have yet to be confirmed by the recipient.
+
+The first Admin API request failed in the invite-only registration trigger. GoTrue inserts the Auth row before it sets `invited_at`. Migration `20261208000000_control_invite_permits.sql` now lets a trusted project operator authorize that insert with an expiring, single-use proof bound to the mailbox. The proof is stripped from Auth user metadata before storage. The trigger consumes the permit transactionally. The migration applied only to Tvx and left public registration closed. Tvx now has 51 migration entries, with the nine earlier candidate migrations still pending.
+
+The invitation was sent through a short-lived Edge helper dedicated to that request. The helper was replaced with a 410 response, and hosted checks found no live permit and no proof in stored user metadata. Keep the helper inactive. The [CONTROL Preview](https://tovarix-cloud-control-yb4nu1w9s-pixel-forge-d3e8.vercel.app/) still passes exact-origin CORS checks.
+
+Open the invitation already sent, then follow steps 2–5 below. Before binding the alias, a trusted Tvx organization owner or an independently verified recovery authority must approve the exact UID through the approved owner channel. Mailbox confirmation establishes control of the email address. Independent approval establishes platform ownership. Record the approval privately, with the Tvx project ref and UID. Keep password setup and TOTP in the owner's browser.
+
 ## Diagnosis and scope
 
-Read-only checks in Supabase Tvx (`zocckgjhgzaxzqoggjfe`) found six Auth accounts, zero `ADMIN63` aliases and zero Auth matches for the previously designated owner address. Two historical administrator rows remained, with no active, confirmed holder of `SUPER_ADMIN`. The existing alias lookup requires a confirmed account bound to its unique alias. Earlier repository reports also recorded that the owner UID had yet to be verified. These observations do not establish that an alias once existed in the former database.
+Before the invitation, read-only checks in Supabase Tvx (`zocckgjhgzaxzqoggjfe`) found six Auth accounts, zero `ADMIN63` aliases and zero Auth matches for the designated owner address. Two historical administrator rows remained, with no active, confirmed holder of `SUPER_ADMIN`. The existing alias lookup requires a confirmed account bound to its unique alias. Earlier repository reports also recorded that the owner UID had yet to be verified. These observations do not establish that an alias once existed in the former database.
 
 The original protected Preview origin was also missing from the `control-login` allowlist. Both failures can produce the same sign-in message. A wrong password for the real owner has not been established.
 
@@ -11,7 +21,7 @@ The original protected Preview origin was also missing from the `control-login` 
 - CONTROL now reports loading, expired recovery links and failed TOTP in Uzbek, Russian and English. It prevents duplicate requests synchronously, retains password visibility and uses a separate TOTP screen. Password and recovery errors retain generic wording across accounts.
 - Added the exact original and updated protected Preview origins to `control-login`. Existing production origins and `TOVARIX_ALLOWED_ORIGINS` remain supported. Supabase deployed the CORS-only change to Tvx. The handler still denies unapproved origins and issues tokens only after Auth password verification and the audited server-side alias check.
 - Eight alias requests are allowed in each five-minute window for a known bound administrator, in addition to GoTrue password limits. Verified alias passwords keep the existing `control.password.verified` audit event. CONTROL RPCs still require a confirmed, active administrator, a live server session and AAL2.
-- No owner account, password, factor or role was created or edited. No SQL migration was applied. Repository history was used for the historical check. The former TOVARIX and school projects were not queried.
+- The original CONTROL Preview repair changed no Auth account, password, factor, role or SQL migration. Repository history was used for the historical check. The former TOVARIX and school projects were not queried.
 
 ## Protected Preview
 
@@ -19,7 +29,7 @@ The original protected Preview origin was also missing from the `control-login` 
 
 ## Owner verification and recovery
 
-1. In the trusted owner channel, confirm the intended mailbox for `ADMIN63`. A trusted Tvx project operator opens **Authentication → URL Configuration**, adds the exact updated Preview URL with a trailing slash to **Redirect URLs**, and keeps the current Site URL. Verify the project's SMTP settings and send an invitation only to the agreed mailbox through **Authentication → Users → Invite user**. Keep public signup closed.
+1. For email redirects, a trusted Tvx project operator verifies that **Authentication → URL Configuration** lists the exact updated Preview URL with a trailing slash under **Redirect URLs** and preserves the current Site URL. Use the invitation already sent. If it expires, arrange a new Admin API invitation with a fresh private permit. Keep public signup closed.
 2. The owner opens the genuine Supabase message and confirms the address. The trusted operator verifies the account directly in Tvx Auth and records its exact UID, confirmed email and active status. Do not send passwords, recovery links, TOTP QR codes, session tokens or screenshots of secrets to support. If a matching confirmed account later exists, reuse it so it can retain its current factors.
 3. The owner uses **Recover access** in the updated CONTROL Preview and enters their confirmed email. In the same browser, open the received link and set a unique password. If a verified TOTP already exists, CONTROL challenges it before enabling the password form, as required by Supabase Auth. If the invitation opened an active session in CONTROL, sign out before requesting recovery. Verify external email delivery for this project before proceeding.
 4. After identity verification and explicit approval of the exact UID, the trusted Tvx project operator can run the transaction below once in the Tvx SQL Editor. The transaction refuses a different binding, a missing or suspended Auth user, an existing incompatible role or alias, and another active confirmed superadmin. An already-correct binding is idempotent. An audit row records the target UID as the subject of the binding.
