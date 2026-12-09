@@ -41,3 +41,19 @@ In the approved Tvx Edge Function secrets, set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_W
 | Direct Bluetooth/USB or cash drawer | No certified adapter | No tested native adapter |
 
 The debug APK is a test artifact. Its build does not verify a printer or fiscal issuance.
+
+## Test evidence and artifacts
+
+Local on `bc8bc77`: TypeScript, ESLint and 47 test cases passed. The filled 0.7 fixture retained its original receipt and aggregate stock, replayed the original sale UUID after all nine migrations and denied a foreign account. The four Edge functions passed Deno checks. Production-mode Web, standalone and CONTROL builds passed. Local Docker initially hit ENOSPC, so PostgreSQL concurrency, browser E2E, backup restore and Android verification were completed on GitHub runners.
+
+[Successful application CI](https://github.com/asadbek20100roblox-sudo/tovarix/actions/runs/48221118892) passed all four jobs on `86f6003`. Its preceding run caught an inaccessible supplier selector in the browser scenario. The passing run covers Auth through Mailpit, the revised supplier-order UI, offline reconciliation, PostgreSQL concurrency and a disposable restore. It is isolated test coverage. The high-severity npm audit threshold passed and five moderate findings remained.
+
+| Tested build | Download |
+| --- | --- |
+| Web/PWA | [Web artifact](https://github.com/asadbek20100roblox-sudo/tovarix/actions/runs/48221118892/artifacts/16244314593) |
+| CONTROL | [CONTROL artifact](https://github.com/asadbek20100roblox-sudo/tovarix/actions/runs/48221118892/artifacts/16244618856) |
+| Android | [Debug APK artifact](https://github.com/asadbek20100roblox-sudo/tovarix/actions/runs/48221118892/artifacts/16245945668) |
+| Standalone | [HTML artifact](https://github.com/asadbek20100roblox-sudo/tovarix/actions/runs/48221118892/artifacts/16244618904) |
+| Integration screenshots | [Browser E2E screenshots](https://github.com/asadbek20100roblox-sudo/tovarix/actions/runs/48221118892/artifacts/16244653937) |
+
+Open hosted surfaces still show [Web 0.7.0](https://tovarix-cloud.vercel.app/) and [CONTROL 0.7.0](https://tovarix-cloud-control.vercel.app/). Hosted 0.8 preview, migration application and integration acceptance remain pending the rollout checklist.
