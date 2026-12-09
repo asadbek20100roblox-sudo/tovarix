@@ -21,6 +21,8 @@ import { plans } from './plans';
 import { ManualSubscriptions } from './ManualSubscriptions';
 import { TelegramSettings } from './TelegramSettings';
 import { CatalogImport } from './CatalogImport';
+import { PurchaseOrders } from './PurchaseOrders';
+import { OnboardingProgress } from './OnboardingProgress';
 import { CustomerProfile } from './CustomerProfile';
 import { InventoryLots } from './InventoryLots';
 import { LoyaltySettings } from './LoyaltySettings';
@@ -752,6 +754,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
   }[lang];
   function renderPage(tab:number) {
     return <>
+    {tab===0&&owner&&<OnboardingProgress {...{client,business,store,revision,lang}} go={change}/>}
     {tab === 0 && <Dashboard lang={lang} days={period} setDays={setPeriod} storeName={branchName} money={money} go={change}
       limited={true} data={{
         revenue: periodSales.reduce((sum, s) => sum + s.total, 0),
@@ -1078,6 +1081,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
       <AIChat key={business+'-'+user} {...{client,business,user,lang}} />
     </Suspense>}
     {tab === 10 && <>
+      {finance.cost && <PurchaseOrders {...{client,business,store,user,suppliers,lang}} products={snapshot.products} done={()=>reload(n=>n+1)} />}
       {features?.purchases===false&&<p className="notice">
         {({uz:'Yangi xaridlar: START yoki yuqori tarif',ru:'Новые закупки доступны с тарифа START',en:'New purchases require START or higher'})[lang]}
         {owner&&<button type="button" onClick={()=>change(5)}>{({uz:'Tariflar',ru:'Тарифы',en:'Plans'})[lang]}</button>}
