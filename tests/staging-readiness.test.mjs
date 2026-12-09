@@ -4,13 +4,22 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import ts from 'typescript';
 import { bootstrap } from './bootstrap.mjs';
-import { migrationPlan, migrationNameConflicts, validateTarget, PRODUCTION_REF } from '../scripts/check-staging.mjs';
+import { migrationPlan, migrationNameConflicts, validateTarget, normalizeMigrationHistory, PRODUCTION_REF, TVX_REF, SCHOOL_REF } from '../scripts/check-staging.mjs';
 
 test('staging target guard rejects production and migration plan never masks gaps', () => {
-  const ref='abcdefghijklmnopqrst';
+  const ref=TVX_REF;
   const direct=`postgres://postgres:pass@db.${ref}.supabase.co/postgres?sslmode=require`;
-  assert.throws(() => validateTarget(PRODUCTION_REF, `postgres://postgres:pass@db.${PRODUCTION_REF}.supabase.co/postgres`,PRODUCTION_REF), /distinct/);
+  assert.throws(() => validateTarget(PRODUCTION_REF, `postgres://postgres:pass@db.${PRODUCTION_REF}.supabase.co/postgres`,PRODUCTION_REF), /approved Tvx/);
   assert.throws(() => validateTarget(ref,direct), /APPROVED_STAGING_REF/);
+  assert.throws(() => validateTarget(SCHOOL_REF,direct,SCHOOL_REF), /approved Tvx/);
+  const local=['20261127055511_commerce.sql','20261203100000_financial_integrity.sql'];
+  const management=[{version:'20261208182809',name:'20261127055511_commerce'},
+    {version:'20261208183214',name:'20261203100000_financial_integrity'}];
+  const aliased=normalizeMigrationHistory(local,management);
+  assert.deepEqual(aliased.rows,[{version:'20261127055511',name:'commerce'},{version:'20261203100000',name:'financial_integrity'}]);
+  assert.equal(normalizeMigrationHistory(local,[...management].reverse()).outOfOrder,true);
+  assert.deepEqual(normalizeMigrationHistory(local,[...management,management[1]]).duplicateVersions,['20261203100000']);
+
   assert.throws(() => validateTarget(ref, `postgres://postgres:pass@db.${PRODUCTION_REF}.supabase.co/postgres?sslmode=require`,ref), /does not exactly identify/);
   assert.throws(() => validateTarget(ref, `postgres://postgres:pass@db.${ref}.supabase.co.evil.test/postgres?sslmode=require`,ref), /does not exactly identify/);
   assert.throws(() => validateTarget(ref, `postgres://postgres:pass@db.${ref}.supabase.co/postgres?sslmode=disable`,ref), /required TLS/);

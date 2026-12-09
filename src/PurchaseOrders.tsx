@@ -63,10 +63,10 @@ export function PurchaseOrders({client,business,store,user,suppliers,products,la
     {!orders&&!status&&<p role="status">{t[19]}</p>}
     {orders?.length===0&&<p>{t[18]}</p>}
     <form onSubmit={event=>void submit(event)}>
-      <label>{t[1]} <select required name="supplier"><option value="">—</option>{suppliers.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+      <label>{t[1]} <select required name="supplier" aria-label={t[1]}><option value="">—</option>{suppliers.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
       <label>{t[2]} <input name="reference" maxLength={100} required/></label>
       {Array.from({length:rows},(_,index)=><fieldset className="controls" key={index}>
-        <label>{t[3]} <select required name="product"><option value="">—</option>{products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label>{t[3]} <select required name="product" aria-label={t[3]}><option value="">—</option>{products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <label>{t[4]} <input name="qty" type="number" min=".001" step=".001" max="1000000" required/></label>
         <label>{t[5]} <input name="total" type="number" min="1" max="1000000000000" step="1" required/></label>
       </fieldset>)}
