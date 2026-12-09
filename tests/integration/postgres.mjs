@@ -99,8 +99,9 @@ test('concurrent checkout serializes duplicates and competing stock deductions a
     assert.equal(competing.filter(result=>result.status==='fulfilled').length,1);
     assert.match(competing.find(result=>result.status==='rejected').reason.message,/customer credit limit exceeded/);
 
+    const adjustmentRequest=crypto.randomUUID();
     const adjust=(db,delta=2)=>db.query("select public.adjust_stock_once($1,$2,$3,$4,'Inventory correction',$5) qty",
-      [business,store,otherProduct,delta,request(90)]);
+      [business,store,otherProduct,delta,adjustmentRequest]);
     const applied=await Promise.all([adjust(one),adjust(two)]);
     assert.deepEqual(applied[0].rows,applied[1].rows);
     await assert.rejects(adjust(two,3),/different payload for request/);
