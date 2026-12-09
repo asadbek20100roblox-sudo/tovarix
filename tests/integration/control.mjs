@@ -64,6 +64,8 @@ test('disposable Chromium CONTROL validates aliases, recovery, AAL2 and session 
     assert.equal((await client.rpc('control_ai')).error.code,'42501');
     assert.equal((await client.rpc('control_platform',{p_area:'dashboard'})).error.code,'42501');
     const page = await browser.newPage({ ...devices['Pixel 7'] });
+    const pageErrors=[];
+    page.on('pageerror', error=>pageErrors.push(error.name));
     await page.goto(pageUrl);
     await page.getByRole('combobox',{name:'Language'}).selectOption('ru');
     await page.getByRole('button',{name:'Показать пароль'}).click();
@@ -96,7 +98,12 @@ test('disposable Chromium CONTROL validates aliases, recovery, AAL2 and session 
     assert.ifError((await authorized.rpc('control_platform',{p_area:'dashboard'})).error);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await page.getByRole('button',{name:'Shops',exact:true}).click();
+    await page.getByRole('heading',{name:'Shops',exact:true}).waitFor({timeout:10_000}).catch(error=>{
+      assert.deepEqual(pageErrors,[]);
+      throw error;
+    });
     await page.getByRole('button',{name:'+ New shop',exact:true}).click();
+    await db.query('update commerce_private.platform_settings set public_signup_enabled=false where singleton');
     const shopEmail='shop-'+nonce+'@example.test';
     await page.getByLabel('Shop name',{exact:true}).fill('CONTROL mobile fixture');
     await page.getByLabel('Owner name',{exact:true}).fill('Synthetic Owner');
@@ -125,6 +132,7 @@ test('disposable Chromium CONTROL validates aliases, recovery, AAL2 and session 
     assert.ifError((await shopOwner.from('products').insert({business_id:business.data.id,name:'First product',barcode:'SHOP-'+nonce,price:100,cost:50})).error);
     await shopOwner.auth.signOut({scope:'local'});
     await ownerPage.close();
+    await db.query('update commerce_private.platform_settings set public_signup_enabled=true where singleton');
     console.log('PASS mobile CONTROL assisted invitation, Mailpit, password, isolated tenant and first product');
     await page.getByRole('button',{name:'Sign out',exact:true}).click();
     await page.getByRole('heading',{name:'Administrator sign-in'}).waitFor();

@@ -53,7 +53,7 @@ function Control({ client }: { client: SupabaseClient | null }) {
     const { data } = client.auth.onAuthStateChange((event, value) => {
       if (event === 'PASSWORD_RECOVERY') setResetSession(true);
       if (event === 'SIGNED_OUT') { setResetSession(false); setFactor(null); setState('pending'); setStatus(''); }
-      setSession(value);
+      setSession(previous => previous !== undefined && previous?.access_token === value?.access_token ? previous : value);
     });
     return () => data.subscription.unsubscribe();
   }, [client]);
