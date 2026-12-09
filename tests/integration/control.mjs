@@ -65,6 +65,10 @@ test('disposable Chromium CONTROL validates aliases, recovery, AAL2 and session 
     assert.equal((await client.rpc('control_platform',{p_area:'dashboard'})).error.code,'42501');
     const page = await browser.newPage({ ...devices['Pixel 7'] });
     await page.goto(pageUrl);
+    await page.getByRole('combobox',{name:'Language'}).selectOption('ru');
+    await page.getByRole('button',{name:'Показать пароль'}).click();
+    assert.equal(await page.getByLabel('Пароль',{exact:true}).getAttribute('type'),'text');
+    await page.getByRole('button',{name:'Скрыть пароль'}).click();
     await page.getByRole('combobox',{name:'Language'}).selectOption('en');
     const enter = async pass => {
       await page.getByRole('textbox',{name:'Username or email'}).fill(alias);
@@ -99,10 +103,20 @@ test('disposable Chromium CONTROL validates aliases, recovery, AAL2 and session 
     await page.getByRole('button',{name:'Recover access',exact:true}).click();
     await page.goto(await confirmationLink(email,'recovery'));
     await page.getByRole('combobox',{name:'Language'}).selectOption('en');
+    await page.getByRole('heading',{name:'Two-factor verification'}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Save new password',exact:true}).count(),0);
+    const lastCounter = Math.floor(Date.now()/30_000);
+    const previousCode = totp(seed);
+    const nextCode = previousCode === current
+      ? await new Promise(resolve => setTimeout(() => resolve(totp(seed)), (lastCounter+1)*30_000-Date.now()+250))
+      : previousCode;
+    assert.equal((await verify(nextCode)).status(),200);
     const newPassword=randomUUID()+'!Az';
     await page.getByLabel('Password',{exact:true}).fill(newPassword);
     await page.getByLabel('Repeat password',{exact:true}).fill(newPassword);
+    const changed = page.waitForResponse(response=>response.url().endsWith('/auth/v1/user')&&response.request().method()==='PUT');
     await page.getByRole('button',{name:'Save new password',exact:true}).click();
+    assert.equal((await changed).status(),200);
     await page.getByRole('heading',{name:'Administrator sign-in'}).waitFor();
     assert.equal((await login(alias,password)).status,401);
     await enter(newPassword);

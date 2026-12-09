@@ -32,7 +32,7 @@ function Control({ client }: { client: SupabaseClient | null }) {
   const [lang, setLang] = useState<Language>('uz');
   const [dark, setDark] = useState(false);
   const [session, setSession] = useState<Session | null>();
-  const [state, setState] = useState<'closed' | 'pending' | 'mfa' | 'ready'>('pending');
+  const [state, setState] = useState<'closed' | 'pending' | 'mfa' | 'ready' | 'recovery'>('pending');
   const [factor, setFactor] = useState<{ id: string; qrCode?: string } | null>(null);
   const [status, setStatus] = useState<'signIn' | 'recoverySent' | 'code' | 'retry' | ''>('');
   const [busy, setBusy] = useState(false);
@@ -59,22 +59,29 @@ function Control({ client }: { client: SupabaseClient | null }) {
   }, [client]);
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
   useEffect(() => {
-    if (!client || !session || resetSession) return;
+    if (!client || !session) return;
     let active = true;
     setState('pending');
     void (async () => {
-      const { data: allowed, error } = await client.rpc('control_eligible');
-      if (!active) return;
-      if (error || allowed !== true) { setState('closed'); return; }
+      if (!resetSession) {
+        const { data: allowed, error } = await client.rpc('control_eligible');
+        if (!active) return;
+        if (error || allowed !== true) { setState('closed'); return; }
+      }
       const { data: assurance, error: assuranceError } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
       if (!active) return;
       if (assuranceError || !assurance) { setState('closed'); return; }
-      if (assurance?.currentLevel === 'aal2') { setState('ready'); return; }
+      if (assurance.currentLevel === 'aal2') { setState(resetSession ? 'recovery' : 'ready'); return; }
       const { data: factors, error: factorError } = await client.auth.mfa.listFactors();
       if (!active) return;
       if (factorError || !factors) { setState('closed'); return; }
       const existing = factors?.totp.find(item => item.status === 'verified');
       if (existing) setFactor({ id: existing.id });
+      // GoTrue requires AAL2 to change a password if a verified factor exists.
+      if (resetSession && !existing) {
+        setState(assurance.nextLevel === 'aal2' ? 'closed' : 'recovery');
+        return;
+      }
       setState('mfa');
     })().catch(() => { if (active) setState('closed'); });
     return () => { active = false; };
@@ -141,11 +148,11 @@ function Control({ client }: { client: SupabaseClient | null }) {
       </form>}
       <button type="button" disabled={busy} onClick={() => { setRecovering(value => !value); setStatus(''); }}>{recovering ? t[2] : a[3]}</button>
     </section>}
-    {client && session && resetSession && <AccountAccess client={client} lang={lang} recovery
+    {client && session && resetSession && state === 'recovery' && <AccountAccess client={client} lang={lang} recovery
       finishRecovery={() => void run(async () => client.auth.signOut({ scope: 'global' }))}/>}
-    {client && session && !resetSession && state === 'mfa' && <section className="auth-card">
+    {client && session && state === 'mfa' && <section className="auth-card">
       <h2>{f.mfa}</h2>
-      {!factor && <button disabled={busy} onClick={() => void run(async () => {
+      {!factor && !resetSession && <button disabled={busy} onClick={() => void run(async () => {
         const result = await client.auth.mfa.enroll({ factorType:'totp', friendlyName:'TOVARIX CONTROL' });
         if (result.data) setFactor({ id:result.data.id, qrCode:result.data.totp.qr_code });
         return result;

@@ -4,7 +4,7 @@ Deno.serve(async request => {
   const origin = request.headers.get('Origin');
   const allowed = new Set(['https://tovarix-control.vercel.app', 'https://tovarix-cloud-control.vercel.app',
     'https://tovarix-cloud-control-on5lmzsx9-pixel-forge-d3e8.vercel.app',
-    'https://tovarix-cloud-control-6dhpdni8k-pixel-forge-d3e8.vercel.app',
+    'https://tovarix-cloud-control-axuavn3cm-pixel-forge-d3e8.vercel.app',
     ...(Deno.env.get('TOVARIX_ALLOWED_ORIGINS') ?? '').split(',').map(value => value.trim())]);
   const headers = new Headers({ 'Cache-Control': 'no-store', 'Vary': 'Origin' });
   if (origin && !allowed.has(origin)) return new Response(null, { status: 403, headers });
