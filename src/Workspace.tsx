@@ -4,6 +4,7 @@ import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { labels, languageNames } from './labels';
 import type { Language } from './labels';
 import { internalBarcode, saleTotal } from './commerce';
+import { collectByKey } from './keyset';
 import { canCorrectSale, checkoutConflict, importLegacySale, listSales, removeSale, replaceRejectedSale, saveSale } from './sale-queue';
 import { clearAccountCache } from './account-cache';
 import type { QueueEntry } from './sale-queue';
@@ -442,15 +443,27 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
 
   useEffect(() => {
     let active = true;
+    const abort=new AbortController();
+    const products=collectByKey<Product>(after=>{
+      let request=client.from('catalog_access').select('id,name,barcode,price,cost,attributes')
+        .eq('business_id',business).order('id').limit(500).abortSignal(abort.signal);
+      if(after)request=request.gt('id',after);
+      return request;
+    },row=>row.id,abort.signal);
+    const branchStock=collectByKey<Stock>(after=>{
+      let request=client.from('stock').select('product_id,quantity')
+        .eq('business_id',business).eq('store_id',store).order('product_id').limit(500).abortSignal(abort.signal);
+      if(after)request=request.gt('product_id',after);
+      return request;
+    },row=>row.product_id,abort.signal);
     void Promise.all([
-      client.from('catalog_access').select('id,name,barcode,price,cost,attributes').eq('business_id', business).order('name'),
-      client.from('stock').select('product_id,quantity').eq('business_id', business).eq('store_id', store),
+      products,branchStock,
       client.from('sales_access').select('id,total,cost,created_at,items,credit,cash,card,operator_id,sale_returns(sale_id),partial_returns(product_id,quantity,total)').eq('business_id', business).eq('store_id', store).order('created_at', { ascending: false }).limit(250),
       client.rpc('financial_access', { p_business: business }),
       client.from('shifts').select('id,opening_cash,opened_at').eq('business_id', business).eq('store_id', store).eq('operator_id', user).is('closed_at', null).maybeSingle(),
     ]).then(([products, stock, sales, access, shifts]) => {
       if (!active) return;
-      const issue = products.error ?? stock.error ?? sales.error ?? access.error ?? shifts.error;
+      const issue = sales.error ?? access.error ?? shifts.error;
       if (issue) { setError(issue.message); return; }
       setShift(shifts.data);
       setFinance(access.data ?? { cost: false, profit: false });
@@ -458,12 +471,12 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
         const returns = row.sale_returns;
         return { ...row, sale_returns: Array.isArray(returns) ? returns[0] ?? null : returns };
       });
-      const data = { products: products.data ?? [], stock: stock.data ?? [], sales: records };
+      const data = { products: products.sort((a,b)=>a.name.localeCompare(b.name)), stock, sales: records };
       setSnapshot(data);
       try { localStorage.setItem(cacheKey, JSON.stringify(withoutFinancialData(data))); }
       catch { /* Online data remains usable when browser storage is full. */ }
-    });
-    return () => { active = false; };
+    }).catch(err=>{if(active)setError(explain(err));});
+    return () => { active = false; abort.abort(); };
   }, [client, business, store, user, cacheKey, revision]);
 
   useEffect(() => {
@@ -783,7 +796,8 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
     {tab === 0 && <Dashboard lang={lang} days={period} setDays={setPeriod} storeName={branchName} money={money} go={change}
       limited={true} data={{
         revenue: periodSales.reduce((sum, s) => sum + s.total, 0),
-        profit: finance.profit && periodSales.every(s => s.cost !== null) ? periodSales.reduce((sum, s) => sum + s.total - (s.cost ?? 0), 0) : null,
+        profit: finance.profit && periodSales.every(s => s.cost !== null && !s.partial_returns?.length)
+          ? periodSales.reduce((sum, s) => sum + s.total - (s.cost ?? 0), 0) : null,
         count: periodSales.length,
         inventoryValue: finance.cost && snapshot.products.every(p => p.cost !== null) ? snapshot.products.reduce((sum, p) => sum + Number(p.cost) * quantity(p.id), 0) : null,
         openingCash: shift ? Number(shift.opening_cash) : null, expenses: cashOverview?.expenses ?? null, currentCash: cashOverview?.cash, critical, days: daily,
@@ -846,19 +860,12 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
       {tab === 2 && <div className="controls">
         <button onClick={async () => {
           try {
-            const products:Product[]=[];
-            let last:string|undefined;
-            for(;;){
+            const products=await collectByKey<Product>(last=>{
               let request=client.from('catalog_access').select('id,name,barcode,price,cost,attributes')
                 .eq('business_id',business).order('id').limit(500);
               if(last)request=request.gt('id',last);
-              const result=await request;
-              if(result.error)throw result.error;
-              const rows=result.data as Product[];
-              products.push(...rows);
-              if(rows.length<500)break;
-              last=rows[rows.length-1].id;
-            }
+              return request;
+            },row=>row.id);
             const term=query.trim().toLocaleLowerCase();
             await (await import('./spreadsheet')).exportCatalog(products.filter(product=>
               !term||(product.name+' '+product.barcode).toLocaleLowerCase().includes(term)));
@@ -884,7 +891,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
       </form>}
       <div className="search-field"><Search size={18} /><input placeholder={t[8] + ' / ' + t[9]} aria-label={t[8] + ' / ' + t[9]} value={query}
         onChange={e => { setQuery(e.target.value); setCatalogPage(0); }} onKeyDown={e => {
-          if (e.key !== 'Enter' || tab !== 1) return;
+          if (e.key !== 'Enter' || e.repeat || e.nativeEvent.isComposing || tab !== 1) return;
           const found = snapshot.products.find(p => p.barcode === query.trim());
           if (found) { add(found.id); setQuery(''); }
         }} />
@@ -927,11 +934,17 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
               <button>{t[12]}</button>
             </form>
           </details>}
-          {tab === 3 && <form onSubmit={e => void mutate(e, data => client.rpc('adjust_stock', {
-            p_business: business, p_store: store, p_product: p.id, p_delta: Number(data.get('delta')), p_reason: data.get('reason'),
-          }))}>
-            <input name="delta" type="number" step="0.001" required placeholder={t[32]} aria-label={t[32]} />
-            <input name="reason" maxLength={500} required placeholder={t[33]} aria-label={t[33]} />
+          {tab === 3 && <form onSubmit={e => void mutate(e, async data => {
+            const key='tovarix.stock-adjust.'+scope+'.'+p.id;
+            const args={p_business:business,p_store:store,p_product:p.id,p_delta:Number(data.get('delta')),p_reason:String(data.get('reason')).trim()};
+            const result=await client.rpc('adjust_stock_once',{...args,p_request:operationIntent(key,args)});
+            resolveIntent(key,result.error);
+            return result;
+          })}>
+            <input name="delta" type="number" step="0.001" required placeholder={t[32]} aria-label={t[32]}
+              defaultValue={operationDraft<{p_delta:number}>('tovarix.stock-adjust.'+scope+'.'+p.id)?.p_delta}/>
+            <input name="reason" maxLength={500} required placeholder={t[33]} aria-label={t[33]}
+              defaultValue={operationDraft<{p_reason:string}>('tovarix.stock-adjust.'+scope+'.'+p.id)?.p_reason}/>
             <button>{t[12]}</button>
           </form>}
           {tab === 3 && <InventoryLots {...{client,business,store,user,lang}} product={p.id} done={()=>reload(n=>n+1)}/>}

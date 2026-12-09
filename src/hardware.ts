@@ -7,16 +7,19 @@ export async function openScanner(video: HTMLVideoElement, onCode: (code: string
     BarcodeFormat.CODE_128, BarcodeFormat.QR_CODE, BarcodeFormat.DATA_MATRIX,
   ];
   const reader = new BrowserMultiFormatReader(new Map([[DecodeHintType.POSSIBLE_FORMATS, formats]]));
+  let finished = false;
   const controls = await reader.decodeFromConstraints(
     { video: { facingMode: { ideal: 'environment' } }, audio: false }, video,
     (result, error, active) => {
-      if (result) { active.stop(); onCode(result.getText()); }
+      if (finished) return;
+      if (result) { finished = true; active.stop(); onCode(result.getText()); }
       else if (error && !(error instanceof NotFoundException || error instanceof ChecksumException || error instanceof FormatException)) {
+        finished = true;
         active.stop(); onError(error);
       }
     },
   );
-  return () => controls.stop();
+  return () => { finished = true; controls.stop(); };
 }
 
 export interface StoreHardware {

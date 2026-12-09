@@ -251,6 +251,15 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     await context.setOffline(false);
 
     await page.getByRole('heading', { name: 'Internal receipt' }).waitFor();
+    const receipt=page.locator('.receipt');
+    for (const width of [58,80]) {
+      await receipt.getByRole('combobox',{name:'mm',exact:true}).selectOption(String(width));
+      await page.emulateMedia({media:'print'});
+      assert.ok(Math.abs(await receipt.evaluate(node=>node.getBoundingClientRect().width)-width*96/25.4)<2);
+      assert.equal(await receipt.getByRole('combobox',{name:'mm',exact:true}).isVisible(),false);
+      assert.equal(await receipt.getByText('Non-fiscal receipt',{exact:true}).isVisible(),true);
+      await page.emulateMedia({media:'screen'});
+    }
     await menuTab('Inventory');
     await page.getByText(/Stock 0/).filter({visible:true}).waitFor();
     await page.getByText('Synchronization history', { exact: true }).click();
