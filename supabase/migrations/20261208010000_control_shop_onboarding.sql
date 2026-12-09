@@ -1,4 +1,7 @@
 -- Pending onboarding is private. The existing tenant and subscription tables are written on acceptance.
+alter table public.businesses add column time_zone text not null default 'Asia/Tashkent'
+  check (time_zone = 'Asia/Tashkent');
+
 create table commerce_private.shop_invitations (
   id uuid primary key,
   created_by uuid not null references auth.users(id),

@@ -67,10 +67,11 @@ test('CONTROL shop requests require AAL2 and activate one isolated FREE or Trial
       assert.equal((await activate()).rows[0].business,business);
       assert.equal((await db.query('select control_eligible() allowed')).rows[0].allowed,false);
       await db.exec('reset role');
-      const record=(await db.query(`select b.currency,b.register_name,s.trial_until,s.trial_started_at,
+      const record=(await db.query(`select b.currency,b.time_zone,b.register_name,s.trial_until,s.trial_started_at,
         (select count(*)::int from public.stores where business_id=b.id) branches from public.businesses b
         join public.subscriptions s on s.business_id=b.id where b.id=$1`,[business])).rows[0];
       assert.equal(record.currency,'UZS');
+      assert.equal(record.time_zone,'Asia/Tashkent');
       assert.equal(record.register_name,'Asosiy kassa');
       assert.equal(record.branches,1);
       assert.equal(record.trial_until ? (+record.trial_until - +record.trial_started_at)/86_400_000 : null,plan==='trial'?30:null);
