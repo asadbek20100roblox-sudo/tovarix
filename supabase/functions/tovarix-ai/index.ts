@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { GeminiProvider, GeminiThrottled, resolveGeminiModel } from './provider.ts';
+import { parseAiRequest } from './request.ts';
 
 async function readBoundedBody(request: Request, maximum: number) {
   const reader = request.body?.getReader();
@@ -45,7 +46,9 @@ Deno.serve(async request => {
   try {
     const input = await readBoundedBody(request,2_000_000);
     if (input === null) return json({ error: 'Request too large' }, 413);
-    const { business, question, image, conversation, language, stream, period } = JSON.parse(input);
+    const parsed = parseAiRequest(input);
+    if (!parsed) return json({ error: 'Invalid input' }, 400);
+    const { business, question, image, conversation, language, stream, period } = parsed;
     if (typeof business !== 'string' || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(business)
         || (conversation != null && (typeof conversation !== 'string' || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(conversation)))
         || (period != null && (typeof period.from !== 'string' || typeof period.until !== 'string'
@@ -161,6 +164,6 @@ Deno.serve(async request => {
     return new Response(output, { headers: { ...headers, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' } });
   } catch (error) {
     if (error instanceof GeminiThrottled) return json({ error: 'provider_throttled' }, 503);
-    return json({ error: error instanceof SyntaxError ? 'Invalid input' : 'AI unavailable' }, error instanceof SyntaxError ? 400 : 502);
+    return json({ error: 'AI unavailable' }, 502);
   }
 });
