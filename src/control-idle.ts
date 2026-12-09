@@ -1,8 +1,16 @@
 export const controlIdleMs = 15 * 60_000;
 export const controlStorageKey = 'tovarix-control-tab-auth';
+const activityPrefix = controlStorageKey + ':activity:';
+
+export function resetControlActivity(storage: Storage) {
+  for (let i=storage.length-1;i>=0;i--) {
+    const key=storage.key(i);
+    if(key?.startsWith(activityPrefix))storage.removeItem(key);
+  }
+}
 
 export function watchControlIdle(storage: Storage, uid: string, expire: () => void) {
-  const key = controlStorageKey + ':activity:' + uid;
+  const key = activityPrefix + uid;
   let last = Date.now();
   try {
     const stored = storage.getItem(key);

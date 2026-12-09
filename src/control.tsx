@@ -9,7 +9,7 @@ import { ControlConsole } from './ControlConsole';
 import { languageNames } from './labels';
 import type { Language } from './labels';
 import { connectSupabase } from './supabase';
-import { controlStorageKey, watchControlIdle } from './control-idle';
+import { controlStorageKey, resetControlActivity, watchControlIdle } from './control-idle';
 import './style.css';
 
 const copy = {
@@ -76,11 +76,11 @@ function Control({ client }: { client: SupabaseClient | null }) {
     finally {
       try {
         sessionStorage.removeItem(controlStorageKey);
-        if(uid)sessionStorage.removeItem(controlStorageKey+':activity:'+uid);
+        resetControlActivity(sessionStorage);
       } catch { /* The console is already closed. */ }
       closing.current=false;setLocked(false);
     }
-  },[client,uid]);
+  },[client]);
   useEffect(()=>{
     if(!uid) return;
     return watchControlIdle(sessionStorage,uid,()=>void endSession('idle'));
@@ -133,6 +133,7 @@ function Control({ client }: { client: SupabaseClient | null }) {
       setEnded(undefined);
       const response = await client!.functions.invoke('control-login', { body: { login, password } });
       if (response.error || !response.data?.access_token || !response.data?.refresh_token) return { error: true };
+      resetControlActivity(sessionStorage);
       const established = await client!.auth.setSession(response.data);
       if(!established.error) await client!.auth.startAutoRefresh();
       return established;
@@ -210,5 +211,8 @@ function Control({ client }: { client: SupabaseClient | null }) {
 }
 
 const root = createRoot(document.getElementById('root')!);
-void Promise.resolve().then(()=>connectSupabase(controlStorageKey,sessionStorage)).then(client => root.render(<Control client={client} />))
+void Promise.resolve().then(()=>{
+  try { localStorage.removeItem('tovarix-control-auth'); } catch { /* Legacy storage is optional. */ }
+  return connectSupabase(controlStorageKey,sessionStorage);
+}).then(client => root.render(<Control client={client} />))
   .catch(() => root.render(<Control client={null} />));
