@@ -91,7 +91,13 @@ export function ControlConsole({client,lang}:{client:SupabaseClient;lang:Languag
   const amounts=object.plan_distribution as Record<string,number>|undefined;
   const selected=sections.indexOf(section);
   return <div className="control-console">
-    <nav className="control-sections" aria-label="CONTROL">{sections.map((next,i)=><button key={next} aria-current={next===section?'page':undefined}
+    <div className="control-section-picker">
+      <select aria-label="CONTROL" value={section} disabled={busy} onChange={event=>go(event.target.value as Section)}>
+        {sections.map((next,i)=><option key={next} value={next}>{nav[i]}</option>)}
+      </select>
+      <button type="button" aria-current={section==='shops'?'page':undefined} disabled={busy} onClick={()=>go('shops')}>{nav[sections.indexOf('shops')]}</button>
+    </div>
+    <nav className="control-sections" aria-label="CONTROL">{sections.map((next,i)=><button type="button" key={next} aria-current={next===section?'page':undefined}
       disabled={busy} onClick={()=>go(next)}>{nav[i]}</button>)}</nav>
     <section aria-busy={busy}>
       <h2>{nav[selected]}</h2>

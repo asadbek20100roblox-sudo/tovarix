@@ -97,9 +97,10 @@ test('disposable Chromium CONTROL validates aliases, recovery, AAL2 and session 
     const authorized = createClient(base,key,{accessToken:async()=>elevated});
     assert.ifError((await authorized.rpc('control_platform',{p_area:'dashboard'})).error);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-    await page.getByRole('button',{name:'Shops',exact:true}).click();
+    await page.getByRole('button',{name:'Shops',exact:true}).tap();
     await page.getByRole('heading',{name:'Shops',exact:true}).waitFor({timeout:10_000}).catch(error=>{
       assert.deepEqual(pageErrors,[]);
+      console.info('CONTROL headings:',await page.getByRole('heading').allTextContents());
       throw error;
     });
     await page.getByRole('button',{name:'+ New shop',exact:true}).click();
