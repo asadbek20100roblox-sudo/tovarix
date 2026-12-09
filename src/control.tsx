@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
@@ -22,6 +22,11 @@ const accessCopy = {
   ru: ['Логин или email','Показать пароль','Скрыть пароль','Восстановить доступ','Если адрес подходит, будет отправлено письмо для восстановления.','Вход не выполнен. Проверьте данные или попробуйте позже.'],
   en: ['Username or email','Show password','Hide password','Recover access','If the address is eligible, a recovery email will be sent.','Sign-in failed. Check your details or try again later.'],
 } as const;
+const feedback = {
+  uz: { working: 'Iltimos, kuting…', mfa: 'Ikki bosqichli tasdiqlash', code: 'Kod tasdiqlanmadi. Yangi kod bilan qayta urinib ko‘ring.', retry: 'So‘rov bajarilmadi. Keyinroq qayta urinib ko‘ring.', expired: 'Havola eskirgan yoki yaroqsiz. Yangi tiklash havolasini so‘rang.', email: 'Administrator emaili' },
+  ru: { working: 'Подождите…', mfa: 'Двухфакторная проверка', code: 'Код не подтверждён. Повторите с новым кодом.', retry: 'Запрос не выполнен. Повторите позже.', expired: 'Ссылка истекла или недействительна. Запросите новую.', email: 'Email администратора' },
+  en: { working: 'Please wait…', mfa: 'Two-factor verification', code: 'Code not verified. Try again with a new code.', retry: 'Request failed. Try again later.', expired: 'The link expired or is invalid. Request another recovery link.', email: 'Administrator email' },
+} as const;
 
 function Control({ client }: { client: SupabaseClient | null }) {
   const [lang, setLang] = useState<Language>('uz');
@@ -29,18 +34,25 @@ function Control({ client }: { client: SupabaseClient | null }) {
   const [session, setSession] = useState<Session | null>();
   const [state, setState] = useState<'closed' | 'pending' | 'mfa' | 'ready'>('pending');
   const [factor, setFactor] = useState<{ id: string; qrCode?: string } | null>(null);
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState<'signIn' | 'recoverySent' | 'code' | 'retry' | ''>('');
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
   const t = copy[lang];
   const a = accessCopy[lang];
+  const f = feedback[lang];
+  const message = status === 'signIn' ? a[5] : status === 'recoverySent' ? a[4] : status ? f[status] : '';
   const [showPassword, setShowPassword] = useState(false);
   const [recovering, setRecovering] = useState(false);
   const [resetSession, setResetSession] = useState(false);
+  const [invalidLink, setInvalidLink] = useState(() => {
+    const url = new URL(location.href);
+    return [url.searchParams, new URLSearchParams(url.hash.slice(1))].some(params => params.has('error_code') || params.has('error'));
+  });
   useEffect(() => {
     if (!client) return;
     const { data } = client.auth.onAuthStateChange((event, value) => {
       if (event === 'PASSWORD_RECOVERY') setResetSession(true);
-      if (event === 'SIGNED_OUT') { setResetSession(false); setFactor(null); setState('pending'); }
+      if (event === 'SIGNED_OUT') { setResetSession(false); setFactor(null); setState('pending'); setStatus(''); }
       setSession(value);
     });
     return () => data.subscription.unsubscribe();
@@ -54,11 +66,13 @@ function Control({ client }: { client: SupabaseClient | null }) {
       const { data: allowed, error } = await client.rpc('control_eligible');
       if (!active) return;
       if (error || allowed !== true) { setState('closed'); return; }
-      const { data: assurance } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
+      const { data: assurance, error: assuranceError } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
       if (!active) return;
+      if (assuranceError || !assurance) { setState('closed'); return; }
       if (assurance?.currentLevel === 'aal2') { setState('ready'); return; }
-      const { data: factors } = await client.auth.mfa.listFactors();
+      const { data: factors, error: factorError } = await client.auth.mfa.listFactors();
       if (!active) return;
+      if (factorError || !factors) { setState('closed'); return; }
       const existing = factors?.totp.find(item => item.status === 'verified');
       if (existing) setFactor({ id: existing.id });
       setState('mfa');
@@ -66,13 +80,14 @@ function Control({ client }: { client: SupabaseClient | null }) {
     return () => { active = false; };
   }, [client, resetSession, session]);
 
-  async function run(action: () => PromiseLike<{ error: { message: string } | null }>) {
-    if (busy) return;
+  async function run(action: () => PromiseLike<{ error: unknown }>, failure: 'signIn' | 'code' | 'retry' = 'retry') {
+    if (submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     setStatus('');
-    try { const { error } = await action(); if (error) setStatus(error.message); }
-    catch { setStatus(t[6]); }
-    finally { setBusy(false); }
+    try { const { error } = await action(); if (error) setStatus(failure); }
+    catch { setStatus(failure); }
+    finally { submitting.current = false; setBusy(false); }
   }
   function signIn(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -82,20 +97,19 @@ function Control({ client }: { client: SupabaseClient | null }) {
     void run(async () => {
       if (login.includes('@')) {
         const response = await client!.auth.signInWithPassword({ email: login, password });
-        return { error: response.error ? { message: a[5] } : null };
+        return response;
       }
       const response = await client!.functions.invoke('control-login', { body: { login, password } });
-      if (response.error || !response.data?.access_token || !response.data?.refresh_token) return { error: { message: a[5] } };
-      const established = await client!.auth.setSession(response.data);
-      return { error: established.error ? { message: a[5] } : null };
-    });
+      if (response.error || !response.data?.access_token || !response.data?.refresh_token) return { error: true };
+      return client!.auth.setSession(response.data);
+    }, 'signIn');
   }
   return <main className={'workspace ' + (dark ? 'dark' : 'light')}>
     <header className="brand-strip control-brand-strip"><Brand /><div className="controls">
       <select aria-label="Language" value={lang} onChange={e => setLang(e.target.value as Language)}>
         {Object.entries(languageNames).map(([code,name]) => <option key={code} value={code}>{name}</option>)}
       </select><button className="icon-button" aria-label={t[8]} aria-pressed={dark} onClick={() => setDark(!dark)}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
-      {session && <button className="icon-button" aria-label={t[7]} onClick={() => void run(() => client!.auth.signOut({ scope:'global' }))}><LogOut size={17} /></button>}
+      {session && <button className="icon-button" disabled={busy} aria-label={t[7]} onClick={() => void run(() => client!.auth.signOut({ scope:'global' }))}><LogOut size={17} /></button>}
     </div></header>
     <div className="page-heading"><h1>TOVARIX CONTROL</h1></div>
     {(!client || (session && state === 'closed')) && <p role="status">{t[6]}</p>}
@@ -106,14 +120,17 @@ function Control({ client }: { client: SupabaseClient | null }) {
         const email = String(new FormData(event.currentTarget).get('email')).trim();
         void run(async () => {
           const redirectTo = new URL(location.pathname,location.origin).href;
-          await client.auth.resetPasswordForEmail(email,{redirectTo});
-          setStatus(a[4]);
+          setInvalidLink(false);
+          const { error } = await client.auth.resetPasswordForEmail(email,{redirectTo});
+          // Keep provider responses indistinguishable across addresses.
+          if (error?.name === 'AuthRetryableFetchError') return { error };
+          setStatus('recoverySent');
           return { error: null };
         });
-      }}><input name="email" type="email" aria-label="Email" autoComplete="email" required />
+      }}><input name="email" type="email" aria-label={f.email} placeholder={f.email} autoComplete="email" required />
         <button disabled={busy}>{a[3]}</button>
       </form> : <form onSubmit={signIn}>
-        <input name="login" placeholder={a[0]} aria-label={a[0]} autoComplete="username" required />
+        <input name="login" placeholder={a[0]} aria-label={a[0]} autoComplete="username" autoCapitalize="none" spellCheck={false} required />
         <div className="controls"><input name="password" type={showPassword ? 'text' : 'password'} placeholder={t[1]}
           aria-label={t[1]} autoComplete="current-password" maxLength={1024} required />
           <button className="icon-button" type="button" aria-label={a[showPassword ? 2 : 1]} onClick={() => setShowPassword(value => !value)}>
@@ -122,11 +139,12 @@ function Control({ client }: { client: SupabaseClient | null }) {
         </div>
         <button disabled={busy} aria-busy={busy}>{t[2]}</button>
       </form>}
-      <button type="button" onClick={() => { setRecovering(value => !value); setStatus(''); }}>{recovering ? t[2] : a[3]}</button>
+      <button type="button" disabled={busy} onClick={() => { setRecovering(value => !value); setStatus(''); }}>{recovering ? t[2] : a[3]}</button>
     </section>}
     {client && session && resetSession && <AccountAccess client={client} lang={lang} recovery
       finishRecovery={() => void run(async () => client.auth.signOut({ scope: 'global' }))}/>}
     {client && session && !resetSession && state === 'mfa' && <section className="auth-card">
+      <h2>{f.mfa}</h2>
       {!factor && <button disabled={busy} onClick={() => void run(async () => {
         const result = await client.auth.mfa.enroll({ factorType:'totp', friendlyName:'TOVARIX CONTROL' });
         if (result.data) setFactor({ id:result.data.id, qrCode:result.data.totp.qr_code });
@@ -140,12 +158,14 @@ function Control({ client }: { client: SupabaseClient | null }) {
           const response = await client.auth.mfa.challengeAndVerify({ factorId:factor.id, code });
           if (!response.error) setFactor(null);
           return response;
-        });
-      }}><input name="code" inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code" aria-label={t[4]} required />
+        }, 'code');
+      }}><input name="code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" aria-label={t[4]} required />
         <button disabled={busy}>{t[5]}</button>
       </form>}
     </section>}
-    {status && <p role="alert">{status}</p>}
+    {busy && <p role="status">{f.working}</p>}
+    {invalidLink && session === null && <p role="alert">{f.expired}</p>}
+    {message && <p role={status === 'recoverySent' ? 'status' : 'alert'}>{message}</p>}
     {client && session && !resetSession && state === 'ready' && <ControlConsole key={session.user.id} client={client} lang={lang}/>}
   </main>;
 }
