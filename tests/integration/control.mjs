@@ -110,7 +110,7 @@ test('disposable Chromium CONTROL validates aliases, recovery, AAL2 and session 
     await page.getByLabel('Owner name',{exact:true}).fill('Synthetic Owner');
     await page.getByLabel('Phone',{exact:true}).fill('+998901234567');
     await page.getByLabel('Email',{exact:true}).fill(shopEmail);
-    await page.getByLabel('Plan',{exact:true}).selectOption('trial');
+    await page.locator('select[name=plan]').selectOption('trial');
     const dispatched=page.waitForResponse(result=>result.url().endsWith('/functions/v1/control-shop-invite')&&result.request().method()==='POST');
     await page.getByRole('button',{name:'Save and invite',exact:true}).click();
     assert.equal((await dispatched).status(),200);
