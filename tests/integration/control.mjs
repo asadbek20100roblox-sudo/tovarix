@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { createHmac, randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { createClient } from '@supabase/supabase-js';
+import { chromium, devices } from 'playwright';
 import pg from 'pg';
+import { confirmationLink } from './mail.mjs';
 
 function totp(seed) {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -15,23 +17,38 @@ function totp(seed) {
   return String(digits).padStart(6,'0');
 }
 
-test('synthetic alias authenticates through GoTrue and CONTROL opens only after TOTP', { timeout: 40000 }, async () => {
-  const { TOVARIX_TEST_WEB: base,TOVARIX_TEST_CONTROL: edge,TOVARIX_TEST_ANON: key,TOVARIX_TEST_CONTROL_DB: connectionString } = process.env;
-  assert.ok(base && edge && key && connectionString, 'Use a disposable Supabase Auth/Data API and PostgreSQL');
-  const db = new pg.Client({connectionString});
+test('disposable Chromium CONTROL validates aliases, recovery, AAL2 and session revocation', { timeout: 90000 }, async () => {
+  const { TOVARIX_TEST_WEB: web, VITE_SUPABASE_URL: base, VITE_SUPABASE_PUBLISHABLE_KEY: key } = process.env;
+  assert.equal(base,'http://127.0.0.1:54321','Use a disposable, loopback-only stack');
+  assert.equal(web,'http://127.0.0.1:4173');
+  assert.ok(key);
+  const edge = base + '/functions/v1/control-login';
+  const pageUrl = web + '/control.html';
+  const db = new pg.Client({connectionString:'postgresql://postgres:local-beta-only@127.0.0.1:55433/postgres'});
   await db.connect();
+  const browser = await chromium.launch({ executablePath:process.env.TOVARIX_CHROMIUM || undefined, args:['--no-sandbox'] });
   const client = createClient(base,key,{auth:{persistSession:false,autoRefreshToken:false}});
   const nonce = randomUUID().slice(0,8);
-  const email = 'control-'+nonce+'@example.com';
+  const email = 'control-'+nonce+'@example.test';
   const alias = 'TEST'+nonce.toUpperCase();
   const password = 'Disposable-Password!'+randomUUID();
-  let uid;
-  const login = (value, pass) => fetch(edge,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({login:value,password:pass})});
+  const login = (value, pass) => fetch(edge,{method:'POST',headers:{'Content-Type':'application/json',Origin:web},body:JSON.stringify({login:value,password:pass})});
   try {
-    const created = await client.auth.signUp({email,password});
+    const preflight = await fetch(edge,{method:'OPTIONS',headers:{Origin:web}});
+    assert.equal(preflight.status,204);
+    assert.equal(preflight.headers.get('access-control-allow-origin'),web);
+    const deniedOrigin = await fetch(edge,{method:'OPTIONS',headers:{Origin:'https://unapproved.example.test'}});
+    assert.equal(deniedOrigin.status,403);
+    assert.equal(deniedOrigin.headers.get('access-control-allow-origin'),null);
+    const created = await client.auth.signUp({email,password,options:{emailRedirectTo:pageUrl}});
     assert.ifError(created.error);
-    assert.ok(created.data.session, 'Enable AutoConfirm only on this disposable GoTrue instance');
-    uid=created.data.user.id;
+    assert.equal(created.data.session,null);
+    const uid=created.data.user.id;
+    await fetch(await confirmationLink(email),{redirect:'manual'});
+    assert.ifError((await client.auth.signInWithPassword({email,password})).error);
+    assert.equal((await client.rpc('control_eligible')).data,false);
+    assert.equal((await client.rpc('control_platform',{p_area:'dashboard'})).error?.code,'42501');
+    await client.auth.signOut({scope:'local'});
     await db.query("insert into commerce_private.platform_admins(user_id,role,login_alias) values($1,'SUPER_ADMIN',$2)",[uid,alias]);
     const denial = await login(alias,'wrong-password');
     const missing = await login('DOESNOTEXIST','wrong-password');
@@ -46,24 +63,56 @@ test('synthetic alias authenticates through GoTrue and CONTROL opens only after 
     assert.ifError(established.error);
     assert.equal((await client.rpc('control_ai')).error.code,'42501');
     assert.equal((await client.rpc('control_platform',{p_area:'dashboard'})).error.code,'42501');
-    const enrolled = await client.auth.mfa.enroll({factorType:'totp',friendlyName:'Disposable test'});
-    assert.ifError(enrolled.error);
-    const verified = await client.auth.mfa.challengeAndVerify({factorId:enrolled.data.id,code:totp(enrolled.data.totp.secret)});
-    assert.ifError(verified.error);
-    assert.equal((await client.auth.mfa.getAuthenticatorAssuranceLevel()).data.currentLevel,'aal2');
-    assert.ifError((await client.rpc('control_ai')).error);
-    const dashboard=await client.rpc('control_platform',{p_area:'dashboard'});
-    assert.ifError(dashboard.error);
-    assert.equal(typeof dashboard.data.users,'number');
-    assert.equal((await db.query("select count(*)::int n from commerce_private.platform_audit where actor=$1 and action='control.password.verified'",[uid])).rows[0].n,1);
-    assert.ifError((await client.auth.signOut({scope:'global'})).error);
-    assert.equal((await client.auth.getSession()).data.session,null);
+    const page = await browser.newPage({ ...devices['Pixel 7'] });
+    await page.goto(pageUrl);
+    await page.getByRole('combobox',{name:'Language'}).selectOption('en');
+    const enter = async pass => {
+      await page.getByRole('textbox',{name:'Username or email'}).fill(alias);
+      await page.getByLabel('Password',{exact:true}).fill(pass);
+      await page.getByRole('button',{name:'Sign in',exact:true}).click();
+    };
+    await enter(password);
+    await page.getByRole('heading',{name:'Two-factor verification'}).waitFor();
+    const enrollment = page.waitForResponse(response=>response.url().endsWith('/auth/v1/factors')&&response.request().method()==='POST');
+    await page.getByRole('button',{name:'Set up TOTP'}).click();
+    const seed = (await (await enrollment).json()).totp.secret;
+    const verify = async code => {
+      await page.getByRole('textbox',{name:'Authenticator code'}).fill(code);
+      const response=page.waitForResponse(result=>/\/auth\/v1\/factors\/[^/]+\/verify$/.test(result.url()));
+      await page.getByRole('button',{name:'Verify',exact:true}).click();
+      return response;
+    };
+    const current = totp(seed);
+    assert.equal((await verify(current==='000000'?'999999':'000000')).ok(),false);
+    await page.getByRole('alert').filter({hasText:'Code not verified'}).waitFor();
+    const mfa = await verify(totp(seed));
+    assert.equal(mfa.status(),200);
+    const { access_token: elevated } = await mfa.json();
+    const authorized = createClient(base,key,{accessToken:async()=>elevated});
+    assert.ifError((await authorized.rpc('control_platform',{p_area:'dashboard'})).error);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await page.getByRole('button',{name:'Sign out',exact:true}).click();
+    await page.getByRole('heading',{name:'Administrator sign-in'}).waitFor();
+    assert.equal((await authorized.rpc('control_platform',{p_area:'dashboard'})).error?.code,'42501');
+    await page.getByRole('button',{name:'Recover access',exact:true}).click();
+    await page.getByRole('textbox',{name:'Administrator email'}).fill(email);
+    await page.getByRole('button',{name:'Recover access',exact:true}).click();
+    await page.goto(await confirmationLink(email,'recovery'));
+    await page.getByRole('combobox',{name:'Language'}).selectOption('en');
+    const newPassword=randomUUID()+'!Az';
+    await page.getByLabel('Password',{exact:true}).fill(newPassword);
+    await page.getByLabel('Repeat password',{exact:true}).fill(newPassword);
+    await page.getByRole('button',{name:'Save new password',exact:true}).click();
+    await page.getByRole('heading',{name:'Administrator sign-in'}).waitFor();
+    assert.equal((await login(alias,password)).status,401);
+    await enter(newPassword);
+    await page.getByRole('heading',{name:'Two-factor verification'}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Set up TOTP'}).count(),0);
+    await db.query("update auth.users set banned_until=now()+interval '1 hour' where id=$1",[uid]);
+    assert.equal((await login(alias,newPassword)).status,401);
+    assert.equal((await db.query("select count(*)::int n from commerce_private.platform_audit where actor=$1 and action='control.password.verified'",[uid])).rows[0].n,3);
   } finally {
-    if(uid) {
-      await db.query('delete from commerce_private.platform_audit where actor=$1',[uid]);
-      await db.query('delete from commerce_private.platform_admins where user_id=$1',[uid]);
-      await db.query('delete from auth.users where id=$1 and email=$2',[uid,email]);
-    }
+    await browser.close();
     await db.end();
   }
 });

@@ -1,6 +1,12 @@
 // Loopback-only proxy for the disposable GoTrue/PostgREST test services.
 import http from 'node:http';
 http.createServer((req,res)=>{
+ if(req.url==='/functions/v1/control-login'){
+  const upstream=http.request({host:'127.0.0.1',port:54322,path:'/',method:req.method,headers:req.headers},response=>{
+   res.writeHead(response.statusCode,response.headers);response.pipe(res);
+  });
+  upstream.on('error',()=>{res.writeHead(502);res.end();});req.pipe(upstream);return;
+ }
  res.setHeader('Access-Control-Allow-Origin','http://127.0.0.1:4173');
  res.setHeader('Access-Control-Allow-Headers',req.headers['access-control-request-headers'] ?? 'authorization,apikey,content-type,x-client-info,prefer,x-supabase-api-version,content-profile,accept-profile');
  res.setHeader('Access-Control-Allow-Methods','GET,POST,PATCH,PUT,DELETE,OPTIONS');
