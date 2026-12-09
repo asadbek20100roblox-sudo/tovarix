@@ -1,8 +1,8 @@
 // Loopback-only proxy for the disposable GoTrue/PostgREST test services.
 import http from 'node:http';
 http.createServer((req,res)=>{
- if(req.url==='/functions/v1/control-login'){
-  const upstream=http.request({host:'127.0.0.1',port:54322,path:'/',method:req.method,headers:req.headers},response=>{
+ if(['/functions/v1/control-login','/functions/v1/control-shop-invite'].includes(req.url)){
+  const upstream=http.request({host:'127.0.0.1',port:req.url.endsWith('control-login')?54322:54323,path:'/',method:req.method,headers:req.headers},response=>{
    res.writeHead(response.statusCode,response.headers);response.pipe(res);
   });
   upstream.on('error',()=>{res.writeHead(502);res.end();});req.pipe(upstream);return;

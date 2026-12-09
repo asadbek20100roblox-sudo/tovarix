@@ -4,14 +4,19 @@ import { PWAUpdate } from './PWAUpdate';
 import './style.css';
 
 const root = createRoot(document.getElementById('root')!);
-const mode = new URLSearchParams(location.search).get('mode');
+const params = new URLSearchParams(location.search);
+const mode = params.get('mode');
+const invitation = params.get('shop-invite');
 root.render(<main className="workspace light" aria-busy="true"><h1>TOVARIX</h1><div className="loading-skeleton" /></main>);
 void (async () => {
   let hasLegacyData = false;
   try { hasLegacyData = localStorage.getItem('tovarix-v1') !== null; } catch { /* Storage is optional for the demo. */ }
-  const supabase = mode === 'demo' || mode === 'local' ? null : await (await import('./supabase')).connectSupabase();
+  const supabase = mode === 'demo' || mode === 'local' ? null : await (await import('./supabase')).connectSupabase(invitation ? 'tovarix-shop-invite-auth' : undefined);
   let app;
-  if (supabase) {
+  if (supabase && invitation) {
+    const { ShopInvitation }=await import('./ShopInvitation');
+    app=<ShopInvitation client={supabase} id={invitation}/>;
+  } else if (supabase) {
     const { Workspace } = await import('./Workspace');
     app = <Workspace client={supabase} />;
   } else if (mode === 'demo') {

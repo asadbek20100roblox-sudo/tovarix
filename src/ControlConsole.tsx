@@ -1,22 +1,23 @@
 import { useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { ControlShops } from './ControlShops';
 import { AIControl } from './AIControl';
 import { ManualSubscriptions } from './ManualSubscriptions';
 import { SupportDesk } from './SupportDesk';
 import type { Language } from './labels';
 import { plans } from './plans';
 
-const sections=['dashboard','users','businesses','subscriptions','payments','finance','promos','ai','support','notifications','flags','security','settings'] as const;
+const sections=['dashboard','users','businesses','shops','subscriptions','payments','finance','promos','ai','support','notifications','flags','security','settings'] as const;
 type Section=typeof sections[number];
 type RecordRow=Record<string,string|number|boolean|null> & {uses?: {business:string;request:string|null}[]};
 const copy={
-  uz: [['Bosh sahifa','Foydalanuvchilar','Korxonalar','Obunalar','To‘lov arizalari','Moliya','Promokodlar','AI boshqaruvi','Yordam','Bildirishnomalar','Funksiya holati','Xavfsizlik','Sozlamalar'],
+  uz: [['Bosh sahifa','Foydalanuvchilar','Korxonalar','Magazinlar','Obunalar','To‘lov arizalari','Moliya','Promokodlar','AI boshqaruvi','Yordam','Bildirishnomalar','Funksiya holati','Xavfsizlik','Sozlamalar'],
     ['Qidirish','Oldingi','Keyingi','Ma’lumot yo‘q','Yuklanmoqda','Amal bajarilmadi','Sabab','Bloklash','Blokdan chiqarish','Seanslarni bekor qilish','Tarifni berish / tugash sanasi','Obunani bekor qilish','Sinovni yakunlash','Sarlavha','Matn','E’lon qilish','Arxivlash','Yangilanish','Texnik xizmat','Obuna','Filiallar','Xodimlar','Mahsulotlar','E’lon arxivlangan','Ro‘yxatdan o‘tish','AI'],
     ['Foydalanuvchilar','Korxonalar','7 kunda kirganlar','7 kunda ro‘yxatdan o‘tganlar','Oldingi 7 kun','Sinovdagi obunalar','Faol pullik obunalar','FREE','Tasdiqlangan tushum (UZS)','Bugungi AI so‘rovlari','Ochiq murojaatlar']],
-  ru: [['Обзор','Пользователи','Предприятия','Подписки','Заявки на оплату','Финансы','Промокоды','Управление AI','Поддержка','Уведомления','Функции','Безопасность','Настройки'],
+  ru: [['Обзор','Пользователи','Предприятия','Магазины','Подписки','Заявки на оплату','Финансы','Промокоды','Управление AI','Поддержка','Уведомления','Функции','Безопасность','Настройки'],
     ['Поиск','Назад','Далее','Нет данных','Загрузка','Операция не выполнена','Причина','Заблокировать','Разблокировать','Отозвать сессии','Назначить тариф и дату окончания','Отменить подписку','Завершить пробный период','Заголовок','Текст','Опубликовать','Архивировать','Обновление','Обслуживание','Подписка','Филиалы','Сотрудники','Товары','Объявление в архиве','Регистрация','AI'],
     ['Пользователи','Предприятия','Вошли за 7 дней','Регистрации за 7 дней','Предыдущие 7 дней','Пробные подписки','Активные платные подписки','FREE','Подтверждённые поступления (UZS)','Запросы AI сегодня','Открытые обращения']],
-  en: [['Dashboard','Users','Businesses','Subscriptions','Payment Requests','Finance','Promo Codes','AI Control','Support','Notifications','Feature Flags','Security','Settings'],
+  en: [['Dashboard','Users','Businesses','Shops','Subscriptions','Payment Requests','Finance','Promo Codes','AI Control','Support','Notifications','Feature Flags','Security','Settings'],
     ['Search','Previous','Next','No records','Loading','Operation failed','Reason','Suspend','Restore','Revoke sessions','Grant plan and end date','Cancel subscription','End trial','Title','Message','Publish','Archive','Update','Maintenance','Subscription','Branches','Employees','Products','Announcement archived','Registration','AI'],
     ['Users','Businesses','Signed in within 7 days','Registrations in 7 days','Previous 7 days','In trial','Active paid subscriptions','FREE','Confirmed receipts (UZS)','AI requests today','Open tickets']],
 } as const;
@@ -50,7 +51,7 @@ export function ControlConsole({client,lang}:{client:SupabaseClient;lang:Languag
     return ()=>{active=false;};
   },[client,section]);
   const [error,setError]=useState(false);
-  const hasRpc=section!=='payments'&&section!=='settings'&&section!=='support'&&section!=='ai';
+  const hasRpc=section!=='payments'&&section!=='settings'&&section!=='support'&&section!=='ai'&&section!=='shops';
 
   useEffect(()=>{
     if(!hasRpc) return;
@@ -99,6 +100,7 @@ export function ControlConsole({client,lang}:{client:SupabaseClient;lang:Languag
       {(section==='payments'||section==='settings')&&<ManualSubscriptions client={client} lang={lang}/>}
       {section==='support'&&<SupportDesk client={client} lang={lang}/>}
       {section==='ai'&&<AIControl client={client} lang={lang}/>}
+      {section==='shops'&&<ControlShops client={client} lang={lang}/>}
       {section==='dashboard'&&result!=null&&<>
         <div className="grid">{metricKeys.map((key,i)=><article key={key}><span>{metrics[i]}</span><strong>{String(object[key]??'—')}</strong></article>)}</div>
         {health?<div className="grid">

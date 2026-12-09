@@ -11,3 +11,6 @@ verify_jwt = false
 
 [functions.tovarix-telegram]
 verify_jwt = false
+
+[functions.control-shop-invite]
+verify_jwt = false

@@ -426,3 +426,12 @@ button:active:not(:disabled) { transform: scale(.98); }
 .purchase-entry[hidden] { display:none; }
 .app-bar-start { flex:1 1 0; }
 .app-bar-actions { flex:0 0 auto; }
+
+.control-shops .shop-fields { display: grid; gap: .7rem; margin-block: 1rem; }
+.control-shops .shop-fields label { display: grid; gap: .3rem; min-width: 0; }
+.control-shops :is(input,select,button) { min-height: 44px; max-width: 100%; }
+.control-shops dl { overflow-wrap: anywhere; }
+.control-shops .control-record button { margin: .45rem .45rem 0 0; }
+@media (min-width: 700px) {
+  .control-shops .shop-fields { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: end; }
+}
