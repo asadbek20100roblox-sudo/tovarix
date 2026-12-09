@@ -169,9 +169,10 @@ function Control({ client }: { client: SupabaseClient | null }) {
         });
       }}><input name="email" type="email" aria-label={f.email} placeholder={f.email} autoComplete="email" required />
         <button disabled={busy}>{a[3]}</button>
-      </form> : <form onSubmit={signIn}>
-        <input name="login" placeholder={a[0]} aria-label={a[0]} autoComplete="username" autoCapitalize="none" spellCheck={false} required />
-        <div className="controls"><input name="password" type={showPassword ? 'text' : 'password'} placeholder={t[1]}
+      </form> : <form id="control-sign-in" autoComplete="on" onSubmit={signIn}>
+        <input id="control-username" name="login" defaultValue="ADMIN63" placeholder={a[0]} aria-label={a[0]}
+          autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={24} required />
+        <div className="controls"><input id="control-password" name="password" type={showPassword ? 'text' : 'password'} placeholder={t[1]}
           aria-label={t[1]} autoComplete="current-password" maxLength={1024} required />
           <button className="icon-button" type="button" aria-label={a[showPassword ? 2 : 1]} onClick={() => setShowPassword(value => !value)}>
             {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
