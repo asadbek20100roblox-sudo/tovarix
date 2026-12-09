@@ -26,7 +26,7 @@ test('isolated Auth starts a session immediately and provisions one FREE shop', 
     await page.getByLabel('Password',{exact:true}).fill(password);
     await page.getByLabel('Repeat password',{exact:true}).fill(password);
     await page.getByRole('checkbox').check();
-    const signup=page.waitForResponse(response=>response.url().endsWith('/auth/v1/signup')&&response.request().method()==='POST');
+    const signup=page.waitForResponse(response=>new URL(response.url()).pathname==='/auth/v1/signup'&&response.request().method()==='POST');
     await page.getByRole('button',{name:'Register',exact:true}).click();
     const response=await signup;
     assert.equal(response.ok(),true);
