@@ -163,6 +163,7 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     await menuTab('Products');
     await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Tea');
     await page.getByRole('button', { name: 'Generate code' }).click();
+    const teaCode = await page.getByRole('textbox', { name: 'Barcode', exact: true }).inputValue();
     await page.getByRole('spinbutton', { name: 'Price', exact: true }).fill('5000');
     await page.getByRole('spinbutton', { name: 'Cost', exact: true }).fill('3000');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -209,8 +210,16 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     await page.reload();
     await page.locator('.bottom-navigation').getByRole('button', { name: 'Checkout', exact: true }).click();
     assert.equal(await page.getByRole('button', { name: 'Favorite product: Tea' }).getAttribute('aria-pressed'), 'true');
-    await page.getByRole('button', { name: '+Tea', exact: true }).click();
+    const scanInput = page.getByRole('textbox',{name:'Name / Barcode',exact:true});
+    await scanInput.fill(teaCode);
+    await scanInput.press('Enter');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.getByRole('button',{name:'Hold cart',exact:true}).click();
+    assert.equal(await page.getByRole('button',{name:'Submit sale'}).isDisabled(),true);
+    await page.reload();
+    await page.locator('.bottom-navigation').getByRole('button',{name:'Checkout',exact:true}).click();
+    await page.getByRole('button',{name:'Restore held cart',exact:true}).click();
+    assert.equal(await page.getByRole('button',{name:'Submit sale'}).isEnabled(),true);
 
     await context.setOffline(true);
     // Two taps in the same browser task must create one durable intent.
@@ -252,6 +261,16 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
 
     await page.getByRole('heading', { name: 'Internal receipt' }).waitFor();
     const receipt=page.locator('.receipt');
+    await page.evaluate(() => {
+      Object.defineProperty(navigator,'share',{configurable:true,value:async ({text}) => {
+        document.documentElement.dataset.sharedReceipt=text;
+      }});
+    });
+    await receipt.getByRole('button',{name:'Share receipt',exact:true}).click();
+    const sharedReceipt=await page.evaluate(()=>document.documentElement.dataset.sharedReceipt);
+    assert.match(sharedReceipt,/Non-fiscal receipt/);
+    assert.match(sharedReceipt,/Tea/);
+    assert.match(sharedReceipt,/Total: .*UZS/);
     for (const width of [58,80]) {
       await receipt.getByRole('combobox',{name:'mm',exact:true}).selectOption(String(width));
       await page.emulateMedia({media:'print'});

@@ -42,7 +42,7 @@ jobs:
       - run: npm run build:control
       - uses: actions/upload-artifact@v4
         with:
-          name: tovarix-v0.8.0-rc.2-control
+          name: tovarix-v0.9.0-control
           path: dist-control
           if-no-files-found: error
       - run: npx playwright install --with-deps firefox
@@ -51,17 +51,17 @@ jobs:
           TOVARIX_SCREENSHOTS: screens
       - uses: actions/upload-artifact@v4
         with:
-          name: tovarix-v0.8.0-rc.2-standalone
+          name: tovarix-v0.9.0-standalone
           path: dist-single/TOVARIX.html
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: tovarix-v0.8.0-rc.2-screens
+          name: tovarix-v0.9.0-screens
           path: screens
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: tovarix-v0.8.0-rc.2-web
+          name: tovarix-v0.9.0-web
           path: dist
           if-no-files-found: error
   android:
@@ -86,7 +86,7 @@ jobs:
       - run: cd android && bash gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: tovarix-v0.8.0-rc.2-debug-apk
+          name: tovarix-v0.9.0-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
@@ -111,7 +111,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: tovarix-v0.8.0-rc.2-beta-screens
+          name: tovarix-v0.9.0-beta-screens
           path: /tmp/tovarix-beta-screens
           if-no-files-found: warn
 

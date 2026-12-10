@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { labels, languageNames } from './labels';
@@ -6,6 +6,9 @@ import type { Language } from './labels';
 import { internalBarcode, saleTotal } from './commerce';
 import { collectByKey } from './keyset';
 import { canCorrectSale, checkoutConflict, importLegacySale, listSales, removeSale, replaceRejectedSale, saveSale } from './sale-queue';
+import { matchBarcode } from './barcode-lookup';
+import { receiptText } from './receipt-text';
+import { holdCart, readHeldCart, takeHeldCart } from './pos-draft';
 import { clearAccountCache } from './account-cache';
 import type { QueueEntry } from './sale-queue';
 import { Barcode, CheckCircle2, CreditCard, LogOut, Moon, Package, Plus, RotateCw, Search, ShoppingCart, Star, Sun, Wallet } from 'lucide-react';
@@ -373,6 +376,14 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
   const [catalogPage, setCatalogPage] = useState(0);
   const [barcode, setBarcode] = useState('');
   const [cart, setCart] = useState<Record<string, number>>({});
+  const heldKey = 'tovarix.cache.' + scope + '.held-cart';
+  const [heldCart, setHeldCart] = useState(() => readHeldCart(localStorage, heldKey));
+  const [draftError, setDraftError] = useState(false);
+  const draftText = {
+    uz: ['Savatni saqlash', 'Savatni qaytarish', 'Saqlangan savatni o‘chirish', 'Savatni tiklab bo‘lmadi. Katalogni va qoldiqlarni tekshiring.', 'Faqat mahsulotlar va miqdorlar saqlanadi.'],
+    ru: ['Отложить корзину', 'Вернуть корзину', 'Удалить отложенную корзину', 'Не удалось восстановить корзину. Проверьте каталог и остатки.', 'Сохраняются товары и количество.'],
+    en: ['Hold cart', 'Restore held cart', 'Discard held cart', 'Could not restore the cart. Check the catalogue and stock.', 'Only items and quantities are saved.'],
+  }[lang];
   const [discount, setDiscount] = useState(0);
   const [card, setCard] = useState(0);
   const [onAccount,setOnAccount]=useState(false);
@@ -395,6 +406,12 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
   const [scanning, setScanning] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const [receipt, setReceipt] = useState<Sale | null>(null);
+  const [receiptFeedback, setReceiptFeedback] = useState<{ id: string; copied: boolean }>();
+  const receiptTools = {
+    uz: ['Elektron chek', 'PDF / chop etish', 'Chek nusxalandi', 'Chek yuborilmadi. PDF yoki chop etishni sinab ko‘ring.', 'Chekni yopish'],
+    ru: ['Электронный чек', 'PDF / печать', 'Чек скопирован', 'Не удалось отправить чек. Используйте PDF или печать.', 'Закрыть чек'],
+    en: ['Share receipt', 'PDF / Print', 'Receipt copied', 'Could not share receipt. Use PDF or print.', 'Close receipt'],
+  }[lang];
   const [label, setLabel] = useState<(Product & { image: string }) | null>(null);
   const [customers,setCustomers]=useState<Contact[]>([]);
   const [suppliers,setSuppliers]=useState<Contact[]>([]);
@@ -603,24 +620,41 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
     setCart(old => ({ ...old, [id]: Math.min(limit, Math.round(((old[id] || 0) + 1) * 1000) / 1000) }));
   }
 
+  function scanProduct(code: string) {
+    const { product, ambiguous } = matchBarcode(snapshot.products, code);
+    if (ambiguous) {
+      setError(({uz:'Bu kod bir nechta mahsulotga mos. Mahsulotni qo‘lda tanlang.',
+        ru:'Код соответствует нескольким товарам. Выберите товар вручную.',
+        en:'This barcode matches multiple products. Choose the item manually.'})[lang]);
+      return;
+    }
+    setError('');
+    if (tab === 1 && product) { add(product.id); setQuery(''); return; }
+    if (tab === 2 && !product && (owner || member?.permissions.includes('catalog'))) {
+      setBarcode(code);
+      setQuery('');
+    } else { setQuery(product?.barcode ?? code); setCatalogPage(0); }
+  }
+  const cameraResult = useEffectEvent((code: string) => scanProduct(code));
+
   useEffect(() => {
-    if (!scanning || !video.current) return;
+    if (!scanning || !video.current || (tab !== 1 && tab !== 2)) return;
     let cancelled = false;
     let stop: (() => void) | undefined;
     const element = video.current;
     void import('./hardware').then(({ openScanner }) => {
       if (cancelled) return () => {};
       return openScanner(element, code => {
-      if (cancelled) return;
-      setQuery(code);
-      setScanning(false);
-    }, err => { if (!cancelled) { setError(explain(err)); setScanning(false); } });
+        if (cancelled) return;
+        cameraResult(code);
+        setScanning(false);
+      }, err => { if (!cancelled) { setError(explain(err)); setScanning(false); } });
     }).then(cancel => {
       if (cancelled) cancel();
       else stop = cancel;
     }).catch(err => { if (!cancelled) { setError(explain(err)); setScanning(false); } });
     return () => { cancelled = true; stop?.(); };
-  }, [scanning]);
+  }, [scanning,tab]);
 
   async function mutate(e: FormEvent<HTMLFormElement>, operation: (data: FormData) => PromiseLike<{ error: unknown }>) {
     e.preventDefault();
@@ -753,6 +787,28 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
   function clearCart() {
     setCart({}); setDiscount(0); setCard(0); setOnAccount(false); setDebtor(''); setDue(''); setCreditTender(0);
     setLoyaltyCustomer(''); setPoints(0); setCorrecting(undefined);
+  }
+
+  function changeHeldCart(action: 'hold' | 'restore' | 'discard') {
+    if (busy || correcting) return;
+    setDraftError(false);
+    try {
+      if (action === 'discard') {
+        if (!window.confirm(draftText[2] + '?')) return;
+        localStorage.removeItem(heldKey);
+        setHeldCart({});
+      } else if (action === 'hold' && selected.length) {
+        setHeldCart(holdCart(localStorage, heldKey, Object.fromEntries(selected.map(p => [p.id, cart[p.id]]))));
+        clearCart();
+      } else if (action === 'restore' && !selected.length) {
+        const draft = takeHeldCart(localStorage, heldKey, (id, count) =>
+          snapshot.products.some(p => p.id === id && (isWeighted(p) || Number.isInteger(count))) && quantity(id) >= count);
+        if (!draft) { setDraftError(true); return; }
+        clearCart();
+        setCart(draft);
+        setHeldCart({});
+      }
+    } catch { setDraftError(true); }
   }
 
   async function submit() {
@@ -892,12 +948,11 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
       <div className="search-field"><Search size={18} /><input placeholder={t[8] + ' / ' + t[9]} aria-label={t[8] + ' / ' + t[9]} value={query}
         onChange={e => { setQuery(e.target.value); setCatalogPage(0); }} onKeyDown={e => {
           if (e.key !== 'Enter' || e.repeat || e.nativeEvent.isComposing || tab !== 1) return;
-          const found = snapshot.products.find(p => p.barcode === query.trim());
-          if (found) { add(found.id); setQuery(''); }
+          scanProduct(query);
         }} />
-        {tab === 1 && <button onClick={() => setScanning(!scanning)} aria-pressed={scanning}><Barcode size={19} />{t[31]}</button>}
+        {(tab === 1 || (tab === 2 && (owner || member?.permissions.includes('catalog')))) && <button onClick={() => setScanning(!scanning)} aria-pressed={scanning}><Barcode size={19} />{t[31]}</button>}
       </div>
-      {scanning && activeTab===1 && <video ref={video} autoPlay muted playsInline />}
+      {scanning && tab===activeTab && (tab===1 || tab===2) && <video ref={video} autoPlay muted playsInline />}
       {tab === 1 && <div className="controls pos-shortcuts"><button type="button" aria-pressed={favoritesOnly}
         onClick={() => { setFavoritesOnly(!favoritesOnly); setCatalogPage(0); }}><Star size={16} />{posText[0]}</button>
         {categories.length > 0 && <select aria-label={attributeNames[lang][7]} value={activeCategory}
@@ -948,16 +1003,24 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
             <button>{t[12]}</button>
           </form>}
           {tab === 3 && <InventoryLots {...{client,business,store,user,lang}} product={p.id} done={()=>reload(n=>n+1)}/>}
-          {tab === 3 && <details><summary>{operationsText[0]}</summary>
-            <form key={quantity(p.id)} onSubmit={e => void mutate(e, data => client.rpc('count_stock', {
-              p_business: business, p_store: store, p_product: p.id, p_expected: quantity(p.id),
-              p_count: Number(data.get('count')), p_reason: data.get('reason'),
-            }))}>
-              <input name="count" type="number" min="0" step="0.001" required aria-label={operationsText[1]} />
-              <input name="reason" maxLength={400} required aria-label={t[33]} />
-              <button>{t[12]}</button>
-            </form>
-          </details>}
+          {tab === 3 && (() => {
+            const key = 'tovarix.stock-count.' + scope + '.' + p.id;
+            const draft = operationDraft<{ p_expected: number; p_count: number; p_reason: string }>(key);
+            return <details><summary>{operationsText[0]}</summary>
+              <form key={draft?.p_expected ?? quantity(p.id)} onSubmit={e => void mutate(e, async data => {
+                const count = draft ?? { p_expected: quantity(p.id), p_count: Number(data.get('count')), p_reason: String(data.get('reason')).trim() };
+                const args = { p_business: business, p_store: store, p_product: p.id,
+                  p_expected: count.p_expected, p_count: count.p_count, p_reason: count.p_reason };
+                const result = await client.rpc('count_stock_once', { ...args, p_request: operationIntent(key, args) });
+                resolveIntent(key, result.error);
+                return result;
+              })}>
+                <input name="count" type="number" min="0" step="0.001" required aria-label={operationsText[1]} defaultValue={draft?.p_count} readOnly={!!draft} />
+                <input name="reason" maxLength={400} required aria-label={t[33]} defaultValue={draft?.p_reason} readOnly={!!draft} />
+                <button formNoValidate={!!draft}>{draft ? t[20] : t[12]}</button>
+              </form>
+            </details>;
+          })()}
           {tab === 3 && stores.some(s => s.id !== store) && <form onSubmit={e => void mutate(e, async data => {
             const key='tovarix.stock-transfer.'+scope+'.'+p.id;
             const args={p_business:business,p_from:store,p_to:data.get('to'),p_product:p.id,p_quantity:Number(data.get('quantity'))};
@@ -984,6 +1047,13 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
               const value = isWeighted(p) ? Math.round(requested * 1000) / 1000 : Math.trunc(requested);
               setCart(old => ({ ...old, [p.id]: Math.max(0, Math.min(isWeighted(p) ? quantity(p.id) : Math.floor(quantity(p.id)), value)) }));
             }} /></div>)}
+        <div className="controls">
+          {Object.keys(heldCart).length ? <>
+            <button type="button" disabled={busy || !!correcting || !!selected.length} onClick={() => changeHeldCart('restore')}>{draftText[1]}</button>
+            <button type="button" disabled={busy || !!correcting} onClick={() => changeHeldCart('discard')}>{draftText[2]}</button>
+          </> : <button type="button" disabled={busy || !!correcting || !selected.length} title={draftText[4]} onClick={() => changeHeldCart('hold')}>{draftText[0]}</button>}
+        </div>
+        {draftError && <p role="alert">{draftText[3]}</p>}
         <div className="payment-choice">
           <button type="button" aria-pressed={!onAccount&&card===0} onClick={() => {setCard(0);setOnAccount(false);}}><Wallet size={16} />{t[16]}</button>
           <button type="button" aria-pressed={!onAccount&&total !== null && total > 0 && card === total}
@@ -1285,7 +1355,20 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
         {receipt.credit&&' / '+creditLabel+' · '+money(receipt.total-receipt.cash-(receipt.card??0))}</p>}
       <div className="controls no-print"><select aria-label="mm" value={width} onChange={e => setWidth(Number(e.target.value))}>
         <option value={58}>58 mm</option><option value={80}>80 mm</option>
-      </select><button onClick={() => window.print()}>{t[22]}</button><button onClick={() => setReceipt(null)}>×</button></div>
+      </select><button onClick={() => window.print()}>{receiptTools[1]}</button>
+        <button onClick={async () => {
+          setReceiptFeedback(undefined);
+          try {
+            const text = receiptText(receipt, businessName, branchName, lang);
+            if (typeof navigator.share === 'function') await navigator.share({ title: t[21], text });
+            else { await navigator.clipboard.writeText(text); setReceiptFeedback({ id: receipt.id, copied: true }); }
+          } catch (error) {
+            if (!(error instanceof DOMException && error.name === 'AbortError')) setReceiptFeedback({ id: receipt.id, copied: false });
+          }
+        }}>{receiptTools[0]}</button>
+        <button aria-label={receiptTools[4]} onClick={() => { setReceiptFeedback(undefined); setReceipt(null); }}>×</button>
+      </div>
+      {receiptFeedback?.id === receipt.id && <p className="no-print" role="status">{receiptTools[receiptFeedback.copied ? 2 : 3]}</p>}
     </section>}
   </>;
 }

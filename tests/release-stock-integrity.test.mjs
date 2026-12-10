@@ -32,5 +32,17 @@ test('stock mutations preserve product tenancy and replay one adjustment',async(
     await assert.rejects(adjust(own.product,3),/different payload for request/);
     assert.equal(Number((await db.query('select quantity from public.stock where business_id=$1',[own.id])).rows[0].quantity),2);
     assert.equal((await db.query("select count(*)::int n from public.audit_log where business_id=$1 and action='stock.adjust'",[own.id])).rows[0].n,1);
+    const countKey = randomUUID();
+    const count = (product, expected, amount, request) => db.query(
+      "select public.count_stock_once($1,$2,$3,$4,$5,'Count',$6) qty",
+      [own.id,own.store,product,expected,amount,request]);
+    await assert.rejects(count(foreign.product,2,3,countKey),/permission denied/);
+    assert.equal(Number((await count(own.product,2,3,countKey)).rows[0].qty),3);
+    await db.query("select public.adjust_stock($1,$2,$3,-1,'Inventory correction')",[own.id,own.store,own.product]);
+    assert.equal(Number((await count(own.product,2,3,countKey)).rows[0].qty),3);
+    await assert.rejects(count(own.product,2,4,countKey),/different payload/);
+    await assert.rejects(count(own.product,3,4,randomUUID()),/stock changed/);
+    assert.equal(Number((await db.query('select quantity from public.stock where business_id=$1',[own.id])).rows[0].quantity),2);
+    assert.equal((await db.query("select count(*)::int n from public.audit_log where business_id=$1 and action='stock.count'",[own.id])).rows[0].n,1);
   } finally {await db.close();}
 });

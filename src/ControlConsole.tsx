@@ -37,7 +37,17 @@ export function ControlConsole({client,lang,passwordChanged}:{client:SupabaseCli
   const [search,setSearch]=useState('');
   const [result,setResult]=useState<unknown>();
   const [busy,setBusy]=useState(false);
-  const [health,setHealth]=useState<{telegram_pending:number;telegram_uncertain:number}>();
+  const [health,setHealth]=useState<{
+    telegram_pending:number; telegram_uncertain:number; observed_at:string;
+    sales_from?:string; sales_count?:number; gross_sales_uzs?:string;
+  }>();
+  const commerceText = {
+    uz: ['7 kunlik cheklar', '7 kunlik savdo, qaytarishlardan oldin (UZS)', 'Supabase javob berdi', 'Hisob boshlangan sana'],
+    ru: ['Чеки за 7 дней', 'Продажи за 7 дней до вычета возвратов (UZS)', 'Supabase ответил', 'Период с'],
+    en: ['Receipts in 7 days', 'Sales before returns in 7 days (UZS)', 'Supabase responded', 'Period starts'],
+  }[lang];
+  const date = new Intl.DateTimeFormat(lang,{timeZone:'Asia/Tashkent',dateStyle:'medium'});
+  const dateTime = new Intl.DateTimeFormat(lang,{timeZone:'Asia/Tashkent',dateStyle:'medium',timeStyle:'short'});
   const healthText={
     uz:['Telegram navbati','Yetkazilishi noma’lum','Zaxira nusxasi: ma’lumot yo‘q','Xizmat holatini olishda xato'],
     ru:['Очередь Telegram','Доставка не подтверждена','Резервная копия: статус неизвестен','Статус сервиса недоступен'],
@@ -112,6 +122,12 @@ export function ControlConsole({client,lang,passwordChanged}:{client:SupabaseCli
       {section==='dashboard'&&result!=null&&<>
         <div className="grid">{metricKeys.map((key,i)=><article key={key}><span>{metrics[i]}</span><strong>{String(object[key]??'—')}</strong></article>)}</div>
         {health?<div className="grid">
+          {health.sales_from && health.sales_count !== undefined && health.gross_sales_uzs !== undefined && <>
+            <article><span>{commerceText[0]}</span><strong>{health.sales_count.toLocaleString(lang)}</strong>
+              <small>{commerceText[3]} {date.format(new Date(health.sales_from))}</small></article>
+            <article><span>{commerceText[1]}</span><strong>{BigInt(health.gross_sales_uzs).toLocaleString(lang)}</strong></article>
+          </>}
+          <article><span>{commerceText[2]}</span><time dateTime={health.observed_at}>{dateTime.format(new Date(health.observed_at))}</time></article>
           <article>{healthText[0]} <strong>{health.telegram_pending}</strong></article>
           <article>{healthText[1]} <strong>{health.telegram_uncertain}</strong></article>
           <article>{healthText[2]}</article>
