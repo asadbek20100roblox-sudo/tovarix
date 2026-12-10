@@ -36,7 +36,9 @@ test('staging target guard rejects production and migration plan never masks gap
 
 test('all migrations form a secure callable catalog and direct client RPC keys match SQL', async () => {
   const files = readdirSync('supabase/migrations').filter(name => /^\d{14}_.+\.sql$/.test(name)).sort();
-  assert.equal(files.length,64);
+  assert.equal(files.length,66);
+  assert.ok(files.includes('20261210100000_control_retail_metrics.sql'));
+  assert.ok(files.includes('20261210100100_stocktake_replay.sql'));
   assert.ok(files.includes('20261203090000_control_security.sql'));
   assert.ok(files.includes('20261203100000_financial_integrity.sql'));
   assert.equal(new Set(files.map(name => name.slice(0,14))).size, files.length);
@@ -46,7 +48,7 @@ test('all migrations form a secure callable catalog and direct client RPC keys m
     const query = async sql => (await db.query(sql)).rows;
     assert.deepEqual(await query("select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','commerce_private') and c.relkind='r' and not c.relrowsecurity"), []);
     assert.deepEqual(await query("select p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','commerce_private') and p.prosecdef and (p.proconfig is null or not exists(select 1 from unnest(p.proconfig) setting where setting in ('search_path=','search_path=\"\"')))"), []);
-    const sensitive = ['onboard_business','purchase_settled','expense_paid','repay_debt_at_store','return_credit_sale','partial_credit_return','checkout_on_account','control_platform'];
+    const sensitive = ['onboard_business','purchase_settled','expense_paid','repay_debt_at_store','return_credit_sale','partial_credit_return','checkout_on_account','control_platform','control_integration_health','count_stock_once'];
     assert.deepEqual((await db.query("select p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname=any($1) and has_function_privilege('anon',p.oid,'EXECUTE')", [sensitive])).rows, []);
     assert.deepEqual(await query("select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='commerce_private' and c.relkind='r' and (has_table_privilege('anon',c.oid,'SELECT') or has_table_privilege('authenticated',c.oid,'SELECT'))"), []);
     const routines = await query("select proname,pg_get_function_identity_arguments(p.oid) args from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public'");
