@@ -8,7 +8,8 @@ import { Brand } from './AppNavigation';
 import { ControlConsole } from './ControlConsole';
 import { languageNames } from './labels';
 import type { Language } from './labels';
-import { connectSupabase } from './supabase';
+import { connectSupabaseWithOrigin } from './supabase';
+import { controlRecoveryRedirect, recoveryTokenFromLink } from './control-recovery';
 import { controlStorageKey, resetControlActivity, watchControlIdle } from './control-idle';
 import './style.css';
 
@@ -29,7 +30,13 @@ const feedback = {
   en: { working: 'Please wait…', mfa: 'Two-factor verification', code: 'Code not verified. Try again with a new code.', retry: 'Request failed. Try again later.', expired: 'The link expired or is invalid. Request another recovery link.', email: 'Administrator email' },
 } as const;
 
-function Control({ client }: { client: SupabaseClient | null }) {
+const recoveryCopy = {
+  uz: ['Xatdagi havolani ochmasdan nusxalang va shu yerga qo‘ying.', 'Xatdagi tiklash havolasi', 'Havolani tasdiqlash'],
+  ru: ['Скопируйте ссылку из письма, не открывая её, и вставьте сюда.', 'Ссылка восстановления из письма', 'Подтвердить ссылку'],
+  en: ['Copy the recovery link from the email without opening it and paste it here.', 'Recovery link from the email', 'Verify recovery link'],
+} as const;
+
+function Control({ client, authOrigin }: { client: SupabaseClient | null; authOrigin?: string }) {
   const [lang, setLang] = useState<Language>('uz');
   const [dark, setDark] = useState(false);
   const [session, setSession] = useState<Session | null>();
@@ -155,11 +162,12 @@ function Control({ client }: { client: SupabaseClient | null }) {
     })[lang][ended]}</p>}
     {client && session === null && !locked && <section className="auth-card">
       <h2>{t[0]}</h2>
-      {recovering ? <form onSubmit={event => {
+      {recovering ? <><form onSubmit={event => {
         event.preventDefault();
         const email = String(new FormData(event.currentTarget).get('email')).trim();
         void run(async () => {
-          const redirectTo = new URL(location.pathname,location.origin).href;
+          const redirectTo = controlRecoveryRedirect(location.href);
+          if (!redirectTo) return { error: true };
           setInvalidLink(false);
           const { error } = await client.auth.resetPasswordForEmail(email,{redirectTo});
           // Keep provider responses indistinguishable across addresses.
@@ -169,7 +177,28 @@ function Control({ client }: { client: SupabaseClient | null }) {
         });
       }}><input name="email" type="email" aria-label={f.email} placeholder={f.email} autoComplete="email" required />
         <button disabled={busy}>{a[3]}</button>
-      </form> : <form id="control-sign-in" autoComplete="on" onSubmit={signIn}>
+      </form>
+      {authOrigin && <form onSubmit={event => {
+        event.preventDefault();
+        if (submitting.current) return;
+        const form = event.currentTarget;
+        const tokenHash = recoveryTokenFromLink(String(new FormData(form).get('recoveryLink')), authOrigin);
+        form.reset();
+        setStatus('');
+        setInvalidLink(!tokenHash);
+        if (!tokenHash) return;
+        void run(async () => {
+          const { error } = await client.auth.verifyOtp({ type: 'recovery', token_hash: tokenHash });
+          if (error?.name === 'AuthRetryableFetchError') return { error };
+          setInvalidLink(Boolean(error));
+          return { error: null };
+        });
+      }}>
+        <p>{recoveryCopy[lang][0]}</p>
+        <input name="recoveryLink" type="password" inputMode="url" autoComplete="off" spellCheck={false}
+          maxLength={4096} aria-label={recoveryCopy[lang][1]} placeholder={recoveryCopy[lang][1]} required />
+        <button disabled={busy}>{recoveryCopy[lang][2]}</button>
+      </form>}</> : <form id="control-sign-in" autoComplete="on" onSubmit={signIn}>
         <input id="control-username" name="login" defaultValue="ADMIN63" placeholder={a[0]} aria-label={a[0]}
           autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={24} required />
         <div className="controls"><input id="control-password" name="password" type={showPassword ? 'text' : 'password'} placeholder={t[1]}
@@ -214,6 +243,6 @@ function Control({ client }: { client: SupabaseClient | null }) {
 const root = createRoot(document.getElementById('root')!);
 void Promise.resolve().then(()=>{
   try { localStorage.removeItem('tovarix-control-auth'); } catch { /* Legacy storage is optional. */ }
-  return connectSupabase(controlStorageKey,sessionStorage);
-}).then(client => root.render(<Control client={client} />))
+  return connectSupabaseWithOrigin(controlStorageKey,sessionStorage);
+}).then(connection => root.render(<Control client={connection?.client ?? null} authOrigin={connection?.origin} />))
   .catch(() => root.render(<Control client={null} />));
