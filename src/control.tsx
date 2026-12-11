@@ -110,7 +110,7 @@ function Control({ client }: { client: SupabaseClient | null }) {
       return { error: established.error ? { message: a[5] } : null };
     });
   }
-  return <main className={'workspace ' + (dark ? 'dark' : 'light')}>
+  return <main className={'workspace control-workspace ' + (dark ? 'dark' : 'light')}>
     <header className="brand-strip control-brand-strip"><Brand /><div className="controls">
       <select aria-label="Language" value={lang} onChange={e => setLang(e.target.value as Language)}>
         {Object.entries(languageNames).map(([code,name]) => <option key={code} value={code}>{name}</option>)}

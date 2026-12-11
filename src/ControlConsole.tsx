@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Menu, X } from 'lucide-react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { AIControl } from './AIControl';
 import { ManualSubscriptions } from './ManualSubscriptions';
@@ -30,6 +31,19 @@ const metricKeys=['users','businesses','signed_in_7d','new_7d','previous_new_7d'
 export function ControlConsole({client,lang}:{client:SupabaseClient;lang:Language}) {
   const [nav,t,metrics]=copy[lang];
   const promo=promoCopy[lang];
+  const menuCopy = {
+    uz:['Bo‘limlar menyusi','Menyuni yopish'],
+    ru:['Меню разделов','Закрыть меню'],
+    en:['Sections menu','Close menu'],
+  }[lang];
+  const drawer=useRef<HTMLDialogElement>(null);
+  const [menuOpen,setMenuOpen]=useState(false);
+  useEffect(()=>{
+    const desktop=window.matchMedia('(min-width: 768px)');
+    const closeAtDesktop=()=>{if(desktop.matches)drawer.current?.close();};
+    desktop.addEventListener('change',closeAtDesktop);
+    return ()=>desktop.removeEventListener('change',closeAtDesktop);
+  },[]);
   const [section,setSection]=useState<Section>('dashboard');
   const [offset,setOffset]=useState(0);
   const [search,setSearch]=useState('');
@@ -75,10 +89,28 @@ export function ControlConsole({client,lang}:{client:SupabaseClient;lang:Languag
   const object=(result??{}) as Record<string,number|string|Record<string,number>>;
   const amounts=object.plan_distribution as Record<string,number>|undefined;
   const selected=sections.indexOf(section);
+  const links=(mobile:boolean)=>sections.map((next,i)=><button key={next} type="button" aria-current={next===section?'page':undefined}
+    disabled={busy} onClick={()=>{
+      if(mobile)drawer.current?.close();
+      if(next!==section)go(next);
+    }}>{nav[i]}</button>);
   return <div className="control-console">
-    <nav className="control-sections" aria-label="CONTROL">{sections.map((next,i)=><button key={next} aria-current={next===section?'page':undefined}
-      disabled={busy} onClick={()=>go(next)}>{nav[i]}</button>)}</nav>
-    <section aria-busy={busy}>
+    <button className="control-menu-toggle" type="button" aria-label={menuCopy[0]} aria-controls="control-section-drawer"
+      aria-haspopup="dialog" aria-expanded={menuOpen} onClick={()=>{
+        drawer.current?.showModal();
+        setMenuOpen(true);
+      }}><Menu size={20} aria-hidden="true"/><span>{nav[selected]}</span></button>
+    <nav className="control-sections control-sections-desktop" aria-label={menuCopy[0]}>{links(false)}</nav>
+    <dialog ref={drawer} id="control-section-drawer" className="menu-drawer control-drawer" aria-labelledby="control-drawer-title"
+      onClose={()=>setMenuOpen(false)} onClick={event=>{if(event.target===event.currentTarget)drawer.current?.close();}}>
+      <div className="drawer-content">
+        <div className="drawer-brand"><h2 id="control-drawer-title">{menuCopy[0]}</h2>
+          <button className="icon-button" type="button" autoFocus aria-label={menuCopy[1]} onClick={()=>drawer.current?.close()}><X size={20}/></button>
+        </div>
+        <nav className="drawer-links" aria-label={menuCopy[0]}>{links(true)}</nav>
+      </div>
+    </dialog>
+    <section className="control-content" aria-busy={busy}>
       <h2>{nav[selected]}</h2>
       {error&&<p role="alert">{t[5]}</p>}
       {hasRpc&&result===undefined&&!error&&<div className="loading-skeleton" role="status" aria-label={t[4]}/>}
@@ -86,7 +118,7 @@ export function ControlConsole({client,lang}:{client:SupabaseClient;lang:Languag
       {section==='support'&&<SupportDesk client={client} lang={lang}/>}
       {section==='ai'&&<AIControl client={client} lang={lang}/>}
       {section==='dashboard'&&result!=null&&<>
-        <div className="grid">{metricKeys.map((key,i)=><article key={key}><span>{metrics[i]}</span><strong>{String(object[key]??'—')}</strong></article>)}</div>
+        <div className="grid control-metrics">{metricKeys.map((key,i)=><article key={key}><span>{metrics[i]}</span><strong>{String(object[key]??'—')}</strong></article>)}</div>
         {amounts&&<div className="control-plan-chart">{Object.entries(amounts).map(([plan,count])=><label key={plan}>{plan}
           <meter min={0} max={Math.max(1,...Object.values(amounts))} value={count}/><span>{count}</span></label>)}</div>}
       </>}

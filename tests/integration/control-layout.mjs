@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import { chromium, devices } from 'playwright';
+
+const url = new URL(process.env.TOVARIX_CONTROL_LAYOUT_URL ?? 'http://127.0.0.1:4198/control.html');
+assert.equal(url.hostname, '127.0.0.1', 'Run the layout fixture against a loopback build');
+const auth = 'https://layout.supabase.co';
+const long = 'fixture0123456789'.repeat(11);
+const dashboard = { users:2345, businesses:18, signed_in_7d:201, new_7d:8, previous_new_7d:16,
+  trial:4, paid:9, free:5, confirmed_revenue:'8656700234500900',ai_requests:181,open_tickets:11,
+  plan_distribution:{FREE:5,START:4,STANDARD:5,PREMIUM:4} };
+const id = '00000000-0000-4000-8000-000000000001';
+const user = { id, aud:'authenticated',role:'authenticated',email:'layout@example.test',app_metadata:{},user_metadata:{},created_at:'2026-12-11T00:00:00Z',
+  factors:[{id,status:'verified',factor_type:'totp',friendly_name:'Synthetic layout factor',created_at:'2026-12-11T00:00:00Z'}] };
+const exp = Math.floor(Date.now()/1000)+3600;
+const b64 = value=>Buffer.from(JSON.stringify(value)).toString('base64url');
+const session = { access_token:b64({alg:'HS256',typ:'JWT'})+'.'+b64({sub:id,exp,aal:'aal2',amr:[{method:'totp'}]})+'.c3ludGhldGlj',
+  refresh_token:'synthetic-layout-only',expires_at:exp,expires_in:3600,token_type:'bearer',user };
+const browser=await chromium.launch({executablePath:process.env.TOVARIX_CHROMIUM || undefined,args:['--no-sandbox','--disable-dev-shm-usage']});
+try {
+  for (const width of [320,360,390,430,768,1440]) {
+    const mobile=width<768;
+    const context=await browser.newContext({...(mobile ? devices['Pixel 7'] : {}),viewport:{width,height:820},
+      reducedMotion:'reduce',serviceWorkers:'block'});
+    const unexpected=[];
+    await context.addInitScript(value=>localStorage.setItem('tovarix-control-auth',JSON.stringify(value)),session);
+    await context.route('**/*',async route=>{
+      const request=route.request();
+      const path=new URL(request.url());
+      if(path.origin===url.origin){
+        return path.pathname==='/tovarix-config.json'
+          ? route.fulfill({json:{url:auth,publishableKey:'sb_publishable_synthetic'}}):route.continue();
+      }
+      if(path.origin!==auth){unexpected.push(path.hostname);return route.abort();}
+      const headers={'access-control-allow-origin':url.origin,'access-control-allow-headers':'apikey, authorization, content-type, x-client-info, x-supabase-api-version',
+        'access-control-allow-methods':'GET, POST, OPTIONS'};
+      if(request.method()==='OPTIONS')return route.fulfill({status:204,headers});
+      if(path.pathname==='/auth/v1/user'&&request.method()==='GET')return route.fulfill({headers,json:user});
+      if(path.pathname==='/rest/v1/rpc/control_eligible')return route.fulfill({headers,json:true});
+      if(path.pathname==='/rest/v1/rpc/control_platform'){
+        const area=request.postDataJSON().p_area;
+        const data=area==='dashboard'?dashboard:area==='users'?[{id,email:long+'@example.test'}]:
+          area==='security'?[{id,actor:id,action:long,detail:{description:long}}]:[];
+        return route.fulfill({headers,json:data});
+      }
+      unexpected.push(request.method()+' '+path.pathname);
+      return route.abort();
+    });
+    const page=await context.newPage();
+    assert.equal((await page.goto(url.href)).status(),200);
+    const language=page.getByRole('combobox',{name:'Language'});
+    await language.selectOption('en');
+    await page.getByRole('heading',{name:'Dashboard',exact:true}).waitFor();
+    const metrics=page.locator('.control-metrics');
+    await metrics.locator('article').first().waitFor();
+    assert.equal(await metrics.locator('article').count(),11);
+    const noOverflow=()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth);
+    const toggle=page.getByRole('button',{name:'Sections menu',exact:true});
+    const desktop=page.locator('.control-sections-desktop');
+    assert.equal(await toggle.isVisible(),mobile);
+    assert.equal(await desktop.isVisible(),!mobile);
+    assert.ok(await noOverflow(), width+' dashboard overflow');
+    if(mobile){
+      const expected=width<360?1:2;
+      assert.equal(await metrics.evaluate(node=>getComputedStyle(node).gridTemplateColumns.trim().split(/\s+/).length),expected);
+      assert.ok((await metrics.locator('article').first().boundingBox()).height<110);
+      assert.ok((await toggle.boundingBox()).height>=44);
+      await toggle.tap();
+      const menu=page.getByRole('dialog',{name:'Sections menu'});
+      await menu.waitFor();
+      assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+      assert.equal(await menu.getByRole('navigation').getByRole('button').count(),13);
+      assert.equal(await menu.getByRole('button',{name:'Dashboard',exact:true}).getAttribute('aria-current'),'page');
+      assert.equal(await menu.evaluate(node=>getComputedStyle(node).animationName),'none');
+      await page.keyboard.press('Escape');
+      await menu.waitFor({state:'hidden'});
+      await page.waitForFunction(()=>document.activeElement?.classList.contains('control-menu-toggle'));
+      await toggle.tap();
+      await menu.getByRole('button',{name:'Users',exact:true}).tap();
+      await menu.waitFor({state:'hidden'});
+    }else{
+      assert.equal(await desktop.getByRole('button').count(),13);
+      await desktop.getByRole('button',{name:'Users',exact:true}).click();
+    }
+    await page.getByRole('textbox',{name:'Reason',exact:true}).waitFor();
+    assert.ok(await noOverflow(),width+' user record overflow');
+    if(mobile){
+      await toggle.tap();
+      await page.getByRole('dialog').getByRole('button',{name:'Security',exact:true}).tap();
+    }else await desktop.getByRole('button',{name:'Security',exact:true}).click();
+    await page.locator('.control-record code').waitFor();
+    assert.ok(await noOverflow(),width+' audit record overflow');
+    if(width===390){
+      await page.getByRole('button',{name:'Dark theme'}).click();
+      assert.equal(await page.locator('main').evaluate(node=>node.classList.contains('dark')),true);
+      for(const [lang,label] of [['ru','Меню разделов'],['uz','Bo‘limlar menyusi']]){
+        await language.selectOption(lang);
+        await page.getByRole('button',{name:label,exact:true}).tap();
+        assert.ok(await noOverflow());
+        await page.keyboard.press('Escape');
+      }
+      await page.getByRole('button',{name:'Bo‘limlar menyusi',exact:true}).tap();
+      await page.setViewportSize({width:768,height:820});
+      await page.locator('dialog').waitFor({state:'hidden'});
+      assert.equal(await desktop.isVisible(),true);
+    }
+    assert.deepEqual(unexpected,[]);
+    await context.close();
+    console.log('PASS CONTROL '+width+'px navigation, dashboard, forms and audit wrapping');
+  }
+} finally { await browser.close(); }
