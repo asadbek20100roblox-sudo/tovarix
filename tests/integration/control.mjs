@@ -110,7 +110,11 @@ test('disposable Chromium CONTROL validates aliases, recovery, AAL2 and session 
     const authorized = createClient(base,key,{accessToken:async()=>elevated});
     assert.ifError((await authorized.rpc('control_platform',{p_area:'dashboard'})).error);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-    await page.getByRole('button',{name:'Shops',exact:true}).tap();
+    const selectSection=async name=>{
+      await page.getByRole('button',{name:'Sections menu',exact:true}).tap();
+      await page.getByRole('dialog',{name:'Sections menu'}).getByRole('button',{name,exact:true}).tap();
+    };
+    await selectSection('Shops');
     await page.getByRole('heading',{name:'Shops',exact:true}).waitFor({timeout:10_000}).catch(async error=>{
       assert.deepEqual(pageErrors,[]);
       console.info('CONTROL headings:',await page.getByRole('heading').allTextContents());
@@ -148,7 +152,7 @@ test('disposable Chromium CONTROL validates aliases, recovery, AAL2 and session 
     await ownerPage.close();
     await db.query('update commerce_private.platform_settings set public_signup_enabled=true where singleton');
     console.log('PASS mobile CONTROL assisted invitation, Mailpit, password, isolated tenant and first product');
-    await page.getByRole('combobox',{name:'CONTROL',exact:true}).selectOption('settings');
+    await selectSection('Settings');
     const settingsPassword='Settings!'+randomUUID();
     await page.getByLabel('New password',{exact:true}).fill(settingsPassword);
     await page.getByLabel('Repeat password',{exact:true}).fill(settingsPassword);

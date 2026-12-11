@@ -42,6 +42,7 @@ source /tmp/tovarix-beta-env.sh
 export TOVARIX_SCREENSHOTS=/tmp/tovarix-beta-screens
 npm run test:auth
 node --test tests/integration/control.mjs
+TOVARIX_CONTROL_LAYOUT_URL=http://127.0.0.1:4173/control.html node tests/integration/control-layout.mjs
 npm run test:browser
 
 # Only this disposable Auth instance enables automatic confirmation.
