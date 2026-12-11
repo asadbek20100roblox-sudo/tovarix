@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
@@ -9,6 +9,8 @@ import { ControlConsole } from './ControlConsole';
 import { languageNames } from './labels';
 import type { Language } from './labels';
 import { connectSupabase } from './supabase';
+import { selectControlFactor, setupControlFactor } from './control-mfa';
+import type { ControlFactor } from './control-mfa';
 import './style.css';
 
 const copy = {
@@ -28,11 +30,17 @@ function Control({ client }: { client: SupabaseClient | null }) {
   const [dark, setDark] = useState(false);
   const [session, setSession] = useState<Session | null>();
   const [state, setState] = useState<'closed' | 'pending' | 'mfa' | 'ready'>('pending');
-  const [factor, setFactor] = useState<{ id: string; qrCode?: string } | null>(null);
+  const [factor, setFactor] = useState<ControlFactor | null>(null);
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
   const t = copy[lang];
   const a = accessCopy[lang];
+  const mfaText = {
+    uz:['Avval qo‘shgan autentifikatoringizdagi kodni kiriting.', 'Yangi QR-kod olish', 'Autentifikatorda yangi QR-kodni skanerlang.', 'Sozlash limiti to‘ldi. Keyinroq qayta urinib ko‘ring yoki yordamga murojaat qiling.'],
+    ru:['Введите код из приложения, если уже добавили CONTROL.', 'Получить новый QR-код', 'Отсканируйте новый QR-код в приложении-аутентификаторе.', 'Достигнут лимит факторов. Повторите позже или обратитесь в поддержку.'],
+    en:['Enter the code from your authenticator if you already added CONTROL.', 'Get a new QR code', 'Scan the new QR code in your authenticator app.', 'The factor limit was reached. Try again later or contact support.'],
+  }[lang];
   const [showPassword, setShowPassword] = useState(false);
   const [recovering, setRecovering] = useState(false);
   const [resetSession, setResetSession] = useState(false);
@@ -57,22 +65,34 @@ function Control({ client }: { client: SupabaseClient | null }) {
       const { data: assurance } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
       if (!active) return;
       if (assurance?.currentLevel === 'aal2') { setState('ready'); return; }
-      const { data: factors } = await client.auth.mfa.listFactors();
+      const { data: factors, error: factorError } = await client.auth.mfa.listFactors();
       if (!active) return;
-      const existing = factors?.totp.find(item => item.status === 'verified');
-      if (existing) setFactor({ id: existing.id });
+      if (factorError || !factors) { setState('closed'); return; }
+      const existing = selectControlFactor(factors.all);
+      setFactor(previous => previous && previous.id === existing?.id && existing.status === 'unverified'
+        ? previous : existing);
       setState('mfa');
     })().catch(() => { if (active) setState('closed'); });
     return () => { active = false; };
   }, [client, resetSession, session]);
 
   async function run(action: () => PromiseLike<{ error: { message: string } | null }>) {
-    if (busy) return;
+    if (submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     setStatus('');
     try { const { error } = await action(); if (error) setStatus(error.message); }
     catch { setStatus(t[6]); }
-    finally { setBusy(false); }
+    finally { submitting.current = false; setBusy(false); }
+  }
+  function configureTotp(replacePending = false) {
+    if (!client || resetSession || state !== 'mfa') return;
+    void run(async () => {
+      const result = await setupControlFactor(client.auth.mfa,replacePending);
+      if (result.factor) setFactor(result.factor);
+      return {error:result.error ? {message:'code' in result.error &&
+        result.error.code === 'too_many_enrolled_mfa_factors' ? mfaText[3] : t[6]} : null};
+    });
   }
   function signIn(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -127,18 +147,23 @@ function Control({ client }: { client: SupabaseClient | null }) {
     {client && session && resetSession && <AccountAccess client={client} lang={lang} recovery
       finishRecovery={() => void run(async () => client.auth.signOut({ scope: 'global' }))}/>}
     {client && session && !resetSession && state === 'mfa' && <section className="auth-card">
-      {!factor && <button disabled={busy} onClick={() => void run(async () => {
-        const result = await client.auth.mfa.enroll({ factorType:'totp', friendlyName:'TOVARIX CONTROL' });
-        if (result.data) setFactor({ id:result.data.id, qrCode:result.data.totp.qr_code });
-        return result;
-      })}>{t[3]}</button>}
-      {factor?.qrCode && <img src={factor.qrCode} alt={t[3]} width={180} height={180} />}
+      {!factor && !resetSession && <button disabled={busy} onClick={() => configureTotp()}>{t[3]}</button>}
+      {factor?.status === 'unverified' && !resetSession && <>
+        <p>{factor.qrCode ? mfaText[2] : mfaText[0]}</p>
+        {factor.qrCode
+          ? <img src={factor.qrCode} alt={t[3]} width={180} height={180} />
+          : <button disabled={busy} onClick={() => configureTotp(true)}>{mfaText[1]}</button>}
+      </>}
       {factor && <form onSubmit={e => {
         e.preventDefault();
         const code = String(new FormData(e.currentTarget).get('code')).trim();
         void run(async () => {
           const response = await client.auth.mfa.challengeAndVerify({ factorId:factor.id, code });
           if (!response.error) setFactor(null);
+          else if (response.error.code === 'mfa_factor_not_found') {
+            const latest = await client.auth.mfa.listFactors();
+            if (!latest.error) setFactor(selectControlFactor(latest.data.all));
+          }
           return response;
         });
       }}><input name="code" inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code" aria-label={t[4]} required />
