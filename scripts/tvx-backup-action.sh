@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 umask 077
 mode=${1:-}
-[[ "$mode" == synthetic || "$mode" == production ]]
+[[ "$mode" == synthetic || "$mode" == production || "$mode" == probe ]]
 work=$(mktemp -d)
 server="tvx-restore-${GITHUB_RUN_ID:-local}-$$"
 image=postgres:17-alpine
@@ -25,11 +25,24 @@ stage=cbedwukhyxnokakbfewg
 bucket=tvx-encrypted-backups
 stage_storage="https://$stage.supabase.co/storage/v1"
 
-if [[ "$mode" == production ]]; then
-  phase='validate Secrets and private storage'
-  : "${TVX_DB_POOLER_HOST:?}" "${TVX_DB_PASSWORD:?}" "${TVX_BACKUP_PASSPHRASE:?}" "${TVX_BACKUP_STORAGE_SERVICE_ROLE:?}"
+if [[ "$mode" != synthetic ]]; then
+  phase='validate Tvx database Secrets'
+  if [[ -z "${TVX_DB_POOLER_HOST:-}" || -z "${TVX_DB_PASSWORD:-}" ]]; then
+    if [[ -z "${TVX_DB_POOLER_HOST:-}" ]]; then echo 'Secret unavailable: TVX_DB_POOLER_HOST' >&3; fi
+    if [[ -z "${TVX_DB_PASSWORD:-}" ]]; then echo 'Secret unavailable: TVX_DB_PASSWORD' >&3; fi
+    exit 2
+  fi
   [[ "$TVX_DB_POOLER_HOST" =~ ^aws-[0-9]+-[a-z0-9-]+\.pooler\.supabase\.com$ ]]
   [[ "$TVX_DB_PASSWORD" != *$'\n'* && "$TVX_DB_PASSWORD" != *$'\r'* ]]
+  escaped=${TVX_DB_PASSWORD//\\/\\\\}
+  escaped=${escaped//:/\\:}
+  printf '%s:5432:postgres:postgres.%s:%s\n' "$TVX_DB_POOLER_HOST" "$ref" "$escaped" > "$work/pgpass"
+  unset TVX_DB_PASSWORD escaped
+fi
+
+if [[ "$mode" == production ]]; then
+  phase='validate encryption and private storage'
+  : "${TVX_BACKUP_PASSPHRASE:?}" "${TVX_BACKUP_STORAGE_SERVICE_ROLE:?}"
   [[ "${#TVX_BACKUP_PASSPHRASE}" -ge 32 && "$TVX_BACKUP_PASSPHRASE" != *$'\n'* && "$TVX_BACKUP_PASSPHRASE" != *$'\r'* ]]
   # Check project claims before sending the staging key. TLS and Storage validate the credential.
   python3 - "$stage" <<'PY'
@@ -52,13 +65,33 @@ with open(sys.argv[1]) as f:
     bucket=json.load(f)
 assert bucket.get('id') == sys.argv[2] and bucket.get('public') is False
 PY
-  escaped=${TVX_DB_PASSWORD//\\/\\\\}
-  escaped=${escaped//:/\\:}
-  printf '%s:5432:postgres:postgres.%s:%s\n' "$TVX_DB_POOLER_HOST" "$ref" "$escaped" > "$work/pgpass"
   printf '%s\n' "$TVX_BACKUP_PASSPHRASE" > "$work/passphrase"
-  unset TVX_DB_PASSWORD TVX_BACKUP_PASSPHRASE TVX_BACKUP_STORAGE_SERVICE_ROLE escaped
-else
+  unset TVX_BACKUP_PASSPHRASE TVX_BACKUP_STORAGE_SERVICE_ROLE
+elif [[ "$mode" == synthetic ]]; then
   openssl rand -hex 32 > "$work/passphrase"
+fi
+
+schemas=(public commerce_private auth storage supabase_migrations extensions)
+flags=()
+for schema in "${schemas[@]}"; do flags+=(--schema="$schema"); done
+
+if [[ "$mode" != synthetic ]]; then
+  # The only networked PostgreSQL client is pinned to the Tvx session-pooler user and TLS.
+  source_db() {
+    local tool=$1; shift
+    docker run -i --rm --network host --user "$(id -u):$(id -g)" -v "$work/pgpass:/run/tvx-pgpass:ro" \
+      -e PGPASSFILE=/run/tvx-pgpass -e PGSSLMODE=verify-full -e PGSSLROOTCERT=system -e PGCONNECT_TIMEOUT=15 \
+      -e 'PGOPTIONS=-c default_transaction_read_only=on' "$image" "$tool" \
+      -h "$TVX_DB_POOLER_HOST" -p 5432 -U "postgres.$ref" -d postgres "$@"
+  }
+fi
+
+if [[ "$mode" == probe ]]; then
+  phase='verify Tvx connection and schema-dump permissions'
+  docker pull "$image" >/dev/null
+  source_db pg_dump --no-password --schema-only --strict-names "${flags[@]}" --lock-wait-timeout=10s >/dev/null
+  echo 'PASS: Tvx PostgreSQL connection and schema-only pg_dump verified. No archive retained.'
+  exit 0
 fi
 
 phase='start network-isolated PostgreSQL 17'
@@ -74,20 +107,7 @@ for _ in {1..60}; do
 done
 [[ $ready -eq 1 ]]
 local_db() { docker exec -i -u postgres "$server" "$@"; }
-schemas=(public commerce_private auth storage supabase_migrations extensions)
-flags=()
-for schema in "${schemas[@]}"; do flags+=(--schema="$schema"); done
-
-if [[ "$mode" == production ]]; then
-  # The only networked PostgreSQL client is pinned to the Tvx session-pooler user and TLS.
-  source_db() {
-    local tool=$1; shift
-    docker run -i --rm --network host --user "$(id -u):$(id -g)" -v "$work/pgpass:/run/tvx-pgpass:ro" \
-      -e PGPASSFILE=/run/tvx-pgpass -e PGSSLMODE=verify-full -e PGSSLROOTCERT=system -e PGCONNECT_TIMEOUT=15 \
-      -e 'PGOPTIONS=-c default_transaction_read_only=on' "$image" "$tool" \
-      -h "$TVX_DB_POOLER_HOST" -p 5432 -U "postgres.$ref" -d postgres "$@"
-  }
-else
+if [[ "$mode" == synthetic ]]; then
   local_db createdb tovarix_fixture
   local_db psql -X -q -v ON_ERROR_STOP=1 -d tovarix_fixture <<'SQL' >/dev/null
 create role authenticated nologin;
