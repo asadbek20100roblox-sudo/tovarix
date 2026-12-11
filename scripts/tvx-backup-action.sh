@@ -159,6 +159,8 @@ printf '%s\n' 'rollback;' '\q' >&"$snapshot_in"
 test -s "$archive" && test -s "$work/before"
 phase='restore encrypted archive in isolated PostgreSQL'
 local_db createdb -T template0 tovarix_restored
+# A schema-filtered pg_dump emits CREATE SCHEMA public. Remove only the empty default schema in this new container.
+local_db psql -Xq -v ON_ERROR_STOP=1 -d tovarix_restored -c 'drop schema public;' >/dev/null
 gpg --batch --pinentry-mode loopback --passphrase-file "$work/passphrase" --decrypt "$archive" \
   | local_db pg_restore --exit-on-error --single-transaction -d tovarix_restored >/dev/null
 phase='compare schema, data and row-level policies'
@@ -167,6 +169,7 @@ cmp -s "$work/before" "$work/after"
 
 if [[ "$mode" == production ]]; then
   phase='store verified ciphertext in the private rehearsal bucket'
+  [[ $(stat -c %s -- "$archive") -le 52428800 ]]
   object="tvx-$(date -u +%Y%m%dT%H%M%SZ)-${GITHUB_RUN_ID:?}-${GITHUB_RUN_ATTEMPT:?}.dump.gpg"
   curl --fail --silent --show-error --max-time 300 --request POST --header "@$work/storage-headers" \
     --header 'Content-Type: application/octet-stream' --header 'x-upsert: false' \

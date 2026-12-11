@@ -11,7 +11,7 @@ Workflow запускается вручную только из ветки `mai
 1. В [тестовом Supabase](https://supabase.com/dashboard/project/cbedwukhyxnokakbfewg/storage/buckets) откройте **Storage → New bucket**, назовите его `tvx-encrypted-backups` и оставьте **Public bucket** выключенным.
 2. На [странице окружений GitHub](https://github.com/asadbek20100roblox-sudo/tovarix/settings/environments) создайте окружение `tvx-backup`. В **Deployment branches and tags** выберите **Selected branches and tags** и разрешите только ветку `main`. Добавьте следующие значения через **Environment secrets → Add secret**.
 3. Откройте [Tvx encrypted backup](https://github.com/asadbek20100roblox-sudo/tovarix/actions/workflows/tvx-backup.yml), нажмите **Run workflow** и выберите `main`. Сначала можно оставить флажок **Back up working Tvx** выключенным. Для рабочего дампа включите его и нажмите зелёную **Run workflow**.
-4. После зелёного результата с сообщением `PASS: isolated restore and stored ciphertext verified` откройте приватный бакет и сохраните файл `.dump.gpg` в своём защищённом хранилище. Храните пароль шифрования отдельно. Следите за лимитами Free и вручную управляйте сроком хранения старых копий.
+4. После зелёного результата с сообщением `PASS: isolated restore and stored ciphertext verified` откройте приватный бакет и сохраните файл `.dump.gpg` в своём защищённом хранилище. Храните пароль шифрования отдельно. Следите за лимитами Free и вручную управляйте сроком хранения старых копий. Workflow отклоняет файлы больше 50 МиБ до загрузки.
 
 | Точное имя Secret | Что вставить |
 | --- | --- |
