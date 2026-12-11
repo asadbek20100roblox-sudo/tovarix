@@ -15,7 +15,10 @@ cleanup() {
 trap cleanup EXIT
 exec 3>&2 2>"$work/diagnostics"
 # Only this status descriptor is routed to Actions. PostgreSQL output is captured below.
-fail() { printf 'Backup failed at phase: %s\n' "$phase" >&3; }
+fail() {
+  printf 'Backup failed at phase: %s\n' "$phase" >&3
+  if [[ "$mode" == synthetic ]]; then tail -20 "$work/diagnostics" >&3; fi
+}
 trap 'fail' ERR
 ref=zocckgjhgzaxzqoggjfe
 stage=cbedwukhyxnokakbfewg
