@@ -1,4 +1,5 @@
 export const controlIdleMs = 15 * 60_000;
+export const trustedControlIdleMs = 24 * 60 * 60_000;
 export const controlStorageKey = 'tovarix-control-tab-auth';
 const activityPrefix = controlStorageKey + ':activity:';
 
@@ -9,7 +10,7 @@ export function resetControlActivity(storage: Storage) {
   }
 }
 
-export function watchControlIdle(storage: Storage, uid: string, expire: () => void) {
+export function watchControlIdle(storage: Storage, uid: string, expire: () => void, idleMs = controlIdleMs) {
   const key = activityPrefix + uid;
   let last = Date.now();
   try {
@@ -23,7 +24,11 @@ export function watchControlIdle(storage: Storage, uid: string, expire: () => vo
     clearTimeout(timer);
     if (ended) return;
     const now = Date.now();
-    const remaining = controlIdleMs - (now - last);
+    if (idleMs === trustedControlIdleMs) {
+      try { const saved = Number(storage.getItem(key)); if (saved > last) last = saved; }
+      catch { /* Continue with the deadline already observed by this tab. */ }
+    }
+    const remaining = idleMs - (now - last);
     if (!Number.isFinite(remaining) || last > now || remaining <= 0) {
       ended = true;
       expire();

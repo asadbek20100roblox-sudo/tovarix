@@ -10,7 +10,8 @@ import { languageNames } from './labels';
 import type { Language } from './labels';
 import { connectSupabaseWithOrigin } from './supabase';
 import { controlRecoveryRedirect, recoveryTokenFromLink } from './control-recovery';
-import { controlStorageKey, resetControlActivity, watchControlIdle } from './control-idle';
+import { controlStorageKey, resetControlActivity, trustedControlIdleMs, watchControlIdle } from './control-idle';
+import { trustedDeviceStorage } from './control-device';
 import './style.css';
 
 const copy = {
@@ -36,13 +37,15 @@ const recoveryCopy = {
   en: ['Copy the recovery link from the email without opening it and paste it here.', 'Recovery link from the email', 'Verify recovery link'],
 } as const;
 
-function Control({ client, authOrigin }: { client: SupabaseClient | null; authOrigin?: string }) {
+type DeviceStorage = ReturnType<typeof trustedDeviceStorage>;
+function Control({ client, authOrigin, device }: { client: SupabaseClient | null; authOrigin?: string; device?: DeviceStorage }) {
   const [lang, setLang] = useState<Language>('uz');
   const [dark, setDark] = useState(false);
   const [session, setSession] = useState<Session | null>();
   const [state, setState] = useState<'closed' | 'pending' | 'mfa' | 'ready' | 'recovery'>('pending');
   const [factor, setFactor] = useState<{ id: string; qrCode?: string } | null>(null);
   const [status, setStatus] = useState<'signIn' | 'recoverySent' | 'code' | 'retry' | ''>('');
+  const [trusted,setTrusted] = useState(false);
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
   const closing = useRef(false);
@@ -51,6 +54,11 @@ function Control({ client, authOrigin }: { client: SupabaseClient | null; authOr
   const t = copy[lang];
   const a = accessCopy[lang];
   const f = feedback[lang];
+  const deviceText = {
+    uz:['Bu qurilmaga 7 kun ishonish','Qurilma ishonchli · Chiqish bilan bekor qilinadi'],
+    ru:['Доверять устройству 7 дней','Устройство доверенное · выход отменяет доступ'],
+    en:['Trust this device for 7 days','Trusted device · sign out to revoke access'],
+  }[lang];
   const message = status === 'signIn' ? a[5] : status === 'recoverySent' ? a[4] : status ? f[status] : '';
   const [showPassword, setShowPassword] = useState(false);
   const [recovering, setRecovering] = useState(false);
@@ -64,12 +72,13 @@ function Control({ client, authOrigin }: { client: SupabaseClient | null; authOr
     const { data } = client.auth.onAuthStateChange((event, value) => {
       if (event === 'PASSWORD_RECOVERY') setResetSession(true);
       if (event === 'SIGNED_OUT') {
-        setResetSession(false); setFactor(null); setState('pending'); setStatus('');
+        setResetSession(false); setFactor(null); setState('pending'); setStatus(''); setTrusted(false);
       } else if (closing.current) return;
+      if (value && device?.active()) setTrusted(true);
       setSession(previous => previous !== undefined && previous?.access_token === value?.access_token ? previous : value);
     });
     return () => data.subscription.unsubscribe();
-  }, [client]);
+  }, [client,device]);
   const uid=session?.user.id;
   const endSession=useCallback(async(reason:'idle'|'password'|'manual')=>{
     if(!client || closing.current) return;
@@ -82,16 +91,18 @@ function Control({ client, authOrigin }: { client: SupabaseClient | null; authOr
     } catch { /* Clear the tab even when revocation cannot reach Auth. */ }
     finally {
       try {
+        await device?.removeItem(controlStorageKey);
         sessionStorage.removeItem(controlStorageKey);
+        resetControlActivity(localStorage);
         resetControlActivity(sessionStorage);
       } catch { /* The console is already closed. */ }
-      closing.current=false;setLocked(false);
+      closing.current=false;setLocked(false);setTrusted(false);
     }
-  },[client]);
+  },[client,device]);
   useEffect(()=>{
     if(!uid) return;
-    return watchControlIdle(sessionStorage,uid,()=>void endSession('idle'));
-  },[uid,endSession]);
+    return watchControlIdle(trusted ? localStorage : sessionStorage,uid,()=>void endSession('idle'),trusted ? trustedControlIdleMs : undefined);
+  },[uid,endSession,trusted]);
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
   useEffect(() => {
     if (!client || !session) return;
@@ -236,13 +247,29 @@ function Control({ client, authOrigin }: { client: SupabaseClient | null; authOr
     {busy && <p role="status">{f.working}</p>}
     {invalidLink && session === null && <p role="alert">{f.expired}</p>}
     {message && <p role={status === 'recoverySent' ? 'status' : 'alert'}>{message}</p>}
-    {client && session && !resetSession && state === 'ready' && <ControlConsole key={session.user.id} client={client} lang={lang} passwordChanged={()=>endSession('password')}/>}
+    {client && session && !resetSession && state === 'ready' && <>
+      {device && location.protocol === 'https:' && <div className="controls">
+        {trusted ? <small>{deviceText[1]}</small> :
+          <button type="button" disabled={busy} onClick={() => void run(async () => {
+            await device.enable(session);
+            resetControlActivity(localStorage);
+            setTrusted(true);
+            return {error:null};
+          })}>{deviceText[0]}</button>}
+      </div>}
+      <ControlConsole key={session.user.id} client={client} lang={lang} passwordChanged={()=>endSession('password')}/>
+    </>}
   </main>;
 }
 
 const root = createRoot(document.getElementById('root')!);
-void Promise.resolve().then(()=>{
+void Promise.resolve().then(async ()=>{
   try { localStorage.removeItem('tovarix-control-auth'); } catch { /* Legacy storage is optional. */ }
-  return connectSupabaseWithOrigin(controlStorageKey,sessionStorage);
-}).then(connection => root.render(<Control client={connection?.client ?? null} authOrigin={connection?.origin} />))
+  const device = trustedDeviceStorage(sessionStorage,localStorage);
+  const fragment = new URLSearchParams(location.hash.slice(1));
+  if (fragment.get('type') === 'recovery' && device.active()) {
+    await device.removeItem(controlStorageKey).catch(() => undefined);
+  }
+  return {connection:await connectSupabaseWithOrigin(controlStorageKey,device),device};
+}).then(({connection,device}) => root.render(<Control client={connection?.client ?? null} authOrigin={connection?.origin} device={device}/>))
   .catch(() => root.render(<Control client={null} />));
