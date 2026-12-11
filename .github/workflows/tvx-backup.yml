@@ -1,0 +1,43 @@
+name: Tvx encrypted backup
+
+on:
+  workflow_dispatch:
+    inputs:
+      production_backup:
+        description: 'Back up working Tvx. Leave off for a synthetic test.'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tvx-encrypted-backup
+  cancel-in-progress: false
+
+jobs:
+  synthetic:
+    if: github.ref == 'refs/heads/main' && !inputs.production_backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash scripts/tvx-backup-action.sh synthetic
+
+  working-tvx:
+    if: github.ref == 'refs/heads/main' && inputs.production_backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: tvx-backup
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash scripts/tvx-backup-action.sh production
+        env:
+          TVX_DB_POOLER_HOST: ${{ secrets.TVX_DB_POOLER_HOST }}
+          TVX_DB_PASSWORD: ${{ secrets.TVX_DB_PASSWORD }}
+          TVX_BACKUP_PASSPHRASE: ${{ secrets.TVX_BACKUP_PASSPHRASE }}
+          TVX_BACKUP_STORAGE_SERVICE_ROLE: ${{ secrets.TVX_BACKUP_STORAGE_SERVICE_ROLE }}
