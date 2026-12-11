@@ -63,6 +63,8 @@ test('disposable Chromium CONTROL validates aliases, recovery, AAL2 and session 
     assert.ifError(established.error);
     assert.equal((await client.rpc('control_ai')).error.code,'42501');
     assert.equal((await client.rpc('control_platform',{p_area:'dashboard'})).error.code,'42501');
+    const interrupted = await client.auth.mfa.enroll({factorType:'totp',friendlyName:'TOVARIX CONTROL'});
+    assert.ifError(interrupted.error);
     const page = await browser.newPage({ ...devices['Pixel 7'] });
     const pageErrors=[];
     page.on('pageerror', error=>pageErrors.push(error.name));
@@ -79,9 +81,18 @@ test('disposable Chromium CONTROL validates aliases, recovery, AAL2 and session 
     };
     await enter(password);
     await page.getByRole('heading',{name:'Two-factor verification'}).waitFor();
+    await page.getByRole('textbox',{name:'Authenticator code'}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Set up TOTP'}).count(),0);
     const enrollment = page.waitForResponse(response=>response.url().endsWith('/auth/v1/factors')&&response.request().method()==='POST');
-    await page.getByRole('button',{name:'Set up TOTP'}).click();
-    const seed = (await (await enrollment).json()).totp.secret;
+    await page.getByRole('button',{name:'Get a new QR code'}).click();
+    const enrolled = await enrollment;
+    assert.equal(enrolled.status(),200);
+    const replacement=await enrolled.json();
+    assert.notEqual(replacement.id,interrupted.data.id);
+    const factorsBeforeVerification=await db.query('select id,status from auth.mfa_factors where user_id=$1',[uid]);
+    assert.deepEqual(factorsBeforeVerification.rows.map(item=>item.id).sort(),[interrupted.data.id,replacement.id].sort());
+    assert.ok(factorsBeforeVerification.rows.every(item=>item.status==='unverified'));
+    const seed = replacement.totp.secret;
     const verify = async code => {
       await page.getByRole('textbox',{name:'Authenticator code'}).fill(code);
       const response=page.waitForResponse(result=>/\/auth\/v1\/factors\/[^/]+\/verify$/.test(result.url()));
@@ -93,6 +104,8 @@ test('disposable Chromium CONTROL validates aliases, recovery, AAL2 and session 
     await page.getByRole('alert').filter({hasText:'Code not verified'}).waitFor();
     const mfa = await verify(totp(seed));
     assert.equal(mfa.status(),200);
+    const confirmed=await db.query("select id from auth.mfa_factors where user_id=$1 and status='verified'",[uid]);
+    assert.deepEqual(confirmed.rows,[{id:replacement.id}]);
     const { access_token: elevated } = await mfa.json();
     const authorized = createClient(base,key,{accessToken:async()=>elevated});
     assert.ifError((await authorized.rpc('control_platform',{p_area:'dashboard'})).error);
@@ -182,7 +195,10 @@ test('disposable Chromium CONTROL validates aliases, recovery, AAL2 and session 
     await page.clock.install();
     await enter(newPassword);
     await page.getByRole('heading',{name:'Two-factor verification'}).waitFor();
+    await page.getByRole('textbox',{name:'Authenticator code'}).waitFor();
     assert.equal(await page.getByRole('button',{name:'Set up TOTP'}).count(),0);
+    assert.equal(await page.getByRole('button',{name:'Get a new QR code'}).count(),0);
+    assert.deepEqual((await db.query("select id from auth.mfa_factors where user_id=$1 and status='verified'",[uid])).rows,[{id:replacement.id}]);
     await page.clock.fastForward(15*60_000+1);
     await page.getByText('Session ended due to inactivity. Sign in again.',{exact:true}).waitFor();
     await page.getByRole('heading',{name:'Administrator sign-in'}).waitFor();

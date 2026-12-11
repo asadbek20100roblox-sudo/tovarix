@@ -12,6 +12,8 @@ import { connectSupabaseWithOrigin } from './supabase';
 import { controlRecoveryRedirect, recoveryTokenFromLink } from './control-recovery';
 import { controlStorageKey, resetControlActivity, trustedControlIdleMs, watchControlIdle } from './control-idle';
 import { trustedDeviceStorage } from './control-device';
+import { selectControlFactor, setupControlFactor } from './control-mfa';
+import type { ControlFactor } from './control-mfa';
 import './style.css';
 
 const copy = {
@@ -43,8 +45,8 @@ function Control({ client, authOrigin, device }: { client: SupabaseClient | null
   const [dark, setDark] = useState(false);
   const [session, setSession] = useState<Session | null>();
   const [state, setState] = useState<'closed' | 'pending' | 'mfa' | 'ready' | 'recovery'>('pending');
-  const [factor, setFactor] = useState<{ id: string; qrCode?: string } | null>(null);
-  const [status, setStatus] = useState<'signIn' | 'recoverySent' | 'code' | 'retry' | ''>('');
+  const [factor, setFactor] = useState<ControlFactor | null>(null);
+  const [status, setStatus] = useState<'signIn' | 'recoverySent' | 'code' | 'retry' | 'factorLimit' | ''>('');
   const [trusted,setTrusted] = useState(false);
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
@@ -59,7 +61,13 @@ function Control({ client, authOrigin, device }: { client: SupabaseClient | null
     ru:['Доверять устройству 7 дней','Устройство доверенное · выход отменяет доступ'],
     en:['Trust this device for 7 days','Trusted device · sign out to revoke access'],
   }[lang];
-  const message = status === 'signIn' ? a[5] : status === 'recoverySent' ? a[4] : status ? f[status] : '';
+  const mfaText = {
+    uz:['Avval qo‘shgan autentifikatoringizdagi kodni kiriting.', 'Yangi QR-kod olish', 'Autentifikatorda yangi QR-kodni skanerlang.', 'Sozlash limiti to‘ldi. Keyinroq qayta urinib ko‘ring yoki yordamga murojaat qiling.'],
+    ru:['Введите код из приложения, если уже добавили CONTROL.', 'Получить новый QR-код', 'Отсканируйте новый QR-код в приложении-аутентификаторе.', 'Достигнут лимит факторов. Повторите позже или обратитесь в поддержку.'],
+    en:['Enter the code from your authenticator if you already added CONTROL.', 'Get a new QR code', 'Scan the new QR code in your authenticator app.', 'The factor limit was reached. Try again later or contact support.'],
+  }[lang];
+  const message = status === 'signIn' ? a[5] : status === 'recoverySent' ? a[4] :
+    status === 'factorLimit' ? mfaText[3] : status ? f[status] : '';
   const [showPassword, setShowPassword] = useState(false);
   const [recovering, setRecovering] = useState(false);
   const [resetSession, setResetSession] = useState(false);
@@ -121,10 +129,11 @@ function Control({ client, authOrigin, device }: { client: SupabaseClient | null
       const { data: factors, error: factorError } = await client.auth.mfa.listFactors();
       if (!active) return;
       if (factorError || !factors) { setState('closed'); return; }
-      const existing = factors?.totp.find(item => item.status === 'verified');
-      if (existing) setFactor({ id: existing.id });
+      const existing = selectControlFactor(factors.all);
+      setFactor(previous => previous && previous.id === existing?.id && existing.status === 'unverified'
+        ? previous : existing);
       // GoTrue requires AAL2 to change a password if a verified factor exists.
-      if (resetSession && !existing) {
+      if (resetSession && existing?.status !== 'verified') {
         setState(assurance.nextLevel === 'aal2' ? 'closed' : 'recovery');
         return;
       }
@@ -138,9 +147,20 @@ function Control({ client, authOrigin, device }: { client: SupabaseClient | null
     submitting.current = true;
     setBusy(true);
     setStatus('');
-    try { const { error } = await action(); if (error) setStatus(failure); }
-    catch { setStatus(failure); }
+    try {
+      const { error } = await action();
+      if (error) setStatus(typeof error === 'object' && 'code' in error &&
+        error.code === 'too_many_enrolled_mfa_factors' ? 'factorLimit' : failure);
+    } catch { setStatus(failure); }
     finally { submitting.current = false; setBusy(false); }
+  }
+  function configureTotp(replacePending = false) {
+    if (!client || resetSession || state !== 'mfa') return;
+    void run(async () => {
+      const result = await setupControlFactor(client.auth.mfa,replacePending);
+      if (!closing.current && result.factor) setFactor(result.factor);
+      return result;
+    });
   }
   function signIn(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -226,18 +246,23 @@ function Control({ client, authOrigin, device }: { client: SupabaseClient | null
       finishRecovery={() => void endSession('password')}/>}
     {client && session && state === 'mfa' && <section className="auth-card">
       <h2>{f.mfa}</h2>
-      {!factor && !resetSession && <button disabled={busy} onClick={() => void run(async () => {
-        const result = await client.auth.mfa.enroll({ factorType:'totp', friendlyName:'TOVARIX CONTROL' });
-        if (result.data) setFactor({ id:result.data.id, qrCode:result.data.totp.qr_code });
-        return result;
-      })}>{t[3]}</button>}
-      {factor?.qrCode && <img src={factor.qrCode} alt={t[3]} width={180} height={180} />}
+      {!factor && !resetSession && <button disabled={busy} onClick={() => configureTotp()}>{t[3]}</button>}
+      {factor?.status === 'unverified' && !resetSession && <>
+        <p>{factor.qrCode ? mfaText[2] : mfaText[0]}</p>
+        {factor.qrCode
+          ? <img src={factor.qrCode} alt={t[3]} width={180} height={180} />
+          : <button disabled={busy} onClick={() => configureTotp(true)}>{mfaText[1]}</button>}
+      </>}
       {factor && <form onSubmit={e => {
         e.preventDefault();
         const code = String(new FormData(e.currentTarget).get('code')).trim();
         void run(async () => {
           const response = await client.auth.mfa.challengeAndVerify({ factorId:factor.id, code });
           if (!response.error) setFactor(null);
+          else if (response.error.code === 'mfa_factor_not_found') {
+            const latest = await client.auth.mfa.listFactors();
+            if (!latest.error) setFactor(selectControlFactor(latest.data.all));
+          }
           return response;
         }, 'code');
       }}><input name="code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" aria-label={t[4]} required />
