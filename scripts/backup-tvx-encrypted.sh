@@ -37,6 +37,7 @@ trap 'rm -f -- "$partial"' EXIT
 # Ignore any inherited libpq host address, service and password shortcut.
 unset PGHOSTADDR PGSERVICE PGPASSWORD PGOPTIONS
 export PGPASSFILE="$secrets" PGSSLMODE=verify-full PGCONNECT_TIMEOUT=15
+export PGSSLROOTCERT="${PGSSLROOTCERT:-system}" PGOPTIONS="-c default_transaction_read_only=on"
 pg_dump --no-password --host="$TOVARIX_BACKUP_HOST" --port=5432 --username="$TOVARIX_BACKUP_USER" \
   --dbname=postgres --format=custom --no-owner --lock-wait-timeout=10s \
   | gpg --batch --yes --trust-model always --encrypt --recipient "$TOVARIX_BACKUP_RECIPIENT" --output "$partial"
