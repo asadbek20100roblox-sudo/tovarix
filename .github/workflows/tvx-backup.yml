@@ -44,6 +44,7 @@ jobs:
         env:
           TVX_DB_POOLER_HOST: ${{ secrets.TVX_DB_POOLER_HOST }}
           TVX_DB_PASSWORD: ${{ secrets.TVX_DB_PASSWORD }}
+          TVX_DB_USER: ${{ vars.TVX_DB_USER }}
           TVX_BACKUP_PASSPHRASE: ${{ secrets.TVX_BACKUP_PASSPHRASE }}
           TVX_BACKUP_STORAGE_SERVICE_ROLE: ${{ secrets.TVX_BACKUP_STORAGE_SERVICE_ROLE }}
 
@@ -61,3 +62,4 @@ jobs:
         env:
           TVX_DB_POOLER_HOST: ${{ secrets.TVX_DB_POOLER_HOST }}
           TVX_DB_PASSWORD: ${{ secrets.TVX_DB_PASSWORD }}
+          TVX_DB_USER: ${{ vars.TVX_DB_USER }}

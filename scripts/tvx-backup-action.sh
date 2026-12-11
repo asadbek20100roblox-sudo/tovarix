@@ -32,11 +32,17 @@ if [[ "$mode" != synthetic ]]; then
     if [[ -z "${TVX_DB_PASSWORD:-}" ]]; then echo 'Secret unavailable: TVX_DB_PASSWORD' >&3; fi
     exit 2
   fi
+  backup_user=${TVX_DB_USER:-postgres}
+  case "$backup_user" in
+    postgres|tvx_backup_reader) ;;
+    *) echo 'Unsupported Tvx backup login' >&3; exit 2 ;;
+  esac
+  pooler_user="$backup_user.$ref"
   [[ "$TVX_DB_POOLER_HOST" =~ ^aws-[0-9]+-[a-z0-9-]+\.pooler\.supabase\.com$ ]]
   [[ "$TVX_DB_PASSWORD" != *$'\n'* && "$TVX_DB_PASSWORD" != *$'\r'* ]]
   escaped=${TVX_DB_PASSWORD//\\/\\\\}
   escaped=${escaped//:/\\:}
-  printf '%s:5432:postgres:postgres.%s:%s\n' "$TVX_DB_POOLER_HOST" "$ref" "$escaped" > "$work/pgpass"
+  printf '%s:5432:postgres:%s:%s\n' "$TVX_DB_POOLER_HOST" "$pooler_user" "$escaped" > "$work/pgpass"
   unset TVX_DB_PASSWORD escaped
 fi
 
@@ -82,7 +88,7 @@ if [[ "$mode" != synthetic ]]; then
     docker run -i --rm --network host --user "$(id -u):$(id -g)" -v "$work/pgpass:/run/tvx-pgpass:ro" \
       -e PGPASSFILE=/run/tvx-pgpass -e PGSSLMODE=verify-full -e PGSSLROOTCERT=system -e PGCONNECT_TIMEOUT=15 \
       -e 'PGOPTIONS=-c default_transaction_read_only=on' "$image" "$tool" \
-      -h "$TVX_DB_POOLER_HOST" -p 5432 -U "postgres.$ref" -d postgres "$@"
+      -h "$TVX_DB_POOLER_HOST" -p 5432 -U "$pooler_user" -d postgres "$@"
   }
 fi
 
