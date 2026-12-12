@@ -1,0 +1,147 @@
+import { useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { authError } from './auth-error';
+import { Brand } from './AppNavigation';
+import { labels } from './labels';
+import type { Language } from './labels';
+import { PreviewCaptcha } from './PreviewCaptcha';
+import { previewCaptchaKey, previewSignup } from './preview-signup';
+
+const copy = {
+  uz: ['Ism', 'Familiya', 'Otasining ismi (ixtiyoriy)', 'Aloqa telefoni (tasdiqlanmagan)', 'Parolni takrorlang', 'Parolni tiklash', 'Tiklash havolasini so‘rash', 'Yangi parolni saqlash', 'Parollar mos emas', 'Agar hisob mavjud bo‘lsa, tiklash xati yuborish uchun so‘rov qabul qilindi.', 'Hisobga kirish', 'Sinov shartlari', 'Faqat test ma’lumotlari. Telefon aloqa uchun. Sinovda haqiqiy to‘lovlar amalga oshirilmaydi.', 'Sinov shartlarini qabul qilaman', 'Parol yangilandi'],
+  ru: ['Имя', 'Фамилия', 'Отчество (необязательно)', 'Контактный телефон (не подтверждён)', 'Повторите пароль', 'Восстановить пароль', 'Запросить ссылку', 'Сохранить новый пароль', 'Пароли не совпадают', 'Если аккаунт существует, запрос на отправку письма принят.', 'Вернуться ко входу', 'Условия пилота', 'Используйте только тестовые данные. Телефон служит для связи. В пилоте реальные платежи не проводятся.', 'Принимаю условия пилота', 'Пароль обновлён'],
+  en: ['First name', 'Last name', 'Middle name (optional)', 'Contact phone (unverified)', 'Repeat password', 'Reset password', 'Request reset link', 'Save new password', 'Passwords do not match', 'If the account exists, the email request has been accepted.', 'Back to sign in', 'Pilot terms', 'Use synthetic data only. The phone number is for contact. The pilot does not process real payments.', 'I accept the pilot terms', 'Password updated'],
+} as const;
+
+const verification = {
+  uz: ['Tasdiqlash xatini qayta yuborish', 'So‘rov qabul qilindi. Elektron pochtangizni tekshiring.', 'Havola eskirgan yoki yaroqsiz. Yangi havola so‘rang.', 'Xatlarni tekshirib, bir daqiqadan keyin qayta urinib ko‘ring.', 'Xat yuborilmadi. Keyinroq qayta urinib ko‘ring.'],
+  ru: ['Повторно отправить подтверждение', 'Запрос принят. Проверьте электронную почту.', 'Ссылка истекла или недействительна. Запросите новую.', 'Проверьте почту и повторите попытку через минуту.', 'Письмо не удалось отправить. Повторите попытку позже.'],
+  en: ['Resend confirmation', 'Request accepted. Check your email.', 'The link expired or is invalid. Request a new link.', 'Check your email and try again in one minute.', 'Unable to send the email. Try again later.'],
+} as const;
+
+function callbackFailure() {
+  const url = new URL(window.location.href);
+  return [url.searchParams, new URLSearchParams(url.hash.slice(1))].some(params => params.has('error_code') || params.has('error'));
+}
+
+export function AccountAccess({ client, lang, recovery, finishRecovery }: {
+  client: SupabaseClient; lang: Language; recovery: boolean; finishRecovery: () => void;
+}) {
+  const [registrationOpen, setRegistrationOpen] = useState(false);
+  useEffect(() => {
+    if (recovery) return;
+    let active = true;
+    void client.rpc(previewSignup?'preview_self_signup_open':'registration_open').then(result => {
+      if (active) setRegistrationOpen(result.data === true);
+    });
+    return () => { active = false; };
+  },[client,recovery]);
+  const [mode, setMode] = useState<'sign-in' | 'register' | 'reset' | 'resend'>('sign-in');
+  const sending = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
+  const [invalidLink, setInvalidLink] = useState(callbackFailure);
+  const [lastEmail, setLastEmail] = useState('');
+  const [retryAfter, setRetryAfter] = useState(0);
+  const [captcha, setCaptcha] = useState('');
+  const [challenge,setChallenge] = useState(0);
+  const t = copy[lang];
+  const l = labels[lang];
+  const registering = !recovery && registrationOpen && mode === 'register';
+  const resetting = !recovery && mode === 'reset';
+  const resending = !recovery && mode === 'resend';
+  const requiresCaptcha = Boolean(previewCaptchaKey && !recovery && !resending);
+  const previewCopy = ({
+    uz: ['Magazin nomi','Xavfsizlik tekshiruvini qayta boshlash','Ro‘yxatdan o‘tish hozircha mavjud emas','Akkaunt ochilmadi. Kirish yoki parolni tiklashni sinab ko‘ring.'],
+    ru: ['Название магазина','Повторить проверку безопасности','Регистрация сейчас недоступна','Не удалось открыть аккаунт. Попробуйте войти или восстановить пароль.'],
+    en: ['Shop name','Retry security check','Registration is currently unavailable','Could not open the account. Try signing in or resetting the password.'],
+  } as const)[lang];
+  const messages = verification[lang];
+  const callback = import.meta.env.VITE_TOVARIX_AUTH_REDIRECT_URL || window.location.origin + '/';
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (sending.current || (requiresCaptcha && !captcha)) return;
+    const data = new FormData(e.currentTarget);
+    const email = String(data.get('email') ?? '').trim();
+    const password = String(data.get('password') ?? '');
+    if ((registering || recovery) && password !== data.get('confirmation')) {
+      setStatus(t[8]);
+      return;
+    }
+    if ((resetting || resending) && Date.now() < retryAfter) {
+      setStatus(messages[3]);
+      return;
+    }
+    setInvalidLink(false);
+    setLastEmail(email);
+    sending.current = true;
+    setBusy(true);
+    setStatus('');
+    try {
+      if (recovery) {
+        const { error } = await client.auth.updateUser({ password });
+        if (error) setStatus(authError(error,lang));
+        else { setStatus(t[14]); finishRecovery(); }
+      } else if (resending) {
+        const { error } = await client.auth.resend({ type: 'signup', email, options: { emailRedirectTo: callback } });
+        setRetryAfter(Date.now() + 60_000);
+        setStatus(error ? (error.status === 429 ? messages[3] : messages[4]) : messages[1]);
+      } else if (resetting) {
+        const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: callback, captchaToken: captcha||undefined });
+        setRetryAfter(Date.now() + 60_000);
+        setStatus(previewSignup ? t[9] : error ? (error.status === 429 ? messages[3] : messages[4]) : t[9]);
+      } else if (registering) {
+        const { error, data: result } = await client.auth.signUp({ email, password, options: {
+          emailRedirectTo: callback,
+          captchaToken: captcha||undefined,
+          data: {
+            given_name: String(data.get('given_name')).trim(), family_name: String(data.get('family_name')).trim(),
+            middle_name: String(data.get('middle_name')).trim(), contact_phone: String(data.get('contact_phone')).trim(),
+            language: lang, terms_revision: 'pilot-v0.4',
+            ...(previewSignup ? {preview_shop:String(data.get('shop')).trim()} : {}),
+          },
+        } });
+        if (error) setStatus(previewSignup && ['email_exists','user_already_exists'].includes(error.code??'') ? previewCopy[3] : authError(error,lang));
+        else if (!result.session) setStatus(previewSignup?previewCopy[2]:l[37]);
+      } else {
+        const { error } = await client.auth.signInWithPassword({ email, password, options:{captchaToken:captcha||undefined} });
+        if (error) setStatus(authError(error,lang));
+      }
+    } catch { setStatus(messages[4]); } finally {
+      if(requiresCaptcha){setCaptcha('');setChallenge(value=>value+1);}
+      sending.current=false; setBusy(false);
+    }
+  }
+
+  const title = recovery ? t[7] : registering ? l[25] : resetting ? t[5] : resending ? messages[0] : l[24];
+  return <section className="auth-card page-enter">
+    <div className="auth-title"><Brand /><h1>{title}</h1></div>
+    <form key={title} onSubmit={e => void submit(e)}>
+      {registering && <>
+        {['given_name','family_name','middle_name'].map((name,i) => <input key={name} name={name} aria-label={t[i]} placeholder={t[i]} maxLength={80} required={i<2} />)}
+        {previewSignup&&<input name="shop" aria-label={previewCopy[0]} placeholder={previewCopy[0]} minLength={2} maxLength={100} required/>}
+        <input type="tel" name="contact_phone" aria-label={t[3]} placeholder={t[3]} pattern={previewSignup?'\\+998[1-9][0-9]{8}':'\\+[1-9][0-9]{7,14}'} required maxLength={16} />
+      </>}
+      {!recovery && <input name="email" defaultValue={lastEmail} type="email" placeholder="Email" aria-label="Email" autoComplete="email" required />}
+      {!resetting && !resending && <input name="password" type="password" placeholder={l[26]} aria-label={l[26]} autoComplete={registering || recovery ? 'new-password' : 'current-password'} minLength={8} required />}
+      {(registering || recovery) && <input name="confirmation" type="password" placeholder={t[4]} aria-label={t[4]} autoComplete="new-password" minLength={8} required />}
+      {registering && <>
+        <details><summary>{t[11]}</summary><p>{t[12]}</p></details>
+        <label className="permission"><input type="checkbox" required name="terms" />{t[13]}</label>
+      </>}
+      {requiresCaptcha&&<PreviewCaptcha key={mode+challenge} siteKey={previewCaptchaKey} onToken={setCaptcha} errorText={previewCopy[1]}/>}
+      <button className="primary-button" disabled={busy||(requiresCaptcha&&!captcha)}>{resetting ? t[6] : title}</button>
+    </form>
+    {invalidLink && <p role="alert">{messages[2]}</p>}
+    {status && <p role="status">{status}</p>}
+    {!recovery && <div className="controls">
+      {!previewSignup&&mode !== 'resend' && <button onClick={() => { setStatus(''); setMode('resend'); }}>{messages[0]}</button>}
+      {mode === 'sign-in' ? <>
+        {registrationOpen && <button onClick={() => { setStatus(''); setCaptcha(''); setMode('register'); }}>{l[25]}</button>}
+        <button onClick={() => { setStatus(''); setCaptcha(''); setMode('reset'); }}>{t[5]}</button>
+      </> : <button onClick={() => { setStatus(''); setCaptcha(''); setMode('sign-in'); }}>{t[10]}</button>}
+    </div>}
+  </section>;
+}

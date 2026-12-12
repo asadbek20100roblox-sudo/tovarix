@@ -1,0 +1,1374 @@
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import type { Session, SupabaseClient } from '@supabase/supabase-js';
+import { labels, languageNames } from './labels';
+import type { Language } from './labels';
+import { internalBarcode, saleTotal } from './commerce';
+import { collectByKey } from './keyset';
+import { canCorrectSale, checkoutConflict, importLegacySale, listSales, removeSale, replaceRejectedSale, saveSale } from './sale-queue';
+import { matchBarcode } from './barcode-lookup';
+import { receiptText } from './receipt-text';
+import { holdCart, readHeldCart, takeHeldCart } from './pos-draft';
+import { clearAccountCache } from './account-cache';
+import type { QueueEntry } from './sale-queue';
+import { Barcode, CheckCircle2, CreditCard, LogOut, Moon, Package, Plus, RotateCw, Search, ShoppingCart, Star, Sun, Wallet } from 'lucide-react';
+import { CustomerDebts, debtTitle } from './CustomerDebts';
+import { operationIntent, resolveIntent, operationDraft } from './operation-intent';
+import { AccountAccess } from './AccountAccess';
+import { previewSignup } from './preview-signup';
+import { AppNavigation, Brand } from './AppNavigation';
+import { CreditReturns } from './CreditReturns';
+import { toolAccess } from './navigation';
+import { Dashboard, dashboardCopy } from './Dashboard';
+import { HardwareDiagnostics } from './HardwareDiagnostics';
+import { SupportDesk } from './SupportDesk';
+import { plans } from './plans';
+import { ManualSubscriptions } from './ManualSubscriptions';
+import { TelegramSettings } from './TelegramSettings';
+import { CatalogImport } from './CatalogImport';
+import { PurchaseOrders } from './PurchaseOrders';
+import { OnboardingProgress } from './OnboardingProgress';
+import { CustomerProfile } from './CustomerProfile';
+import { InventoryLots } from './InventoryLots';
+import { LoyaltySettings } from './LoyaltySettings';
+import type { Loyalty } from './LoyaltySettings';
+import { previousReportPeriod, reportPeriod, tashkentDate } from './report-period';
+
+const AIChat = lazy(() => import('./AIChat').then(module => ({ default: module.AIChat })));
+
+type Named = { id: string; name: string };
+type Product = Named & { barcode: string; price: number; cost: number | null; attributes: Record<string, string> };
+type Stock = { product_id: string; quantity: number };
+type Item = { product_id: string; name: string; quantity: number; price: number; weighted?: boolean; partial_returnable?: boolean };
+type Sale = { operator_id?: string; cash?:number;card?:number;credit?: boolean; id: string; total: number; cost: number | null; created_at: string; items: Item[]; sale_returns?: { sale_id: string } | null; partial_returns?: { product_id: string; quantity: number; total: number }[] };
+type Report = {
+  totals: { sales: number; revenue: number; profit: number | null; cash: number; card: number };
+  branches: { id: string; name: string; sales: number; revenue: number }[];
+  operators: { operator_id: string; sales: number; revenue: number }[];
+  popular: { id: string; name: string; units: number }[];
+  slow: { id: string; name: string; units: number }[];
+};
+type Billing = {
+  plan: string; paid_until: string | null; trial_until: string | null; trial_started_at: string | null;
+  payments: { amount_uzs: number; captured_at: string; provider: string; plan: string }[];
+};
+type Expense = { id: string; amount: number; description: string };
+type ShiftSummary = { expected_cash: number | null; closing_cash: number; cash_variance: number | null };
+type Shift = { id: string; opening_cash: number; opened_at: string };
+type Snapshot = { products: Product[]; stock: Stock[]; sales: Sale[] };
+const extra = {
+  uz: ['Mijozlar', 'Yetkazib beruvchilar', 'Xodimlar', 'Telefon', 'Boshqa filialga o‘tkazish', 'Miqdor', 'Xodim UUID', 'Vakolatlar', 'Xodimni o‘chirish'],
+  ru: ['Клиенты', 'Поставщики', 'Сотрудники', 'Телефон', 'Перемещение в филиал', 'Количество', 'UUID сотрудника', 'Права', 'Удалить сотрудника'],
+  en: ['Customers', 'Suppliers', 'Staff', 'Phone', 'Transfer to location', 'Quantity', 'Employee UUID', 'Permissions', 'Remove employee'],
+} as const;
+const attributeNames = {
+  uz: ['O‘lcham', 'Rang', 'Partiya', 'Yaroqlilik muddati', 'Seriya raqami', 'Kafolat', 'O‘lchov birligi', 'Toifa'],
+  ru: ['Размер', 'Цвет', 'Партия', 'Срок годности', 'Серийный номер', 'Гарантия', 'Единица измерения', 'Категория'],
+  en: ['Size', 'Color', 'Batch', 'Expires', 'Serial number', 'Warranty', 'Unit of measure', 'Category'],
+} as const;
+const attributeKeys = ['size','color','batch','expiry','serial','warranty','unit','category'] as const;
+const permissions = ['sell','discount','inventory','catalog','stores','analytics','audit','staff','supplier','customer','ai','returns','cost','profit'];
+type Purchase = { id: string; product_id: string; quantity: number; total_uzs: number | null; reference: string };
+type Contact = Named & { phone: string | null };
+type Staff = { user_id: string; role: string; permissions: string[]; store_scope: string[] | null; display_name: string | null; blocked_at: string | null };
+const empty: Snapshot = { products: [], stock: [], sales: [] };
+const explain = (error: unknown) => error && typeof error === 'object' && 'message' in error
+  ? String(error.message) : String(error);
+
+function withoutFinancialData(data: Snapshot): Snapshot {
+  return {
+    stock: data.stock,
+    products: data.products.map(product => ({ ...product, cost: null })),
+    sales: data.sales.map(sale => ({
+      id: sale.id, total: sale.total, created_at: sale.created_at, cost: null, sale_returns: sale.sale_returns,
+      items: sale.items.map(item => ({
+        product_id: item.product_id, name: item.name, quantity: item.quantity, price: item.price, weighted: item.weighted,
+        partial_returnable: item.partial_returnable === true || 'unit_cost' in item,
+      })),
+      partial_returns: sale.partial_returns?.map(item => ({ product_id: item.product_id, quantity: item.quantity, total: item.total })),
+    })),
+  };
+}
+
+function load<T>(key: string, fallback: T): T {
+  try { return JSON.parse(localStorage.getItem(key) ?? 'null') ?? fallback; }
+  catch { return fallback; }
+}
+
+export function Workspace({ client }: { client: SupabaseClient }) {
+  const [session, setSession] = useState<Session | null>();
+  const activeUser = useRef<string | null>(null);
+  const [recovering, setRecovering] = useState(false);
+  const [lang, setLang] = useState<Language>(() => {
+    const value = localStorage.getItem('tovarix.language');
+    return value === 'ru' || value === 'en' ? value : 'uz';
+  });
+  const [dark, setDark] = useState(() => localStorage.getItem('tovarix.theme') === 'dark');
+  const [status, setStatus] = useState('');
+  const [setup, setSetup] = useState<{ uid:string; failed:boolean }>();
+  const [setupRetry,setSetupRetry]=useState(0);
+  const uid=session?.user.id;
+  const resumeSetup=({
+    uz:'Magazinni tayyorlashda xato. Qayta urinib ko‘ring.',
+    ru:'Не удалось создать магазин. Повторите попытку.',
+    en:'Shop setup did not finish. Try again.',
+  } as const)[lang];
+  const t = labels[lang];
+  useEffect(() => {
+    if (!previewSignup && session?.user.user_metadata.terms_revision === 'pilot-v0.4') {
+      void client.rpc('complete_profile').then(result => { if (result.error) setStatus(result.error.message); });
+    }
+  }, [client, session?.user.id, session?.user.user_metadata.terms_revision]);
+  useEffect(()=>{
+    if (!previewSignup || !uid) return;
+    let active=true;
+    void (async()=>{
+      try {
+        const {error}=await client.rpc('finish_preview_signup');
+        if(active)setSetup({uid,failed:Boolean(error)});
+      } catch {if(active)setSetup({uid,failed:true});}
+    })();
+    return ()=>{active=false;};
+  },[client,uid,setupRetry]);
+  useEffect(() => {
+    const { data } = client.auth.onAuthStateChange((event, next) => {
+      if (activeUser.current && activeUser.current !== (next?.user.id ?? null)) {
+        try { clearAccountCache(localStorage, activeUser.current); } catch { /* Auth state still changes without storage. */ }
+      }
+      activeUser.current = next?.user.id ?? null;
+      if (event === 'PASSWORD_RECOVERY') setRecovering(true);
+      if (event === 'SIGNED_OUT') setRecovering(false);
+      setSession(next);
+    });
+    return () => data.subscription.unsubscribe();
+  }, [client]);
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    localStorage.setItem('tovarix.language', lang);
+    localStorage.setItem('tovarix.theme', dark ? 'dark' : 'light');
+  }, [lang, dark]);
+
+  return <main className={'workspace ' + (dark ? 'dark' : 'light')}>
+    <header className="brand-strip"><Brand />
+      <div className="controls">
+        <select aria-label="Language" value={lang} onChange={e => setLang(e.target.value as Language)}>
+          {Object.entries(languageNames).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        </select>
+        <button className="icon-button" aria-label={t[38]} aria-pressed={dark} onClick={() => setDark(!dark)}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
+        {session && <button className="icon-button" aria-label={t[23]} onClick={async () => {
+          const { error } = await client.auth.signOut({ scope: 'local' });
+          if (error) setStatus(error.message);
+        }}><LogOut size={17} /></button>}
+      </div>
+    </header>
+    {status && <p role="status">{status}</p>}
+    {session === undefined && <div className="loading-skeleton" aria-busy="true" /> }
+    {(session === null || recovering) && <AccountAccess client={client} lang={lang} recovery={recovering} finishRecovery={() => setRecovering(false)} />}
+    {session && !recovering && new URLSearchParams(location.search).get('mode') === 'platform' && <SupportDesk key={session.user.id} client={client} lang={lang} />}
+    {session && !recovering && new URLSearchParams(location.search).get('mode') !== 'platform' &&
+      (previewSignup && (setup?.uid!==uid || setup?.failed)
+        ? setup?.uid===uid && setup?.failed
+          ? <button onClick={()=>{setSetup(undefined);setSetupRetry(value=>value+1);}}>{resumeSetup}</button>
+          : <div className="loading-skeleton" aria-busy="true"/>
+        : <BusinessPicker key={session.user.id} client={client} user={session.user.id} profile={typeof session.user.user_metadata.full_name === 'string' && session.user.user_metadata.full_name.trim() || session.user.email || session.user.id} lang={lang} />)}
+  </main>;
+}
+
+function BusinessPicker({ client, user, lang, profile }: { client: SupabaseClient; user: string; lang: Language; profile: string }) {
+  const creating = useRef(false);
+  const [createBusy, setCreateBusy] = useState(false);
+  const onboardingKey = 'tovarix.onboarding.' + user;
+  const [onboardingDraft] = useState(() => operationDraft<Record<string,string>>(onboardingKey));
+  const selectionKey = 'tovarix.cache.' + user + '.selection';
+  const [preferred] = useState(() => load<{ business?: string; store?: string }>(selectionKey, {}));
+  const [businesses, setBusinesses] = useState<(Named & { owner_id?: string })[]>(() => load('tovarix.cache.' + user + '.businesses', []));
+  const [business, setBusiness] = useState(() => businesses.find(item => item.id === preferred.business)?.id ?? businesses[0]?.id ?? '');
+  const [stores, setStores] = useState<Named[]>(() => load('tovarix.cache.' + user + '.stores.' + business, []));
+  const [store, setStore] = useState(() => stores.find(item => item.id === preferred.store)?.id ?? stores[0]?.id ?? '');
+  useEffect(() => {
+    if (!business || !store) return;
+    try { localStorage.setItem(selectionKey, JSON.stringify({ business, store })); } catch { /* Optional preference. */ }
+  }, [business, store, selectionKey]);
+  const [error, setError] = useState('');
+  const [revision, refresh] = useState(0);
+  const [membership, setMembership] = useState<{ business: string; role: string; name: string | null; permissions: string[]; scoped: boolean } | null>(null);
+  useEffect(() => {
+    if (!business) return;
+    let active = true;
+    const cachedSell='tovarix.checkout-access.'+user+'.'+business;
+    const refreshMember=()=>{
+      if(!navigator.onLine){
+        setMembership(current=>current?.business===business ? current : load(cachedSell,false)
+          ? {business,role:'cashier',name:null,permissions:['sell'],scoped:true} : null);
+        return;
+      }
+      void client.from('members').select('role,display_name,permissions,store_scope,blocked_at').eq('business_id',business).eq('user_id',user).maybeSingle()
+        .then(result=>{
+          if(!active)return;
+          const row=result.data;
+          const member=row&&!row.blocked_at
+            ? {business,role:row.role,name:row.display_name,permissions:row.permissions??[],scoped:row.store_scope!==null} : null;
+          setMembership(member);
+          if(!result.error)try{localStorage.setItem(cachedSell,JSON.stringify(member?.permissions.includes('sell')??false));}catch{/* Optional storage. */}
+        });
+    };
+    refreshMember();
+    window.addEventListener('online',refreshMember);
+    return () => { active=false;window.removeEventListener('online',refreshMember); };
+  }, [business, client, user]);
+  const t = labels[lang];
+
+  useEffect(() => {
+    let active = true;
+    void client.from('businesses').select('id,name,owner_id').order('name').then(result => {
+      if (!active) return;
+      if (result.error) setError(result.error.message);
+      else {
+        setBusinesses(result.data);
+        try { localStorage.setItem('tovarix.cache.' + user + '.businesses', JSON.stringify(result.data)); } catch { /* Storage quota. */ }
+        setBusiness(old => result.data.some(b => b.id === old) ? old : result.data[0]?.id ?? '');
+      }
+    });
+    return () => { active = false; };
+  }, [client, revision, user]);
+
+  useEffect(() => {
+    if (!business) return;
+    let active = true;
+    void client.from('stores').select('id,name').eq('business_id', business).order('name').then(result => {
+      if (!active) return;
+      if (result.error) setError(result.error.message);
+      else {
+        setStores(result.data);
+        try { localStorage.setItem('tovarix.cache.' + user + '.stores.' + business, JSON.stringify(result.data)); } catch { /* Storage quota. */ }
+        setStore(old => result.data.some(s => s.id === old) ? old : result.data[0]?.id ?? '');
+      }
+    });
+    return () => { active = false; };
+  }, [business, client, revision, user]);
+
+  async function create(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const data = new FormData(form);
+    if (creating.current) return;
+    if (!navigator.onLine) { setError(({uz:'Internetga ulaning.',ru:'Подключитесь к интернету.',en:'Connect to the internet.'})[lang]); return; }
+    creating.current = true; setCreateBusy(true); setError('');
+    try {
+      const payload = {
+        p_name: String(data.get('name')), p_store: String(data.get('store')), p_type: String(data.get('businessType')),
+        p_address: String(data.get('businessAddress')), p_unit: String(data.get('unit')), p_register: String(data.get('register')),
+      };
+      const request = operationIntent(onboardingKey,payload);
+      const { error } = await client.rpc('onboard_business', { ...payload, p_request: request });
+      resolveIntent(onboardingKey,error);
+      if (error) throw error;
+      form.reset(); refresh(n => n + 1);
+    } catch {
+      setError(({uz:'Korxona yaratilmadi yoki natija tasdiqlanmadi. Avvalgi ma’lumotlarni o‘zgartirmasdan qayta urinib ko‘ring.',ru:'Создание не подтверждено. Повторите запрос с прежними данными.',en:'Creation was not confirmed. Retry with the original details.'})[lang]);
+    } finally { creating.current = false; setCreateBusy(false); }
+  }
+
+  const businessTypes = ['supermarket','grocery','electronics','apparel','wholesale','construction','auto','cosmetics','pharmacy','other'];
+  const orgCopy = {
+    uz: ['Manzil','Biznes turi','O‘lchov birligi','Kassa nomi','Supermarket','Oziq-ovqat do‘koni','Elektronika','Kiyim va poyabzal','Ulgurji savdo','Qurilish mollari','Avto ehtiyot qismlar','Kosmetika','Dorixona','Boshqa','Dona','kg','l','m'],
+    ru: ['Адрес','Тип бизнеса','Единица измерения','Название кассы','Супермаркет','Продуктовый магазин','Электроника','Одежда и обувь','Оптовая торговля','Стройматериалы','Автозапчасти','Косметика','Аптека','Другой','Штука','кг','л','м'],
+    en: ['Address','Business type','Unit of measure','Register name','Supermarket','Grocery','Electronics','Clothing and footwear','Wholesale','Construction supplies','Auto parts','Cosmetics','Pharmacy','Other','Piece','kg','L','m'],
+  }[lang];
+  const owner = businesses.some(item => item.id === business && item.owner_id === user);
+  const roleKey = owner ? 'owner' : membership?.business === business ? membership.role : null;
+  const roles = {
+    uz: { owner: 'Egasi', admin: 'Administrator', accountant: 'Hisobchi', cashier: 'Kassir', manager: 'Boshqaruvchi', warehouse: 'Omborchi' },
+    ru: { owner: 'Владелец', admin: 'Администратор', accountant: 'Бухгалтер', cashier: 'Кассир', manager: 'Управляющий', warehouse: 'Кладовщик' },
+    en: { owner: 'Owner', admin: 'Administrator', accountant: 'Accountant', cashier: 'Cashier', manager: 'Manager', warehouse: 'Warehouse' },
+  }[lang];
+  const role = roleKey ? roles[roleKey as keyof typeof roles] : undefined;
+
+  return <>
+    {error && <p role="alert">{error}</p>}
+    <div className="controls branch-filters">
+      <label>{t[6]} <select value={business} onChange={e => {
+        setStore(''); setStores([]); setBusiness(e.target.value);
+      }}>
+        {businesses.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+      </select></label>
+      <label>{t[7]} <select value={store} onChange={e => setStore(e.target.value)}>
+        {stores.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+      </select></label>
+      <button className="icon-button" aria-label={t[42]} onClick={() => refresh(n => n + 1)}><RotateCw size={17} /></button>
+    </div>
+    {business && store && <Operations key={business + store} {...{ client, user, business, store, stores, lang, refresh, businessName: businesses.find(item=>item.id===business)?.name ?? '', profile: membership?.business === business && membership.name || profile, role, owner }} member={membership?.business===business ? membership : null} />}
+    <details><summary>{t[27]}</summary><form onSubmit={e => void create(e)}>
+      <input name="name" defaultValue={onboardingDraft?.p_name} aria-label={t[6]} placeholder={t[6]} required maxLength={200} />
+      <input name="store" defaultValue={onboardingDraft?.p_store} aria-label={t[7]} placeholder={t[7]} required maxLength={200} />
+      <input name="businessAddress" defaultValue={onboardingDraft?.p_address} maxLength={250} aria-label={orgCopy[0]} placeholder={orgCopy[0]} />
+      <select name="businessType" aria-label={orgCopy[1]} defaultValue={onboardingDraft?.p_type ?? "other"}>
+        {businessTypes.map((type,index) => <option key={type} value={type}>{orgCopy[4 + index]}</option>)}
+      </select>
+      <select name="unit" aria-label={orgCopy[2]} defaultValue={onboardingDraft?.p_unit ?? "piece"}>
+        {['piece','kg','l','m'].map((unit,index) => <option key={unit} value={unit}>{orgCopy[14 + index]}</option>)}
+      </select>
+      <input name="register" defaultValue={onboardingDraft?.p_register} maxLength={100} aria-label={orgCopy[3]} placeholder={orgCopy[3]} />
+      <button disabled={createBusy} aria-busy={createBusy}>{t[27]}</button>
+    </form></details>
+  </>;
+}
+
+function Operations({ client, user, business, store, stores, lang, refresh, businessName, profile, role, owner, member }: {
+  client: SupabaseClient; user: string; business: string; store: string; stores: Named[];
+  businessName: string; profile: string; role?: string; owner: boolean; member: {permissions:string[];scoped:boolean}|null;
+  lang: Language; refresh: (update: (n: number) => number) => void;
+}) {
+  const scope = [user, business, store].join('.');
+  const favoritesKey = 'tovarix.cache.' + scope + '.favorites';
+  const [favorites, setFavorites] = useState(() => load<string[]>(favoritesKey, []));
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [category, setCategory] = useState('');
+  const [confirmedSale, setConfirmedSale] = useState<string>();
+  useEffect(() => {
+    if (!confirmedSale) return;
+    const timer = window.setTimeout(() => setConfirmedSale(undefined), 4500);
+    return () => window.clearTimeout(timer);
+  }, [confirmedSale]);
+  function toggleFavorite(id: string) {
+    const next = favorites.includes(id) ? favorites.filter(value => value !== id) : [...favorites, id];
+    setFavorites(next);
+    try { localStorage.setItem(favoritesKey, JSON.stringify(next)); } catch { /* Still available in this session. */ }
+  }
+  const legacyCacheKey = 'tovarix.cache.' + scope;
+  const cacheKey = legacyCacheKey + '.v041';
+  const [finance, setFinance] = useState({ cost: false, profit: false });
+  useEffect(() => {
+    try {
+      const legacy = load<Snapshot | null>(legacyCacheKey, null);
+      if (legacy && !localStorage.getItem(cacheKey)) localStorage.setItem(cacheKey, JSON.stringify(withoutFinancialData(legacy)));
+      localStorage.removeItem(legacyCacheKey);
+    } catch { /* Optional storage. */ }
+  }, [legacyCacheKey, cacheKey]);
+  const outboxKey = 'tovarix.outbox.' + scope;
+  const [snapshot, setSnapshot] = useState(() => {
+    try { return withoutFinancialData(load(cacheKey, load(legacyCacheKey, empty))); }
+    catch { return empty; }
+  });
+  const [queue, setQueue] = useState<QueueEntry[]>([]);
+  const [queueReady, setQueueReady] = useState(false);
+  const [syncState, setSyncState] = useState<'idle' | 'syncing' | 'error'>('idle');
+  const [online, setOnline] = useState(navigator.onLine);
+  const [tab, setTab] = useState(0);
+  const [visited,setVisited]=useState([0]);
+  const [features,setFeatures]=useState<{purchases:boolean;expenses:boolean;suppliers:boolean}>();
+  useEffect(()=>{
+    let active=true;
+    void client.rpc('workspace_features',{p_business:business}).then(result=>{
+      if(active&&!result.error)setFeatures(result.data);
+    });
+    return ()=>{active=false;};
+  },[client,business]);
+  const [period, setPeriod] = useState(1);
+  const [cashOverview, setCashOverview] = useState<{ expenses: number; cash: number | null } | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const checkoutSubmitting = useRef(false);
+  const sending = useRef(false);
+  const [revision, reload] = useState(0);
+  const [shift, setShift] = useState<Shift | null>(null);
+  const [query, setQuery] = useState('');
+  const [catalogPage, setCatalogPage] = useState(0);
+  const [barcode, setBarcode] = useState('');
+  const [cart, setCart] = useState<Record<string, number>>({});
+  const heldKey = 'tovarix.cache.' + scope + '.held-cart';
+  const [heldCart, setHeldCart] = useState(() => readHeldCart(localStorage, heldKey));
+  const [draftError, setDraftError] = useState(false);
+  const draftText = {
+    uz: ['Savatni saqlash', 'Savatni qaytarish', 'Saqlangan savatni o‘chirish', 'Savatni tiklab bo‘lmadi. Katalogni va qoldiqlarni tekshiring.', 'Faqat mahsulotlar va miqdorlar saqlanadi.'],
+    ru: ['Отложить корзину', 'Вернуть корзину', 'Удалить отложенную корзину', 'Не удалось восстановить корзину. Проверьте каталог и остатки.', 'Сохраняются товары и количество.'],
+    en: ['Hold cart', 'Restore held cart', 'Discard held cart', 'Could not restore the cart. Check the catalogue and stock.', 'Only items and quantities are saved.'],
+  }[lang];
+  const [discount, setDiscount] = useState(0);
+  const [card, setCard] = useState(0);
+  const [onAccount,setOnAccount]=useState(false);
+  const [creditTender,setCreditTender]=useState(0);
+  const [loyaltyCustomer,setLoyaltyCustomer]=useState('');
+  const [loyalty,setLoyalty]=useState<Loyalty>();
+  const [points,setPoints]=useState(0);
+  useEffect(()=>{
+    if (tab!==1) return;
+    let active=true;
+    setLoyalty(undefined);
+    void client.rpc('loyalty_profile',{p_business:business,p_customer:loyaltyCustomer||null}).then(result=>{
+      if (active && !result.error) setLoyalty(result.data);
+    });
+    return ()=>{active=false;};
+  },[client,business,tab,loyaltyCustomer]);
+  const [debtor,setDebtor]=useState('');
+  const [due,setDue]=useState('');
+  const creditLabel={uz:'Qarzga sotish',ru:'Продажа в долг',en:'Sell on account'}[lang];
+  const [scanning, setScanning] = useState(false);
+  const video = useRef<HTMLVideoElement>(null);
+  const [receipt, setReceipt] = useState<Sale | null>(null);
+  const [receiptFeedback, setReceiptFeedback] = useState<{ id: string; copied: boolean }>();
+  const receiptTools = {
+    uz: ['Elektron chek', 'PDF / chop etish', 'Chek nusxalandi', 'Chek yuborilmadi. PDF yoki chop etishni sinab ko‘ring.', 'Chekni yopish'],
+    ru: ['Электронный чек', 'PDF / печать', 'Чек скопирован', 'Не удалось отправить чек. Используйте PDF или печать.', 'Закрыть чек'],
+    en: ['Share receipt', 'PDF / Print', 'Receipt copied', 'Could not share receipt. Use PDF or print.', 'Close receipt'],
+  }[lang];
+  const [label, setLabel] = useState<(Product & { image: string }) | null>(null);
+  const [customers,setCustomers]=useState<Contact[]>([]);
+  const [suppliers,setSuppliers]=useState<Contact[]>([]);
+  const [checkoutCustomers,setCheckoutCustomers]=useState<Contact[]>([]);
+  const [staff, setStaff] = useState<Staff[]>([]);
+  const [purchases, setPurchases] = useState<Purchase[]>([]);
+  const purchaseSending=useRef(false);
+  const [purchaseDraft] = useState(() => operationDraft<{p_supplier:string;p_reference:string;p_lines:{product_id:string;quantity:number;total:number}[];p_due:string;p_paid:number;p_method:string}>('tovarix.purchase-request.beta.'+scope));
+  const [expenseDraft] = useState(() => operationDraft<{p_amount:number;p_description:string;p_method:string}>('tovarix.expense-request.'+scope));
+  const [purchaseRows, setPurchaseRows] = useState(purchaseDraft?.p_lines.length ?? 1);
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [shiftSummary, setShiftSummary] = useState<ShiftSummary | null>(null);
+  const [billing, setBilling] = useState<Billing | null>(null);
+  const [announcements,setAnnouncements]=useState<{id:string;title:string;message:string}[]>([]);
+  useEffect(()=>{
+    let active=true;
+    void client.rpc('platform_announcements').then(result=>{if(active&&!result.error)setAnnouncements(result.data??[]);});
+    return ()=>{active=false;};
+  },[client]);
+  const [report, setReport] = useState<Report | null>(null);
+  const [previousReport, setPreviousReport] = useState<Report | null>(null);
+  const [reportPreset, setReportPreset] = useState<'today'|'yesterday'|'week'|'month'|'custom'>('week');
+  const [reportStart, setReportStart] = useState(tashkentDate);
+  const [reportEnd, setReportEnd] = useState(tashkentDate);
+  const selectedReportPeriod=reportPeriod(reportPreset,reportStart,reportEnd);
+  const reportFrom=selectedReportPeriod?.from, reportUntil=selectedReportPeriod?.until;
+  const reportText={
+    uz:['Davr','Bugun','Kecha','7 kun','30 kun','Boshqa davr','Boshlanish','Oxiri','Davrni tekshiring (1–93 kun)','Yuklanmoqda','O‘rtacha chek'],
+    ru:['Период','Сегодня','Вчера','7 дней','30 дней','Другой период','Начало','Конец','Проверьте период (1–93 дня)','Загрузка','Средний чек'],
+    en:['Period','Today','Yesterday','7 days','30 days','Custom period','Start','End','Check the period (1–93 days)','Loading','Average receipt'],
+  }[lang];
+  const x = extra[lang];
+  const lifecycle = {
+    uz: ['Smenani ochish','Smenani yopish','Kassadagi naqd','To‘liq qaytarish','Qaytarilgan','Kam qoldiq','Excel yuklash','Excel saqlash'],
+    ru: ['Открыть смену','Закрыть смену','Наличные в кассе','Полный возврат','Возвращён','Низкий остаток','Импорт Excel','Экспорт Excel'],
+    en: ['Open shift','Close shift','Cash in drawer','Full return','Returned','Low stock','Import Excel','Export Excel'],
+  }[lang];
+  const [width, setWidth] = useState(80);
+  const management = {
+    uz: ['Xaridlar','Tahlil','Moliya','Yordam','Hujjat raqami','Xarid summasi','Yetkazib beruvchisiz','Tovar bo‘yicha savdo','Marja','Oxirgi 7 kun','Oldingi 7 kun','Qo‘llab-quvvatlash uchun korxona egasiga yoki PixelForge UZ vakiliga murojaat qiling.'],
+    ru: ['Закупки','Аналитика','Финансы','Поддержка','Номер документа','Сумма закупки','Без поставщика','Продажи по товарам','Маржа','Последние 7 дней','Предыдущие 7 дней','Для поддержки обратитесь к владельцу предприятия или представителю PixelForge UZ.'],
+    en: ['Purchases','Analytics','Finance','Support','Document reference','Purchase amount','No supplier','Sales by product','Margin','Last 7 days','Previous 7 days','For support, contact the business owner or your PixelForge UZ representative.'],
+  }[lang];
+  const t = labels[lang];
+  const money = (value: number | null) => value === null ? '—' : new Intl.NumberFormat(lang, { style: 'currency', currency: 'UZS', maximumFractionDigits: 0 }).format(value);
+
+  useEffect(() => {
+    let active = true;
+    const abort=new AbortController();
+    const products=collectByKey<Product>(after=>{
+      let request=client.from('catalog_access').select('id,name,barcode,price,cost,attributes')
+        .eq('business_id',business).order('id').limit(500).abortSignal(abort.signal);
+      if(after)request=request.gt('id',after);
+      return request;
+    },row=>row.id,abort.signal);
+    const branchStock=collectByKey<Stock>(after=>{
+      let request=client.from('stock').select('product_id,quantity')
+        .eq('business_id',business).eq('store_id',store).order('product_id').limit(500).abortSignal(abort.signal);
+      if(after)request=request.gt('product_id',after);
+      return request;
+    },row=>row.product_id,abort.signal);
+    void Promise.all([
+      products,branchStock,
+      client.from('sales_access').select('id,total,cost,created_at,items,credit,cash,card,operator_id,sale_returns(sale_id),partial_returns(product_id,quantity,total)').eq('business_id', business).eq('store_id', store).order('created_at', { ascending: false }).limit(250),
+      client.rpc('financial_access', { p_business: business }),
+      client.from('shifts').select('id,opening_cash,opened_at').eq('business_id', business).eq('store_id', store).eq('operator_id', user).is('closed_at', null).maybeSingle(),
+    ]).then(([products, stock, sales, access, shifts]) => {
+      if (!active) return;
+      const issue = sales.error ?? access.error ?? shifts.error;
+      if (issue) { setError(issue.message); return; }
+      setShift(shifts.data);
+      setFinance(access.data ?? { cost: false, profit: false });
+      const records: Sale[] = (sales.data ?? []).map(row => {
+        const returns = row.sale_returns;
+        return { ...row, sale_returns: Array.isArray(returns) ? returns[0] ?? null : returns };
+      });
+      const data = { products: products.sort((a,b)=>a.name.localeCompare(b.name)), stock, sales: records };
+      setSnapshot(data);
+      try { localStorage.setItem(cacheKey, JSON.stringify(withoutFinancialData(data))); }
+      catch { /* Online data remains usable when browser storage is full. */ }
+    }).catch(err=>{if(active)setError(explain(err));});
+    return () => { active = false; abort.abort(); };
+  }, [client, business, store, user, cacheKey, revision]);
+
+  useEffect(() => {
+    let active = true;
+    if (tab === 1 || tab === 6 || tab === 7 || tab === 10) {
+      void client.from('contacts').select('id,name,phone').eq('business_id', business).eq('kind', tab === 1 || tab === 6 ? 'customer' : 'supplier').order('name')
+        .then(result => { if (active) { (tab===1?setCheckoutCustomers:tab===6?setCustomers:setSuppliers)(result.data ?? []); if (result.error) setError(result.error.message); } });
+    }
+    if (tab === 10) {
+      void client.from('purchase_access').select('id,product_id,quantity,total_uzs,reference').eq('business_id', business)
+        .eq('store_id', store).order('created_at', { ascending: false }).limit(250)
+        .then(result => { if (active) { setPurchases(result.data ?? []); if (result.error) setError(result.error.message); } });
+    }
+    if (tab === 12) {
+      void client.from('expenses').select('id,amount,description').eq('business_id', business).eq('store_id', store)
+        .order('created_at', { ascending: false }).limit(50).then(result => { if (active) setExpenses(result.data ?? []); });
+    }
+    if (tab === 1) {
+      void client.from('shifts').select('expected_cash,closing_cash,cash_variance')
+        .eq('business_id', business).eq('store_id', store).eq('operator_id', user)
+        .not('closed_at', 'is', null).order('closed_at', { ascending: false }).limit(1).maybeSingle()
+        .then(result => { if (active) setShiftSummary(result.data); });
+    }
+    if (tab === 5) {
+      void client.rpc('billing_overview', { p_business: business }).then(result => {
+        if (active) setBilling(result.data);
+      });
+    }
+    if (tab === 11 || tab === 12 || (tab === 8 && owner)) {
+      setReport(null); setPreviousReport(null);
+      const selected=tab===8?reportPeriod('week','',''):reportFrom&&reportUntil?{from:reportFrom,until:reportUntil}:null;
+      if (selected) {
+        const previous=previousReportPeriod(selected);
+        void Promise.all([
+          client.rpc('sales_report', { p_business: business, p_from: selected.from, p_until: selected.until }),
+          client.rpc('sales_report', { p_business: business, p_from: previous.from, p_until: previous.until }),
+      ]).then(([current, previous]) => {
+        if (!active) return;
+        setReport(current.data);
+        setPreviousReport(previous.data);
+        const error = current.error ?? previous.error;
+        if (error) setError(error.message);
+        });
+      }
+    }
+    if (tab === 8) {
+      void client.from('members').select('user_id,role,permissions,store_scope,display_name,blocked_at').eq('business_id', business)
+        .then(result => { if (active) { setStaff(result.data ?? []); if (result.error) setError(result.error.message); } });
+    }
+    return () => { active = false; };
+  }, [tab, business, store, client, revision, user, owner, reportFrom, reportUntil]);
+
+  async function makeLabel(product: Product) {
+    try {
+      const { renderBarcode } = await import('./barcode-label');
+      const canvas = document.createElement('canvas');
+      renderBarcode(canvas, product.barcode);
+      setReceipt(null);
+      setLabel({ ...product, image: canvas.toDataURL('image/png') });
+    } catch (err) { setError(explain(err)); }
+  }
+
+  useEffect(() => {
+    if (tab !== 0 || !owner) return;
+    let active = true;
+    setCashOverview(null);
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(start);
+    end.setDate(end.getDate() + 1);
+    start.setDate(start.getDate() - period + 1);
+    void client.rpc('dashboard_cash', { p_business: business, p_store: store, p_from: start.toISOString(), p_until: end.toISOString() })
+      .then(result => { if (active && !result.error) setCashOverview(result.data); });
+    return () => { active = false; };
+  }, [tab, owner, period, business, store, client, revision]);
+
+  const inventory = new Map(snapshot.stock.map(item => [item.product_id, Number(item.quantity)]));
+  const quantity = (id: string) => inventory.get(id) ?? 0;
+  const categories = [...new Set(snapshot.products.map(p => p.attributes?.category)
+    .filter((value): value is string => typeof value === 'string' && Boolean(value)))].sort((a, b) => a.localeCompare(b, lang));
+  const activeCategory = categories.includes(category) ? category : '';
+  const matchingProducts = snapshot.products.filter(p => (p.name + ' ' + p.barcode).toLowerCase().includes(query.trim().toLowerCase())
+    && (tab !== 1 || ((!favoritesOnly || favorites.includes(p.id)) && (!activeCategory || p.attributes?.category === activeCategory))));
+  const lastCatalogPage = Math.max(0, Math.ceil(matchingProducts.length / 30) - 1);
+  const shownCatalogPage = Math.min(catalogPage, lastCatalogPage);
+  const selected = snapshot.products.filter(p => cart[p.id] > 0);
+  const lines = selected.map(p => ({ product_id: p.id, quantity: cart[p.id], expected_price: p.price, operator_id: user }));
+  const spendingPoints = !onAccount && Boolean(loyaltyCustomer);
+  const rewardDiscount = spendingPoints && loyalty?.enabled ? points * loyalty.value : 0;
+  const loyaltyReady = !spendingPoints || (online && loyalty?.enabled && Number.isSafeInteger(points)
+    && points>=0 && (points===0 || BigInt(points)<=BigInt(loyalty.points)) && Number.isSafeInteger(rewardDiscount));
+  const loyaltyText = {
+    uz: ['Sodiqlik mijozi','Sarflanadigan ballar','Sodiqlik faqat internetda ishlaydi','Sodiqlik chegirmasi'],
+    ru: ['Клиент лояльности','Списать баллы','Лояльность требует подключения','Скидка лояльности'],
+    en: ['Loyalty customer','Points to redeem','Loyalty requires a connection','Loyalty discount'],
+  }[lang];
+  let total: number | null = null;
+  try { total = saleTotal(selected.map(p => ({ price: p.price, quantity: cart[p.id] })), discount + rewardDiscount); }
+  catch { /* Invalid amounts cannot be submitted. */ }
+  const sales = snapshot.sales.filter(s => !s.sale_returns).map(s => ({
+    ...s,
+    total: s.total - (s.partial_returns ?? []).reduce((sum, returned) => sum + returned.total, 0),
+  }));
+  const branchName = stores.find(item => item.id === store)?.name ?? t[7];
+  const critical = snapshot.products.filter(p => quantity(p.id) <= 5).map(p => ({ id: p.id, name: p.name, quantity: quantity(p.id) }));
+  const periodStart = new Date();
+  periodStart.setHours(0, 0, 0, 0);
+  periodStart.setDate(periodStart.getDate() - period + 1);
+  const periodSales = sales.filter(s => new Date(s.created_at) >= periodStart);
+  const daily = Array.from({ length: period === 1 ? 7 : period }, (_, index) => {
+    const day = new Date();
+    day.setHours(0, 0, 0, 0);
+    day.setDate(day.getDate() + index - (period === 1 ? 7 : period) + 1);
+    const end = new Date(day);
+    end.setDate(end.getDate() + 1);
+    return { date: day, value: sales.filter(s => new Date(s.created_at) >= day && new Date(s.created_at) < end).reduce((sum, s) => sum + s.total, 0) };
+  });
+
+  const isWeighted = (p: Product) => p.attributes?.unit?.trim().toLowerCase() === 'kg';
+  function add(id: string) {
+    const product = snapshot.products.find(p => p.id === id);
+    if (!product) return;
+    const limit = isWeighted(product) ? quantity(id) : Math.floor(quantity(id));
+    setCart(old => ({ ...old, [id]: Math.min(limit, Math.round(((old[id] || 0) + 1) * 1000) / 1000) }));
+  }
+
+  function scanProduct(code: string) {
+    const { product, ambiguous } = matchBarcode(snapshot.products, code);
+    if (ambiguous) {
+      setError(({uz:'Bu kod bir nechta mahsulotga mos. Mahsulotni qo‘lda tanlang.',
+        ru:'Код соответствует нескольким товарам. Выберите товар вручную.',
+        en:'This barcode matches multiple products. Choose the item manually.'})[lang]);
+      return;
+    }
+    setError('');
+    if (tab === 1 && product) { add(product.id); setQuery(''); return; }
+    if (tab === 2 && !product && (owner || member?.permissions.includes('catalog'))) {
+      setBarcode(code);
+      setQuery('');
+    } else { setQuery(product?.barcode ?? code); setCatalogPage(0); }
+  }
+  const cameraResult = useEffectEvent((code: string) => scanProduct(code));
+
+  useEffect(() => {
+    if (!scanning || !video.current || (tab !== 1 && tab !== 2)) return;
+    let cancelled = false;
+    let stop: (() => void) | undefined;
+    const element = video.current;
+    void import('./hardware').then(({ openScanner }) => {
+      if (cancelled) return () => {};
+      return openScanner(element, code => {
+        if (cancelled) return;
+        cameraResult(code);
+        setScanning(false);
+      }, err => { if (!cancelled) { setError(explain(err)); setScanning(false); } });
+    }).then(cancel => {
+      if (cancelled) cancel();
+      else stop = cancel;
+    }).catch(err => { if (!cancelled) { setError(explain(err)); setScanning(false); } });
+    return () => { cancelled = true; stop?.(); };
+  }, [scanning,tab]);
+
+  async function mutate(e: FormEvent<HTMLFormElement>, operation: (data: FormData) => PromiseLike<{ error: unknown }>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    if (form.dataset.submitting === 'true') return;
+    form.dataset.submitting = 'true';
+    form.setAttribute('aria-busy','true');
+    const buttons=Array.from(form.querySelectorAll<HTMLButtonElement>('button:not([type]),button[type="submit"]'));
+    const disabled=buttons.map(button=>button.disabled);
+    buttons.forEach(button=>{button.disabled=true;});
+    setError('');
+    try {
+      const result = await operation(new FormData(form));
+      if (result.error) throw result.error;
+      form.reset();
+      reload(n => n + 1);
+    } catch (err) { setError(/pending operation mismatch/.test(explain(err))
+      ? ({uz:'Natijasi tasdiqlanmagan so‘rov mavjud. Avvalgi ma’lumotlar bilan qayta yuborish uchun sahifani yangilang.',ru:'Есть неподтверждённый запрос. Обновите страницу и повторите исходную операцию.',en:'An operation is unconfirmed. Reload and retry the original details.'})[lang]
+      : /network unavailable|fetch|network/i.test(explain(err))
+      ? ({uz:'Internet bilan bog‘lanishda xatolik. Ma’lumotlarni o‘zgartirmasdan qayta urinib ko‘ring.',ru:'Ошибка сети. Повторите без изменения данных.',en:'Network error. Retry without changing details.'})[lang]
+      : /open shift required/.test(explain(err))
+      ? ({uz:'Naqd operatsiya uchun avval kassada smenani oching.',ru:'Откройте кассовую смену для наличной операции.',en:'Open a cashier shift before a cash operation.'})[lang]
+      : explain(err)); }
+    finally { delete form.dataset.submitting; form.removeAttribute('aria-busy'); buttons.forEach((button,index)=>{button.disabled=disabled[index];}); }
+  }
+
+  const synchronize = useCallback(async () => {
+    if (sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    try {
+      const transmit = async () => {
+        let raw: string | null = null;
+        try { raw = localStorage.getItem(outboxKey); } catch { /* IndexedDB queue remains available. */ }
+        if (raw) {
+          await importLegacySale(scope, raw);
+          try { localStorage.removeItem(outboxKey); } catch { /* Imported request is already durable. */ }
+        }
+        const entries = await listSales(scope);
+        setQueue(entries);
+        setQueueReady(true);
+        if (!navigator.onLine) return;
+        let failed = false;
+        if (entries.some(sale => sale.status === 'pending')) setSyncState('syncing');
+        for (const entry of entries.filter(sale => sale.status === 'pending')) {
+          const { data: session } = await client.auth.getSession();
+          if (session.session?.user.id !== user) break;
+          const { data, error } = await client.rpc(entry.request.p_loyalty_customer?'checkout_loyalty':entry.request.p_customer?'checkout_on_account':'checkout', entry.request);
+          if (error) {
+            const reason = checkoutConflict(error);
+            if (reason === null) { failed = true; break; }
+            await saveSale({ ...entry, status: 'conflict', reason });
+            continue;
+          }
+          await saveSale({ ...entry, status: 'confirmed' });
+          setConfirmedSale(entry.request.p_request);
+          reload(n => n + 1);
+          const row = await client.from('sales_access').select('id,total,created_at,items,credit,cash,card,operator_id').eq('id', data).single();
+          if (row.data) { setLabel(null); setReceipt({ ...row.data, cost: null }); }
+        }
+        const all = await listSales(scope);
+        const old = all.filter(entry => entry.status === 'confirmed').slice(0, -50);
+        for (const entry of old) await removeSale(entry);
+        setQueue(all.filter(entry => !old.includes(entry)));
+        setSyncState(failed ? 'error' : 'idle');
+      };
+      if (navigator.locks) await navigator.locks.request(outboxKey, transmit);
+      else await transmit();
+    } catch {
+      setSyncState('error');
+      setError(({uz:'Sinxronlash amalga oshmadi. Internetni tekshirib, shu savdoni qayta yuboring.',
+        ru:'Не удалось синхронизировать продажу. Проверьте соединение и повторите отправку.',
+        en:'Sale synchronization failed. Check the connection and retry the same sale.'})[lang]);
+    }
+    finally { sending.current = false; setBusy(false); }
+  }, [client, outboxKey, scope, user, lang]);
+
+  useEffect(() => {
+    const connected = () => { setOnline(true); void synchronize(); };
+    const disconnected = () => setOnline(false);
+    window.addEventListener('online', connected);
+    window.addEventListener('offline', disconnected);
+    void synchronize();
+    const timer = window.setInterval(() => void synchronize(), 15000);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('online', connected);
+      window.removeEventListener('offline', disconnected);
+    };
+  }, [synchronize]);
+
+  const operationsText = {
+    uz: ['Sanash', 'Haqiqiy qoldiq', 'Filiallarga kirish', 'Barcha filiallar'],
+    ru: ['Инвентаризация', 'Фактический остаток', 'Доступ к филиалам', 'Все филиалы'],
+    en: ['Stocktake', 'Counted quantity', 'Branch access', 'All branches'],
+  }[lang];
+  const cashText = {
+    uz: ['Kutilgan naqd pul', 'Tafovut', 'Xarajatlar', 'Summa', 'Tavsif'],
+    ru: ['Ожидаемые наличные', 'Расхождение', 'Расходы', 'Сумма', 'Описание'],
+    en: ['Expected cash', 'Variance', 'Expenses', 'Amount', 'Description'],
+  }[lang];
+  const pending = queue.filter(entry => entry.status === 'pending');
+  const history = queue.filter(entry => entry.status !== 'pending').slice(-50).reverse();
+  const queueText = {
+    uz: ['Sinxronlash tarixi', 'Tasdiqlandi', 'Tekshirish kerak', 'Tarmoqda', 'Tarmoq yo‘q', 'Server tasdig‘i kutilmoqda', 'Sinxronlanmoqda', 'Sinxronlashda xatolik', 'Omborda yetarli mahsulot yo‘q', 'Mahsulot narxi o‘zgargan'],
+    ru: ['История синхронизации', 'Подтверждено', 'Требуется проверка', 'В сети', 'Нет связи', 'Ожидает подтверждения сервера', 'Синхронизация', 'Ошибка синхронизации', 'Недостаточный остаток', 'Цена товара изменилась'],
+    en: ['Synchronization history', 'Confirmed', 'Needs review', 'Online', 'Offline', 'Awaiting server confirmation', 'Synchronizing', 'Sync error', 'Insufficient stock', 'Product price changed'],
+  }[lang];
+
+  const [correcting, setCorrecting] = useState<QueueEntry>();
+  const corrections = {
+    uz: ['Smenani ochish kerak', 'Mijoz qarz limiti oshgan', 'Savatni tiklash', 'Tuzatish bekor qilinsin'],
+    ru: ['Нужна открытая смена', 'Превышен кредитный лимит', 'Восстановить корзину', 'Отменить исправление'],
+    en: ['An open shift is required', 'Customer credit limit exceeded', 'Restore cart', 'Cancel correction'],
+  }[lang];
+
+  function correct(entry: QueueEntry) {
+    if (!online || !canCorrectSale(entry) || lines.length || correcting) return;
+    if (entry.request.p_lines.some(line => !snapshot.products.some(p => p.id === line.product_id))) return;
+    const request = entry.request;
+    setCorrecting(entry);
+    setCart(Object.fromEntries(request.p_lines.map(line => [line.product_id, line.quantity])));
+    setDiscount(request.p_discount); setCard(request.p_card);
+    setOnAccount(Boolean(request.p_customer)); setDebtor(request.p_customer ?? ''); setDue(request.p_due ?? '');
+    setLoyaltyCustomer(request.p_loyalty_customer ?? ''); setPoints(request.p_points ?? 0);
+    setCreditTender(request.p_customer ? request.p_expected - request.p_cash - request.p_card : 0);
+    change(1);
+  }
+
+  function clearCart() {
+    setCart({}); setDiscount(0); setCard(0); setOnAccount(false); setDebtor(''); setDue(''); setCreditTender(0);
+    setLoyaltyCustomer(''); setPoints(0); setCorrecting(undefined);
+  }
+
+  function changeHeldCart(action: 'hold' | 'restore' | 'discard') {
+    if (busy || correcting) return;
+    setDraftError(false);
+    try {
+      if (action === 'discard') {
+        if (!window.confirm(draftText[2] + '?')) return;
+        localStorage.removeItem(heldKey);
+        setHeldCart({});
+      } else if (action === 'hold' && selected.length) {
+        setHeldCart(holdCart(localStorage, heldKey, Object.fromEntries(selected.map(p => [p.id, cart[p.id]]))));
+        clearCart();
+      } else if (action === 'restore' && !selected.length) {
+        const draft = takeHeldCart(localStorage, heldKey, (id, count) =>
+          snapshot.products.some(p => p.id === id && (isWeighted(p) || Number.isInteger(count))) && quantity(id) >= count);
+        if (!draft) { setDraftError(true); return; }
+        clearCart();
+        setCart(draft);
+        setHeldCart({});
+      }
+    } catch { setDraftError(true); }
+  }
+
+  async function submit() {
+    if (checkoutSubmitting.current || busy || !queueReady || !loyaltyReady || !lines.length || total === null || !Number.isSafeInteger(card) || card < 0 || card > total || (onAccount && (!debtor || !due || !total || !Number.isSafeInteger(creditTender) || creditTender<=0 || creditTender+card>total))) return;
+    checkoutSubmitting.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const entry: QueueEntry = { scope, created: Date.now(), status: 'pending', request: {
+        p_business: business, p_store: store, p_request: crypto.randomUUID(), p_lines: lines,
+        p_cash: onAccount ? total-card-creditTender : total-card, p_card: card, p_discount: discount, p_expected: total,
+        ...(onAccount ? {p_customer:debtor,p_due:due} : spendingPoints ? {p_loyalty_customer:loyaltyCustomer,p_points:points} : {}),
+      } };
+      if (correcting) await replaceRejectedSale(correcting, entry);
+      else await saveSale(entry);
+      clearCart(); setReceipt(null);
+      setQueue(await listSales(scope));
+      await synchronize();
+    } catch (error) { setError(explain(error)); }
+    finally { checkoutSubmitting.current = false; setBusy(false); }
+  }
+
+  const d = dashboardCopy[lang];
+  const pages = [...t.slice(0, 6), ...x.slice(0, 3), 'TOVARIX AI', ...management.slice(0, 4), t[28], debtTitle[lang]];
+  const access=(id:number)=>toolAccess(id,owner,member?.permissions??[],Boolean(member?.scoped),features?.purchases);
+  function change(page: number) {
+    if(access(page)==='hidden')return;
+    setVisited(old=>old.includes(page)?old:[...old,page]);
+    setTab(page); setCatalogPage(0); setScanning(false); setError('');
+    window.scrollTo(0, 0);
+  }
+  const activeTab=access(tab)==='hidden'?0:tab;
+  const posText = {
+    uz: ['Sevimlilar', 'Sevimli mahsulot', 'Mahsulot topilmadi', 'Savdo serverda tasdiqlandi', 'Barcha toifalar', 'Mahsulotni tahrirlash', 'Mahsulot o‘zgargan. Yangilab, qayta urinib ko‘ring.'],
+    ru: ['Избранные', 'Избранный товар', 'Товары не найдены', 'Продажа подтверждена сервером', 'Все категории', 'Редактировать товар', 'Товар изменился. Обновите данные и повторите попытку.'],
+    en: ['Favorites', 'Favorite product', 'No matching products', 'Sale confirmed by the server', 'All categories', 'Edit product', 'This product changed. Refresh and try again.'],
+  }[lang];
+  function renderPage(tab:number) {
+    return <>
+    {tab===0&&owner&&<OnboardingProgress {...{client,business,store,revision,lang}} go={change}/>}
+    {tab === 0 && <Dashboard lang={lang} days={period} setDays={setPeriod} storeName={branchName} money={money} go={change}
+      limited={true} data={{
+        revenue: periodSales.reduce((sum, s) => sum + s.total, 0),
+        profit: finance.profit && periodSales.every(s => s.cost !== null && !s.partial_returns?.length)
+          ? periodSales.reduce((sum, s) => sum + s.total - (s.cost ?? 0), 0) : null,
+        count: periodSales.length,
+        inventoryValue: finance.cost && snapshot.products.every(p => p.cost !== null) ? snapshot.products.reduce((sum, p) => sum + Number(p.cost) * quantity(p.id), 0) : null,
+        openingCash: shift ? Number(shift.opening_cash) : null, expenses: cashOverview?.expenses ?? null, currentCash: cashOverview?.cash, critical, days: daily,
+        recent: snapshot.sales.slice(0, 4).map(s => ({ id: s.id, date: s.created_at, total: s.total, title: s.sale_returns ? d[24] : d[17], returned: !!s.sale_returns })),
+      }} />}
+    {tab === 14 && <div className="page-enter">
+      {snapshot.sales.map(s => <article key={s.id}><span>{new Date(s.created_at).toLocaleString(lang)} · {money(s.total)}
+        {s.sale_returns && ' · ' + lifecycle[4]}</span>
+        <button onClick={() => { setLabel(null); setReceipt(s); }}>{t[21]}</button>
+        {s.credit&&<CreditReturns {...{client,business,user,lang}} sale={s.id} items={s.items} returned={s.partial_returns??[]} completed={!!s.sale_returns} done={()=>reload(n=>n+1)}/>}
+        {!s.credit && !s.sale_returns && s.items.some(item => item.partial_returnable === true) && <details>
+          <summary>{lang === 'ru' ? 'Частичный возврат' : lang === 'uz' ? 'Qisman qaytarish' : 'Partial return'}</summary>
+          {s.items.filter(item => item.partial_returnable === true).map(item => {
+            const returned = (s.partial_returns ?? []).filter(r => r.product_id === item.product_id).reduce((sum, r) => sum + Number(r.quantity), 0);
+            const maximum = Math.round((item.quantity - returned) * 1000) / 1000;
+            const requestKey = 'tovarix.cash-return.'+scope+'.'+s.id+'.'+item.product_id;
+            const draft=operationDraft<{quantity:number;reason:string}>(requestKey);
+            return maximum > 0 && <form key={item.product_id+':'+maximum} onSubmit={e => {
+              void mutate(e, async data => {
+                const payload={quantity:Number(data.get('quantity')),reason:String(data.get('reason'))};
+                const request=operationIntent(requestKey,payload);
+                const result=await client.rpc('partial_return', {
+                  p_business:business,p_sale:s.id,p_request:request,p_product:item.product_id,
+                  p_quantity:payload.quantity,p_reason:payload.reason,
+                });
+                resolveIntent(requestKey,result.error);
+                return result;
+              });
+            }}>
+              <b>{item.name}</b>
+              <input name="quantity" type="number" min={item.weighted ? '0.001' : '1'} step={item.weighted ? '0.001' : '1'}
+                max={maximum} defaultValue={draft?.quantity} readOnly={!!draft} required aria-label={x[5]} />
+              <input name="reason" defaultValue={draft?.reason} readOnly={!!draft} required maxLength={500} aria-label={t[33]} />
+              <button formNoValidate={!!draft}>{draft?t[20]:t[12]}</button>
+            </form>;
+
+          })}
+        </details>}
+        {!s.credit && !s.sale_returns && !s.partial_returns?.length && <details><summary>{lifecycle[3]}</summary>
+          <form onSubmit={e => void mutate(e, data => client.rpc('return_sale', {
+            p_business: business, p_sale: s.id, p_reason: data.get('reason'),
+          }))}>
+            <input name="reason" required maxLength={500} placeholder={t[33]} aria-label={t[33]} /><button>{lifecycle[3]}</button>
+          </form>
+        </details>}
+      </article>)}
+    </div>}
+    {(tab === 1 || tab === 2 || tab === 3) && <>
+      {tab === 1 && <form onSubmit={e => void mutate(e, data => client.rpc('change_shift', {
+        p_business: business, p_store: store, p_cash: Number(data.get('cash')), p_close: !!shift,
+      }))}>
+        <input name="cash" type="number" min="0" required placeholder={lifecycle[2]} aria-label={lifecycle[2]} />
+        <button disabled={pending.length > 0}>{shift ? lifecycle[1] : lifecycle[0]}</button>
+      </form>}
+      {tab === 1 && shiftSummary?.expected_cash != null && <article>
+        <span>{cashText[0]} · {money(shiftSummary.expected_cash)}</span>
+        <span>{lifecycle[2]} · {money(shiftSummary.closing_cash)}</span>
+        <span>{cashText[1]} · {money(shiftSummary.cash_variance ?? 0)}</span>
+      </article>}
+      {tab === 2 && <div className="controls">
+        <button onClick={async () => {
+          try {
+            const products=await collectByKey<Product>(last=>{
+              let request=client.from('catalog_access').select('id,name,barcode,price,cost,attributes')
+                .eq('business_id',business).order('id').limit(500);
+              if(last)request=request.gt('id',last);
+              return request;
+            },row=>row.id);
+            const term=query.trim().toLocaleLowerCase();
+            await (await import('./spreadsheet')).exportCatalog(products.filter(product=>
+              !term||(product.name+' '+product.barcode).toLocaleLowerCase().includes(term)));
+          }
+          catch (err) { setError(explain(err)); }
+        }}>{lifecycle[7]}</button>
+        {finance.cost && (owner || member?.permissions.includes('catalog')) && <CatalogImport {...{ client, business, user, lang }} done={()=>reload(n=>n+1)} />}
+      </div>}
+      {tab === 2 && <form onSubmit={e => void mutate(e, data => client.from('products').insert({
+        business_id: business, name: String(data.get('name')).trim(), barcode: barcode.trim(),
+        price: Number(data.get('price')), cost: Number(data.get('cost')),
+        attributes: Object.fromEntries(attributeKeys.map(key => [key, String(data.get(key) ?? '').trim()]).filter(([, value]) => value)),
+      }).then(result => { if (!result.error) setBarcode(''); return result; }))}>
+        <input name="name" required maxLength={200} placeholder={t[8]} aria-label={t[8]} />
+        <input name="barcode" required maxLength={128} placeholder={t[9]} aria-label={t[9]} value={barcode} onChange={e => setBarcode(e.target.value)} />
+        <button type="button" onClick={() => setBarcode(internalBarcode())}>{t[39]}</button>
+        <input name="price" type="number" min="0" max="1000000000000" required placeholder={t[10]} aria-label={t[10]} />
+        <input name="cost" type="number" min="0" max="1000000000000" required placeholder={t[11]} aria-label={t[11]} />
+        <details><summary>{t[8]} · +</summary><div className="controls">{attributeKeys.map((key, i) =>
+          <label key={key}>{attributeNames[lang][i]} <input name={key} maxLength={120} type={key === 'expiry' ? 'date' : 'text'} /></label>
+        )}</div></details>
+        <button>{t[12]}</button>
+      </form>}
+      <div className="search-field"><Search size={18} /><input placeholder={t[8] + ' / ' + t[9]} aria-label={t[8] + ' / ' + t[9]} value={query}
+        onChange={e => { setQuery(e.target.value); setCatalogPage(0); }} onKeyDown={e => {
+          if (e.key !== 'Enter' || e.repeat || e.nativeEvent.isComposing || tab !== 1) return;
+          scanProduct(query);
+        }} />
+        {(tab === 1 || (tab === 2 && (owner || member?.permissions.includes('catalog')))) && <button onClick={() => setScanning(!scanning)} aria-pressed={scanning}><Barcode size={19} />{t[31]}</button>}
+      </div>
+      {scanning && tab===activeTab && (tab===1 || tab===2) && <video ref={video} autoPlay muted playsInline />}
+      {tab === 1 && <div className="controls pos-shortcuts"><button type="button" aria-pressed={favoritesOnly}
+        onClick={() => { setFavoritesOnly(!favoritesOnly); setCatalogPage(0); }}><Star size={16} />{posText[0]}</button>
+        {categories.length > 0 && <select aria-label={attributeNames[lang][7]} value={activeCategory}
+          onChange={e => { setCategory(e.target.value); setCatalogPage(0); }}>
+          <option value="">{posText[4]}</option>{categories.map(value => <option key={value}>{value}</option>)}
+        </select>}
+      </div>}
+      <div className={tab === 1 ? 'pos' : ''}><div>
+        {matchingProducts.length === 0 && <p className="pos-empty">{posText[2]}</p>}
+        {matchingProducts.slice(shownCatalogPage * 30, (shownCatalogPage + 1) * 30).map(p => <article className={tab === 1 ? 'product-row' : 'inventory-card'} key={p.id}>
+          <span className="product-icon blue"><Package size={20} /></span>
+          <div className="product-name"><b>{p.name}</b>{tab === 2 && <small>{attributeKeys.map((key, i) => p.attributes?.[key] ? attributeNames[lang][i] + ': ' + p.attributes[key] : '').filter(Boolean).join(' · ')}</small>}<small>{p.barcode} · {t[13]} {quantity(p.id)}{tab === 3 && quantity(p.id) <= 5 && ' · ' + lifecycle[5]}</small></div><strong>{money(p.price)}</strong>
+          {tab === 1 && <div className="pos-item-actions"><button type="button" className="icon-button" aria-label={posText[1] + ': ' + p.name}
+            aria-pressed={favorites.includes(p.id)} onClick={() => toggleFavorite(p.id)}><Star size={17} /></button>
+            <button type="button" className="icon-button add-product" aria-label={'+' + p.name} disabled={(cart[p.id] || 0) >= (isWeighted(p) ? quantity(p.id) : Math.floor(quantity(p.id)))} onClick={() => add(p.id)}><Plus size={17} /></button></div>}
+          {tab === 2 && <button onClick={() => void makeLabel(p)}>{t[41]}</button>}
+          {tab === 2 && (owner || member?.permissions.includes('catalog')) && <details className="catalog-edit">
+            <summary>{posText[5]}</summary>
+            <form key={JSON.stringify([p.name, p.barcode, p.price, p.attributes?.category])} onSubmit={e => void mutate(e, async data => {
+              const attributes = { ...p.attributes };
+              const value = String(data.get('category')).trim();
+              if (value) attributes.category = value;
+              else delete attributes.category;
+              const edited = await client.from('products').update({ name: String(data.get('name')).trim(),
+                barcode: String(data.get('barcode')).trim(), price: Number(data.get('price')), attributes })
+                .eq('business_id', business).eq('id', p.id).eq('name', p.name).eq('barcode', p.barcode).eq('price', p.price)
+                .eq('attributes', JSON.stringify(p.attributes ?? {})).select('id').maybeSingle();
+              return { error: edited.error ?? (edited.data ? null : new Error(posText[6])) };
+            })}>
+              <label>{t[8]}<input name="name" defaultValue={p.name} maxLength={200} required /></label>
+              <label>{t[9]}<input name="barcode" defaultValue={p.barcode} maxLength={128} required /></label>
+              <label>{t[10]}<input name="price" type="number" defaultValue={p.price} min="0" max="1000000000000" step="1" required /></label>
+              <label>{attributeNames[lang][7]}<input name="category" defaultValue={p.attributes?.category ?? ''} maxLength={120} /></label>
+              <button>{t[12]}</button>
+            </form>
+          </details>}
+          {tab === 3 && <form onSubmit={e => void mutate(e, async data => {
+            const key='tovarix.stock-adjust.'+scope+'.'+p.id;
+            const args={p_business:business,p_store:store,p_product:p.id,p_delta:Number(data.get('delta')),p_reason:String(data.get('reason')).trim()};
+            const result=await client.rpc('adjust_stock_once',{...args,p_request:operationIntent(key,args)});
+            resolveIntent(key,result.error);
+            return result;
+          })}>
+            <input name="delta" type="number" step="0.001" required placeholder={t[32]} aria-label={t[32]}
+              defaultValue={operationDraft<{p_delta:number}>('tovarix.stock-adjust.'+scope+'.'+p.id)?.p_delta}/>
+            <input name="reason" maxLength={500} required placeholder={t[33]} aria-label={t[33]}
+              defaultValue={operationDraft<{p_reason:string}>('tovarix.stock-adjust.'+scope+'.'+p.id)?.p_reason}/>
+            <button>{t[12]}</button>
+          </form>}
+          {tab === 3 && <InventoryLots {...{client,business,store,user,lang}} product={p.id} done={()=>reload(n=>n+1)}/>}
+          {tab === 3 && (() => {
+            const key = 'tovarix.stock-count.' + scope + '.' + p.id;
+            const draft = operationDraft<{ p_expected: number; p_count: number; p_reason: string }>(key);
+            return <details><summary>{operationsText[0]}</summary>
+              <form key={draft?.p_expected ?? quantity(p.id)} onSubmit={e => void mutate(e, async data => {
+                const count = draft ?? { p_expected: quantity(p.id), p_count: Number(data.get('count')), p_reason: String(data.get('reason')).trim() };
+                const args = { p_business: business, p_store: store, p_product: p.id,
+                  p_expected: count.p_expected, p_count: count.p_count, p_reason: count.p_reason };
+                const result = await client.rpc('count_stock_once', { ...args, p_request: operationIntent(key, args) });
+                resolveIntent(key, result.error);
+                return result;
+              })}>
+                <input name="count" type="number" min="0" step="0.001" required aria-label={operationsText[1]} defaultValue={draft?.p_count} readOnly={!!draft} />
+                <input name="reason" maxLength={400} required aria-label={t[33]} defaultValue={draft?.p_reason} readOnly={!!draft} />
+                <button formNoValidate={!!draft}>{draft ? t[20] : t[12]}</button>
+              </form>
+            </details>;
+          })()}
+          {tab === 3 && stores.some(s => s.id !== store) && <form onSubmit={e => void mutate(e, async data => {
+            const key='tovarix.stock-transfer.'+scope+'.'+p.id;
+            const args={p_business:business,p_from:store,p_to:data.get('to'),p_product:p.id,p_quantity:Number(data.get('quantity'))};
+            const result=await client.rpc('transfer_stock_once',{...args,p_request:operationIntent(key,args)});
+            resolveIntent(key,result.error);
+            return result;
+          })}>
+            <select name="to" aria-label={x[4]}>{stores.filter(s => s.id !== store).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+            <input name="quantity" type="number" step="0.001" min="0.001" required placeholder={x[5]} aria-label={x[5]} />
+            <button>{x[4]}</button>
+          </form>}
+        </article>)}
+        {lastCatalogPage > 0 && <div className="controls">
+          <button disabled={!shownCatalogPage} onClick={() => setCatalogPage(shownCatalogPage - 1)} aria-label={({uz:'Oldingi sahifa',ru:'Предыдущая страница',en:'Previous page'})[lang]}>‹</button>
+          <span aria-live="polite">{shownCatalogPage + 1} / {lastCatalogPage + 1}</span>
+          <button disabled={shownCatalogPage === lastCatalogPage} onClick={() => setCatalogPage(shownCatalogPage + 1)} aria-label={({uz:'Keyingi sahifa',ru:'Следующая страница',en:'Next page'})[lang]}>›</button>
+        </div>}
+      </div>
+      {tab === 1 && <section className="cart-panel"><div className="panel-heading"><div><span className="panel-icon blue"><ShoppingCart size={17} /></span><h2>{t[14]}</h2></div></div>
+        {selected.map(p => <div className="cart-line" key={p.id}><span>{p.name}</span>
+          <input aria-label={p.name + ' · ' + x[5]} type="number" min="0" max={quantity(p.id)} step={isWeighted(p) ? '0.001' : '1'}
+            value={cart[p.id]} onChange={e => {
+              const requested = Number(e.target.value);
+              const value = isWeighted(p) ? Math.round(requested * 1000) / 1000 : Math.trunc(requested);
+              setCart(old => ({ ...old, [p.id]: Math.max(0, Math.min(isWeighted(p) ? quantity(p.id) : Math.floor(quantity(p.id)), value)) }));
+            }} /></div>)}
+        <div className="controls">
+          {Object.keys(heldCart).length ? <>
+            <button type="button" disabled={busy || !!correcting || !!selected.length} onClick={() => changeHeldCart('restore')}>{draftText[1]}</button>
+            <button type="button" disabled={busy || !!correcting} onClick={() => changeHeldCart('discard')}>{draftText[2]}</button>
+          </> : <button type="button" disabled={busy || !!correcting || !selected.length} title={draftText[4]} onClick={() => changeHeldCart('hold')}>{draftText[0]}</button>}
+        </div>
+        {draftError && <p role="alert">{draftText[3]}</p>}
+        <div className="payment-choice">
+          <button type="button" aria-pressed={!onAccount&&card===0} onClick={() => {setCard(0);setOnAccount(false);}}><Wallet size={16} />{t[16]}</button>
+          <button type="button" aria-pressed={!onAccount&&total !== null && total > 0 && card === total}
+            disabled={!total} onClick={() => {setOnAccount(false);setCard(total??0);}}><CreditCard size={16} />{lang === 'ru' ? 'Карта' : lang === 'uz' ? 'Karta' : 'Card'}</button>
+          {checkoutCustomers.length>0&&<button type="button" aria-pressed={onAccount} onClick={()=>{setOnAccount(true);setCard(0);setCreditTender(total??0);}}>{creditLabel}</button>}
+        </div>
+        {onAccount&&<div className="controls">
+          <label>{({uz:'Qarz miqdori',ru:'Сумма в долг',en:'Credit amount'})[lang]}<input type="number" min="1" step="1" max={total??0}
+            value={creditTender} onChange={e=>setCreditTender(Number(e.target.value))}/></label>
+          <select value={debtor} onChange={e=>setDebtor(e.target.value)} aria-label={x[0]}>
+            <option value="">—</option>{checkoutCustomers.map(contact=><option value={contact.id} key={contact.id}>{contact.name}</option>)}
+          </select>
+          <input type="date" value={due} onChange={e=>setDue(e.target.value)} aria-label={({uz:'To‘lov muddati',ru:'Срок оплаты',en:'Due date'})[lang]}/>
+        </div>}
+        {!onAccount && (loyalty?.enabled || loyaltyCustomer) && <div className="controls">
+          <label>{loyaltyText[0]} <select value={loyaltyCustomer} onChange={e=>{setLoyaltyCustomer(e.target.value);setPoints(0);}}>
+            <option value="">—</option>{checkoutCustomers.map(contact=><option key={contact.id} value={contact.id}>{contact.name}</option>)}
+          </select></label>
+          {spendingPoints&&<label>{loyaltyText[1]} <input type="number" min="0" step="1" value={points}
+            onChange={e=>setPoints(Number(e.target.value))}/></label>}
+          {rewardDiscount>0&&<span>{loyaltyText[3]} · {money(rewardDiscount)}</span>}
+          {!online&&<small>{loyaltyText[2]}</small>}
+        </div>}
+        <label>{t[15]} <input type="number" min="0" value={discount} onChange={e => setDiscount(Number(e.target.value))} /></label>
+        {<label>{t[17]} <input type="number" min="0" value={card} onChange={e => setCard(Number(e.target.value))} /></label>}
+        {total !== null && card+(onAccount?creditTender:0)<=total && <p>{t[16]} · {money(total-card-(onAccount?creditTender:0))}</p>}
+        {total !== null && <h2>{money(total)}</h2>}
+        {correcting && <button type="button" onClick={clearCart}>{corrections[3]}</button>}
+        <button disabled={busy || !queueReady || !loyaltyReady || !lines.length || total === null || !Number.isSafeInteger(card) || card < 0 || card > total || (onAccount&&(!debtor||!due||!total||!Number.isSafeInteger(creditTender)||creditTender<=0||creditTender+card>total))}
+          className="primary-button block" onClick={() => void submit()}>{t[18]}</button>
+      </section>}</div>
+    </>}
+    {tab === 4 && <form onSubmit={e => void mutate(e, async data => {
+      const result = await client.from('stores').insert({ business_id: business, name: String(data.get('name')).trim() });
+      if (!result.error) refresh(n => n + 1);
+      return result;
+    })}>
+      <input name="name" required maxLength={200} placeholder={t[7]} aria-label={t[7]} /><button>{t[12]}</button>
+    </form>}
+    {tab === 5 && <>
+      {owner && <LoyaltySettings {...{ client, lang, business }} />}
+      {owner && <TelegramSettings {...{ client, lang, business }} />}
+      <ManualSubscriptions key={business} {...{ client, lang, business }} />
+      <HardwareDiagnostics lang={lang} />
+      <div className="grid">{plans.map(p => <article key={p.id} className={billing?.plan === p.id ? 'current-plan' : ''}>
+        <b>{p.id}</b><span>{money(p.monthly)} / {lang === 'ru' ? 'месяц' : lang === 'uz' ? 'oy' : 'month'}</span>
+        <small>{money(p.yearly)} / {lang === 'ru' ? 'год' : lang === 'uz' ? 'yil' : 'year'}</small>
+        <small>{x[2]} · {p.employees ?? '∞'}</small>
+        <small>{t[2]} · {p.products?.toLocaleString(lang) ?? '∞'}</small>
+        <small>{t[4]} · {p.branches ?? '∞'}</small>
+        <small>AI · {p.aiPerDay}{({uz:' / kun',ru:' / день',en:' / day'})[lang]}</small>
+      </article>)}</div>
+      {billing && <section>
+        <h2>{billing.plan}</h2>
+        {billing.paid_until && <p>{new Date(billing.paid_until).toLocaleDateString(lang)}</p>}
+        {billing.trial_started_at && billing.trial_until && <p>
+          {new Date(billing.trial_started_at).toLocaleDateString(lang)} → {new Date(billing.trial_until).toLocaleDateString(lang)}
+          {' · '}{Math.max(0,Math.ceil((new Date(billing.trial_until).getTime()-Date.now())/86400000))}
+          {' '}{lang === 'ru' ? 'дней trial осталось' : lang === 'uz' ? 'sinov kuni qoldi' : 'trial days remaining'}
+        </p>}
+        <h3>{lang === 'ru' ? 'История платежей' : lang === 'uz' ? 'To‘lovlar tarixi' : 'Payment history'}</h3>
+        {billing.payments.map((payment,i) => <p key={payment.captured_at + i}>
+          {new Date(payment.captured_at).toLocaleString(lang)} · {payment.plan} · {payment.provider} · {money(payment.amount_uzs)}
+        </p>)}
+      </section>}
+    </>}
+    {(tab === 6 || tab === 7) && <>
+      <form onSubmit={e => void mutate(e, data => client.from('contacts').insert({
+        business_id: business, kind: tab === 6 ? 'customer' : 'supplier',
+        name: String(data.get('name')).trim(), phone: String(data.get('phone')).trim() || null,
+      }))}>
+        <input name="name" required maxLength={200} placeholder={t[8]} aria-label={t[8]} />
+        <input name="phone" type="tel" maxLength={50} placeholder={x[3]} aria-label={x[3]} />
+        <button>{t[12]}</button>
+      </form>
+      {(tab===6?customers:suppliers).map(c => <article key={c.id}><strong>{c.name}</strong>{c.phone && <small>{c.phone}</small>}{tab===6&&<CustomerProfile {...{client,business,owner,lang}} customer={c.id}/>}</article>)}
+    </>}
+    {tab === 8 && <>
+      <form onSubmit={e => {
+        const remove = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'remove';
+        void mutate(e, data => client.rpc('set_staff', {
+          p_business: business, p_user: String(data.get('user')).trim(), p_role: remove ? null : data.get('role'),
+          p_permissions: data.getAll('permissions'),
+        }));
+      }}>
+        <input name="user" required placeholder={x[6]} aria-label={x[6]} />
+        <select name="role" aria-label={x[7]}>{Object.entries({
+          uz: { cashier: 'Kassir', manager: 'Boshqaruvchi', warehouse: 'Omborchi', admin: 'Administrator', accountant: 'Hisobchi' },
+          ru: { cashier: 'Кассир', manager: 'Управляющий', warehouse: 'Кладовщик', admin: 'Администратор', accountant: 'Бухгалтер' },
+          en: { cashier: 'Cashier', manager: 'Manager', warehouse: 'Warehouse', admin: 'Administrator', accountant: 'Accountant' },
+        }[lang]).map(([key,label]) => <option value={key} key={key}>{label}</option>)}</select>
+        <fieldset><legend>{x[7]}</legend>{permissions.map(permission => <label key={permission} className="permission">
+          <input type="checkbox" name="permissions" value={permission} />{permission}
+        </label>)}</fieldset>
+        <button>{t[12]}</button><button value="remove">{x[8]}</button>
+      </form>
+      {staff.map(member => <article className="staff-card" key={member.user_id}>
+        <div className="staff-identity"><span className="staff-avatar blue">{(member.display_name?.split(/\s+/).slice(0, 2).map(part => part[0]).join('') || member.user_id.slice(0, 2)).toUpperCase()}</span>
+          <div><strong>{member.display_name || member.user_id.slice(0, 8)}</strong><small>{member.role}</small></div></div>
+        <small title={member.user_id}>{member.user_id}</small>
+        {owner && report && <div className="staff-metrics">
+          <div><small>{t[28]}</small><strong>{report.operators.find(item => item.operator_id === member.user_id)?.sales ?? 0}</strong></div>
+          <div><small>{t[29]}</small><strong>{money(report.operators.find(item => item.operator_id === member.user_id)?.revenue ?? 0)}</strong></div>
+        </div>}
+        <details><summary>{x[7]}</summary><p>{member.permissions.join(', ')}</p></details>
+        {owner && <form onSubmit={e => void mutate(e, () => client.rpc('suspend_staff', {
+          p_business: business, p_user: member.user_id, p_blocked: !member.blocked_at,
+        }))}>
+          <button>{member.blocked_at ? ({uz:'Blokdan chiqarish',ru:'Разблокировать',en:'Unblock'})[lang]
+            : ({uz:'Bloklash',ru:'Заблокировать',en:'Block'})[lang]}</button>
+        </form>}
+        {owner && <details><summary>{lang === 'ru' ? 'Управление аккаунтом' : lang === 'uz' ? 'Hisob boshqaruvi' : 'Manage account'}</summary>
+          <form onSubmit={e => void mutate(e, data => client.rpc('set_staff_display_name', {
+            p_business: business, p_user: member.user_id, p_name: data.get('displayName'),
+          }))}>
+            <input name="displayName" defaultValue={member.display_name ?? ''} maxLength={100} aria-label={t[8]} />
+            <button>{t[12]}</button>
+          </form>
+        </details>}
+        <details><summary>{operationsText[2]}</summary>
+          <form key={JSON.stringify(member.store_scope)} onSubmit={e => void mutate(e, data => client.rpc('set_store_scope', {
+            p_business: business, p_user: member.user_id, p_stores: data.has('all') ? null : data.getAll('branches'),
+          }))}>
+            <label className="permission"><input type="checkbox" name="all" defaultChecked={member.store_scope === null} />{operationsText[3]}</label>
+            {stores.map(branch => <label className="permission" key={branch.id}>
+              <input type="checkbox" name="branches" value={branch.id} defaultChecked={member.store_scope?.includes(branch.id)} />{branch.name}
+            </label>)}
+            <button>{t[12]}</button>
+          </form>
+        </details></article>)}
+    </>}
+    {tab === 9 && <Suspense fallback={<div className="loading-skeleton" aria-busy="true"/>}>
+      <AIChat key={business+'-'+user} {...{client,business,user,lang}} />
+    </Suspense>}
+    {tab === 10 && <>
+      {finance.cost && <PurchaseOrders {...{client,business,store,user,suppliers,lang}} products={snapshot.products} done={()=>reload(n=>n+1)} />}
+      {features?.purchases===false&&<p className="notice">
+        {({uz:'Yangi xaridlar: START yoki yuqori tarif',ru:'Новые закупки доступны с тарифа START',en:'New purchases require START or higher'})[lang]}
+        {owner&&<button type="button" onClick={()=>change(5)}>{({uz:'Tariflar',ru:'Тарифы',en:'Plans'})[lang]}</button>}
+      </p>}
+      <form className="purchase-entry" hidden={features?.purchases===false} onSubmit={e => void mutate(e, async data => {
+        const rows = data.getAll('product').map((product_id, i) => ({
+          product_id, quantity: Number(data.getAll('quantity')[i]), total: Number(data.getAll('total')[i]),
+        }));
+        const onAccount=data.get('account')==='on';
+        if(purchaseSending.current)return {error:{message:({uz:'So‘rov bajarilmoqda.',ru:'Запрос выполняется.',en:'Request in progress.'})[lang]}};
+        if(!navigator.onLine)return {error:{message:({uz:'Internetga ulaning.',ru:'Подключитесь к интернету.',en:'Connect to the internet.'})[lang]}};
+        if(sessionStorage.getItem('tovarix.purchase-request.'+scope)) {
+          return {error:{message:({uz:'Oldingi versiyadagi xarid natijasi tekshirilishi kerak. Xaridlar va qarzlar tarixini tekshirmasdan qayta yubormang.',ru:'Проверьте результат закупки из предыдущей версии в истории закупок и долгов перед повтором.',en:'Reconcile the previous-version purchase in purchase and debt history before retrying.'})[lang]}};
+        }
+        const storage='tovarix.purchase-request.beta.'+scope;
+        const args={p_business:business,p_store:store,p_supplier:data.get('supplier')||null,
+          p_reference:data.get('reference'),p_lines:rows,p_due:data.get('due') || new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Tashkent'}),
+          p_paid:onAccount?0:rows.reduce((sum,row)=>sum+row.total,0),p_method:data.get('method')};
+        purchaseSending.current=true;
+        let result;
+        try {
+          const request=operationIntent(storage,args);
+          result=await client.rpc('purchase_settled',{...args,p_request:request});
+          resolveIntent(storage,result.error);
+        } finally { purchaseSending.current=false; }
+
+        if (!result.error) setPurchaseRows(1);
+        return result;
+      })}>
+        <select name="supplier" defaultValue={purchaseDraft?.p_supplier} required aria-label={x[1]}><option value="">{management[6]}</option>{suppliers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+        <label><input name="account" type="checkbox" defaultChecked={purchaseDraft?.p_paid===0}/>{({uz:'Yetkazib beruvchi qarziga',ru:'В долг поставщику',en:'Supplier payable'})[lang]}</label>
+        <select name="method" defaultValue={purchaseDraft?.p_method} aria-label={({uz:'To‘lov usuli',ru:'Способ оплаты',en:'Payment method'})[lang]}>
+          <option value="cash">{t[16]}</option><option value="card">{t[17]}</option>
+          <option value="transfer">{({uz:'O‘tkazma',ru:'Перевод',en:'Transfer'})[lang]}</option>
+        </select>
+        <input name="due" type="date" defaultValue={purchaseDraft?.p_due ?? new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Tashkent'})} aria-label={({uz:'To‘lov muddati',ru:'Срок оплаты',en:'Payment due'})[lang]}/>
+        <input name="reference" defaultValue={purchaseDraft?.p_reference} maxLength={120} required placeholder={management[4]} aria-label={management[4]} />
+        {Array.from({ length: purchaseRows }, (_, i) => <fieldset className="controls" key={i}>
+          <select name="product" defaultValue={purchaseDraft?.p_lines[i]?.product_id} aria-label={t[2] + ' ' + (i + 1)} required><option value="">{t[2]}</option>
+            {snapshot.products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+          <input name="quantity" defaultValue={purchaseDraft?.p_lines[i]?.quantity} type="number" step="0.001" min="0.001" required placeholder={x[5]} aria-label={x[5] + ' ' + (i + 1)} />
+          <input name="total" defaultValue={purchaseDraft?.p_lines[i]?.total} type="number" min="0" required placeholder={management[5]} aria-label={management[5] + ' ' + (i + 1)} />
+        </fieldset>)}
+        <button type="button" disabled={purchaseRows === 100} onClick={() => setPurchaseRows(n => n + 1)}>+ {t[2]}</button>
+        {purchaseRows > 1 && <button type="button" onClick={() => setPurchaseRows(n => n - 1)}>− {t[2]}</button>}
+        <button>{t[12]}</button>
+      </form>
+      {purchases.map(p => <article key={p.id}><b>{p.reference}</b><span>{snapshot.products.find(x => x.id === p.product_id)?.name} × {p.quantity}</span><span>{money(p.total_uzs)}</span></article>)}
+    </>}
+    {(tab===11||tab===12)&&<section className="controls">
+      <label>{reportText[0]} <select value={reportPreset} onChange={e=>{setReport(null);setPreviousReport(null);setReportPreset(e.target.value as typeof reportPreset);}}>
+        {(['today','yesterday','week','month','custom'] as const).map((key,i)=><option key={key} value={key}>{reportText[i+1]}</option>)}
+      </select></label>
+      {reportPreset==='custom'&&<>
+        <label>{reportText[6]} <input type="date" value={reportStart} max={reportEnd} onChange={e=>{setReport(null);setPreviousReport(null);setReportStart(e.target.value);}}/></label>
+        <label>{reportText[7]} <input type="date" value={reportEnd} min={reportStart} onChange={e=>{setReport(null);setPreviousReport(null);setReportEnd(e.target.value);}}/></label>
+      </>}
+      {!selectedReportPeriod&&<p role="alert">{reportText[8]}</p>}
+      {selectedReportPeriod&&!report&&!error&&<p role="status">{reportText[9]}</p>}
+      {report&&selectedReportPeriod&&(['csv','xlsx'] as const).map(format=><button type="button" key={format} onClick={()=>{
+        const summary=report.totals;
+        const rows=[[reportText[0],selectedReportPeriod.from,selectedReportPeriod.until],[t[29],summary.revenue],
+          [t[30],summary.profit],[t[28],summary.sales],[t[16],summary.cash],[t[17],summary.card],
+          [reportText[10],summary.sales?Math.round(summary.revenue/summary.sales):null],
+          ...report.branches.map(branch=>[branch.name,branch.sales,branch.revenue])];
+        void import('./spreadsheet').then(module=>module.exportReport(rows,format)).catch(err=>setError(explain(err)));
+      }}>{format.toUpperCase()}</button>)}
+    </section>}
+    {tab === 11 && report && <>
+      <div className="grid"><article>{selectedReportPeriod?.from} → &lt;{selectedReportPeriod?.until}<strong>{money(report.totals.revenue)}</strong></article>
+        <article>{selectedReportPeriod?previousReportPeriod(selectedReportPeriod).from:''} → &lt;{selectedReportPeriod?.from}
+          <strong>{previousReport ? money(previousReport.totals.revenue) : '—'}</strong></article></div>
+      <div className="pos">
+        {[report.popular, report.slow].map((list, index) => <section key={index}>
+          <h2>{index === 0 ? (lang === 'ru' ? 'Популярные товары' : lang === 'en' ? 'Top products' : 'Ommabop mahsulotlar')
+            : (lang === 'ru' ? 'Слабые товары' : lang === 'en' ? 'Slow products' : 'Sekin sotiladigan mahsulotlar')}</h2>
+          {list.map(p => <article key={p.id}><b>{p.name}</b><span>{p.units}</span></article>)}
+        </section>)}
+      </div>
+      <div className="pos">
+        <section><h2>{t[4]}</h2>{report.branches.map(b => <article key={b.id}><b>{b.name}</b><span>{b.sales} · {money(b.revenue)}</span></article>)}</section>
+        <section><h2>{x[2]}</h2>{report.operators.map(o => <article key={o.operator_id}><small>{o.operator_id}</small><span>{o.sales} · {money(o.revenue)}</span></article>)}</section>
+      </div>
+    </>}
+    {tab === 12 && report && <>
+      <h2>{management[9]}</h2>
+      <div className="grid">
+        <article>{t[29]}<strong>{money(report.totals.revenue)}</strong></article>
+        <article>{reportText[10]}<strong>{money(report.totals.sales?Math.round(report.totals.revenue/report.totals.sales):null)}</strong></article>
+        <article>{t[30]}<strong>{money(report.totals.profit)}</strong></article>
+        <article>{management[8]}<strong>{report.totals.revenue && report.totals.profit !== null ? new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 1 }).format(report.totals.profit / report.totals.revenue) : '—'}</strong></article>
+        <article>{t[16]}<strong>{money(report.totals.cash)}</strong></article>
+        <article>{t[17]}<strong>{money(report.totals.card)}</strong></article>
+      </div>
+      {report.totals.revenue > 0 && <div role="img" className="tender-chart" aria-label={t[16] + ': ' + money(report.totals.cash) + ', ' + t[17] + ': ' + money(report.totals.card)}
+        style={{ backgroundImage: 'conic-gradient(#508cf7 0 '+100*report.totals.cash/report.totals.revenue+'%, #28b594 0 '+100*(report.totals.cash+report.totals.card)/report.totals.revenue+'%, #9b7bf0 0)' }} />}
+    </>}
+    {tab === 12 && features?.expenses===false && <section>
+      <p>{({uz:'Xarajatlar: START yoki yuqori tarif',ru:'Расходы доступны с тарифа START',en:'Expenses require START or higher'})[lang]}</p>
+      {owner&&<button type="button" onClick={()=>change(5)}>{({uz:'Tariflar',ru:'Тарифы',en:'Plans'})[lang]}</button>}
+    </section>}
+    {tab === 12 && features?.expenses!==false && <section><h2>{cashText[2]}</h2>
+      <form onSubmit={e => void mutate(e, async data => {
+        if (!navigator.onLine) throw new Error('network unavailable');
+        const key='tovarix.expense-request.'+scope;
+        const args={p_business:business,p_store:store,p_amount:Number(data.get('amount')),p_description:data.get('description'),p_method:data.get('method')};
+        const request=operationIntent(key,args);
+        const result=await client.rpc('expense_paid',{...args,p_request:request});
+        resolveIntent(key,result.error);
+        return result;
+      })}>
+        <input name="amount" defaultValue={expenseDraft?.p_amount} type="number" min="1" required aria-label={cashText[3]} placeholder={cashText[3]} />
+        <select name="method" defaultValue={expenseDraft?.p_method} aria-label={({uz:'To‘lov usuli',ru:'Способ оплаты',en:'Payment method'})[lang]}>
+          <option value="cash">{t[16]}</option><option value="card">{t[17]}</option>
+          <option value="transfer">{({uz:'O‘tkazma',ru:'Перевод',en:'Transfer'})[lang]}</option>
+        </select>
+        <input name="description" defaultValue={expenseDraft?.p_description} maxLength={300} required aria-label={cashText[4]} placeholder={cashText[4]} />
+        <button>{t[12]}</button>
+      </form>
+      {expenses.map(expense => <article key={expense.id}>{expense.description} · {money(expense.amount)}</article>)}
+    </section>}
+    {tab === 15 && <CustomerDebts {...{ client, business, store, user, lang }} />}
+    {tab === 13 && <SupportDesk {...{ client, lang, business }} />}
+    </>;
+  }
+  return <>
+    <AppNavigation desktop account={user} canUpgrade={owner} access={access} tab={activeTab} {...{ pages, lang, profile, role, online }} go={change}
+      alerts={[...announcements.map(notice=>notice.title+' · '+notice.message),...critical.map(p => p.name + ' · ' + p.quantity)].slice(0, 20)} />
+    {activeTab !== 0 && <div className="page-heading page-enter"><div><p className="section-caption">{branchName}</p><h1>{pages[activeTab]}</h1></div></div>}
+    {error && <p role="alert">{error}</p>}
+    <div className="sale-announcer no-print" role="status" aria-atomic="true">{confirmedSale &&
+      <span key={confirmedSale} className="sale-toast"><CheckCircle2 size={19} aria-hidden="true" />{posText[3]}</span>}</div>
+    {pending.length > 0 && <p role="status">{t[19]} ({pending.length}) · {syncState === 'syncing' ? queueText[6] : syncState === 'error' ? queueText[7] : online ? queueText[3] : queueText[4]} <button disabled={busy || !online} onClick={() => void synchronize()}>{t[20]}</button></p>}
+    {(pending.length > 0 || history.length > 0) && <details><summary>{queueText[0]}</summary>
+      {[...pending,...history].map(entry => <article key={entry.request.p_request}>
+        <strong>{queueText[entry.status === 'pending' ? 5 : entry.status === 'confirmed' ? 1 : 2]}</strong>
+        <small>{entry.request.p_request} · {money(entry.request.p_expected)}</small>
+        {entry.reason && <span>{entry.reason === 'shift' ? corrections[0] : entry.reason === 'credit' ? corrections[1] :
+          queueText[entry.reason === 'stock' ? 8 : entry.reason === 'price' ? 9 : 2]}</span>}
+        {canCorrectSale(entry) && <button type="button"
+          disabled={!online || !!correcting || lines.length > 0 || entry.request.p_lines.some(line => !snapshot.products.some(p => p.id === line.product_id))}
+          onClick={() => correct(entry)}>{corrections[2]}</button>}
+      </article>)}
+    </details>}
+    {visited.filter(id=>access(id)!=='hidden').map(page=><div key={page} hidden={page!==activeTab}>{renderPage(page)}</div>)}
+    {label && <section className="label-print">
+      <b>{label.name}</b><p>{money(label.price)}</p>
+      <img src={label.image} alt={label.barcode} style={{ maxWidth: '100%' }} />
+      <div className="controls no-print"><button onClick={() => window.print()}>{t[22]}</button>
+        <button onClick={() => setLabel(null)}>×</button></div>
+    </section>}
+    {receipt && <section className="receipt" style={{ width: width + 'mm' }}>
+      <h2>{t[21]}</h2>
+      <p>{businessName} · {branchName}</p>
+      <small>{({uz:'Fiskal chek emas',ru:'Нефискальный чек',en:'Non-fiscal receipt'})[lang]}</small>
+      <small>{({uz:'Kassir',ru:'Кассир',en:'Cashier'})[lang]} · {receipt.operator_id===user && !profile.includes('@') ? profile : receipt.operator_id ?? '—'}</small>
+      {receipt.credit&&<p>{creditLabel}</p>}{receipt.sale_returns && <p>{lifecycle[4]}</p>}<small>{receipt.id}</small><small>{new Date(receipt.created_at).toLocaleString(lang,{timeZone:'Asia/Tashkent'})}</small>
+      {receipt.items.map(i => <p key={i.product_id}>{i.name} · {i.quantity} × {money(i.price)} · {money(saleTotal([i], 0))}</p>)}
+      {saleTotal(receipt.items,0)>receipt.total&&<p>{t[15]} · {money(saleTotal(receipt.items,0)-receipt.total)}</p>}
+      <strong>{money(receipt.total)}</strong>
+      {receipt.cash!==undefined&&<p>{t[16]} · {money(receipt.cash)} / {({uz:'Karta',ru:'Карта',en:'Card'})[lang]} · {money(receipt.card??0)}
+        {receipt.credit&&' / '+creditLabel+' · '+money(receipt.total-receipt.cash-(receipt.card??0))}</p>}
+      <div className="controls no-print"><select aria-label="mm" value={width} onChange={e => setWidth(Number(e.target.value))}>
+        <option value={58}>58 mm</option><option value={80}>80 mm</option>
+      </select><button onClick={() => window.print()}>{receiptTools[1]}</button>
+        <button onClick={async () => {
+          setReceiptFeedback(undefined);
+          try {
+            const text = receiptText(receipt, businessName, branchName, lang);
+            if (typeof navigator.share === 'function') await navigator.share({ title: t[21], text });
+            else { await navigator.clipboard.writeText(text); setReceiptFeedback({ id: receipt.id, copied: true }); }
+          } catch (error) {
+            if (!(error instanceof DOMException && error.name === 'AbortError')) setReceiptFeedback({ id: receipt.id, copied: false });
+          }
+        }}>{receiptTools[0]}</button>
+        <button aria-label={receiptTools[4]} onClick={() => { setReceiptFeedback(undefined); setReceipt(null); }}>×</button>
+      </div>
+      {receiptFeedback?.id === receipt.id && <p className="no-print" role="status">{receiptTools[receiptFeedback.copied ? 2 : 3]}</p>}
+    </section>}
+  </>;
+}

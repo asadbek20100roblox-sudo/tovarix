@@ -1,0 +1,5 @@
+# Offline POS report
+
+IndexedDB retains the original request and meaning across reloads. Only an acknowledged sale is cloud confirmed. Transport failures leave the original UUID pending. Stock, price, shift and credit failures have separate messages. The operator can restore a rejected cart for review. New checkout and the original's replacement marker are committed together in one IndexedDB transaction. Pending requests and generic review cases cannot be copied into a new sale. The server rechecks the stock, prices, shift, credit ceiling, balances and authorizations at posting. Offline repayments and refunds remain disabled. Starting a loyalty checkout requires a network connection. A previously queued loyalty request still reconciles through the server after a lost response.
+
+The browser E2E covers restart, duplicate taps, overselling, restored-cart cancellation and drawer reconciliation. The IndexedDB correction UX requires the expected product to remain in the catalog. A separate test of two browsers concurrently correcting the same rejected record remains outstanding. No physical Android device ran this check.

@@ -1,0 +1,9 @@
+# TOVARIX 0.7.0 cloud implementation
+
+Tvx project `zocckgjhgzaxzqoggjfe` runs PostgreSQL 17 in Sydney and started with zero application tables, users, storage buckets and migrations. Applied all 50 files from `20261127055511_commerce.sql` to `20261203100000_financial_integrity.sql` by filename with the Supabase migration service. The service's ledger uses server-assigned timestamps and the original filename stems as names. Compare names and ordered local manifests before preparing another migration. All 19 public application tables have RLS.
+
+Web and CONTROL are distinct Vercel projects. The deployment wrappers build a pinned GitHub source archive and check the Supabase URL before Vite runs. Only the Tvx publishable key is passed to Vite. CONTROL rewrites its root to its own entry point. The previous Retail Demo remains available. Vercel declined Git integration with “You need to add a Login Connection to your GitHub account first”. GitHub Actions still validates the branch. Connect the repository to both Vercel projects before enabling unattended deployment.
+
+Deployed the in-repo Edge handlers `control-login`, `tovarix-ai` and `payment-webhook` to Tvx. They retain their function-specific authentication. No application path depends on Supabase Storage. Tvx provisioning did not grant file access or create public buckets. Before storing application files, choose a private bucket, bind row policies to tenant membership and verify the read/write matrix.
+
+The hosted regression is `tests/integration/hosted-tvx.mjs`. It is deliberately bound to Tvx and the two candidate domains. The script expects a Tvx publishable key and a private fixture file with three separately provisioned synthetic accounts. Provision the temporary CONTROL role only for a planned test run, and retire the accounts after verification. The runner performs real writes with synthetic data.
