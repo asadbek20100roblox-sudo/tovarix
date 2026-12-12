@@ -14,6 +14,7 @@ import type { QueueEntry } from './sale-queue';
 import { Barcode, CheckCircle2, CreditCard, LogOut, Moon, Package, Plus, RotateCw, Search, ShoppingCart, Star, Sun, Wallet } from 'lucide-react';
 import { CustomerDebts, debtTitle } from './CustomerDebts';
 import { operationIntent, resolveIntent, operationDraft } from './operation-intent';
+import { CookieConsent } from './CookieConsent';
 import { AccountAccess } from './AccountAccess';
 import { previewSignup } from './preview-signup';
 import { AppNavigation, Brand } from './AppNavigation';
@@ -163,6 +164,10 @@ export function Workspace({ client }: { client: SupabaseClient }) {
     </header>
     {status && <p role="status">{status}</p>}
     {session === undefined && <div className="loading-skeleton" aria-busy="true" /> }
+    {session === null && !recovering && <>
+      <CookieConsent lang={lang}/>
+      <a href={`/legal#${lang}`}>{lang === 'uz' ? 'Huquqiy markaz' : lang === 'ru' ? 'Правовой центр' : 'Legal center'}</a>
+    </>}
     {(session === null || recovering) && <AccountAccess client={client} lang={lang} recovery={recovering} finishRecovery={() => setRecovering(false)} />}
     {session && !recovering && new URLSearchParams(location.search).get('mode') === 'platform' && <SupportDesk key={session.user.id} client={client} lang={lang} />}
     {session && !recovering && new URLSearchParams(location.search).get('mode') !== 'platform' &&
@@ -1094,6 +1099,11 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
       <input name="name" required maxLength={200} placeholder={t[7]} aria-label={t[7]} /><button>{t[12]}</button>
     </form>}
     {tab === 5 && <>
+      <nav className="toolbar">
+        <a href={`/settings/privacy?lang=${lang}`}>{lang === 'uz' ? 'Maxfiylik sozlamalari' : lang === 'ru' ? 'Настройки конфиденциальности' : 'Privacy settings'}</a>
+        {' · '}
+        <a href={`/legal#${lang}`}>{lang === 'uz' ? 'Huquqiy markaz' : lang === 'ru' ? 'Правовой центр' : 'Legal center'}</a>
+      </nav>
       {owner && <LoyaltySettings {...{ client, lang, business }} />}
       {owner && <TelegramSettings {...{ client, lang, business }} />}
       <ManualSubscriptions key={business} {...{ client, lang, business }} />

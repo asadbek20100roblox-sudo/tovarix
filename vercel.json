@@ -3,6 +3,15 @@
   "outputDirectory": "dist",
   "headers": [
     {
+      "source": "/settings/privacy",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        }
+      ]
+    },
+    {
       "source": "/downloads/TOVARIX.html",
       "headers": [
         {
@@ -76,6 +85,10 @@
     {
       "source": "/legal",
       "destination": "/legal-center.html"
+    },
+    {
+      "source": "/settings/privacy",
+      "destination": "/index.html"
     }
   ]
 }

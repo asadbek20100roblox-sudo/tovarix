@@ -10,7 +10,8 @@ create index privacy_events_account on commerce_private.privacy_events(account_i
 create table commerce_private.account_deletion_requests (
   account_id uuid primary key references auth.users(id) on delete cascade,
   id uuid not null unique default gen_random_uuid(),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  reviewed_at timestamptz
 );
 
 alter table commerce_private.privacy_events enable row level security;
@@ -60,7 +61,7 @@ begin
 
   select jsonb_build_object(
     'analytics', coalesce(e.analytics, false), 'marketing', coalesce(e.marketing, false),
-    'deletion', (select jsonb_build_object('id', d.id, 'created_at', d.created_at)
+    'deletion', (select jsonb_build_object('id', d.id, 'created_at', d.created_at, 'reviewed_at', d.reviewed_at)
       from commerce_private.account_deletion_requests d where d.account_id = p_account),
     'history', (select coalesce(jsonb_agg(to_jsonb(h) order by h.id desc), '[]')
       from (select id, analytics, marketing, created_at from commerce_private.privacy_events
@@ -80,3 +81,72 @@ end
 $$;
 revoke all on function public.privacy_account(text, uuid, boolean, boolean) from public, anon;
 grant execute on function public.privacy_account(text, uuid, boolean, boolean) to authenticated;
+
+create function public.control_privacy_requests(p_review uuid default null, p_offset integer default 0)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  if not commerce_private.is_super_admin() then
+    raise exception 'permission denied' using errcode = '42501';
+  end if;
+  if p_offset is null or p_offset < 0 then
+    raise exception 'invalid offset' using errcode = '22023';
+  end if;
+  if p_review is not null then
+    update commerce_private.account_deletion_requests set reviewed_at = now()
+      where id = p_review and reviewed_at is null;
+    if found then
+      insert into commerce_private.platform_audit(actor, action, detail)
+        values (auth.uid(), 'privacy.deletion.reviewed', jsonb_build_object('request', p_review));
+    elsif not exists (select 1 from commerce_private.account_deletion_requests where id = p_review) then
+      raise exception 'request unavailable' using errcode = '22023';
+    end if;
+  end if;
+  return (select coalesce(jsonb_agg(to_jsonb(r) order by r.created_at desc, r.id desc), '[]')
+    from (select id, account_id, created_at, reviewed_at from commerce_private.account_deletion_requests
+      order by created_at desc, id desc limit 26 offset p_offset) r);
+end
+$$;
+revoke all on function public.control_privacy_requests(uuid, integer) from public, anon;
+grant execute on function public.control_privacy_requests(uuid, integer) to authenticated;
+
+create table commerce_private.legal_draft_revisions (
+  id bigint generated always as identity primary key,
+  document text not null check (document in ('privacy','terms','cookies','refunds','subscriptions','acceptable-use',
+    'disclaimer','copyright','retention','security','offer','contacts','dpa','subprocessors','ai')),
+  language text not null check (language in ('uz','ru','en')),
+  body text not null check (char_length(btrim(body)) between 1 and 20000),
+  created_at timestamptz not null default now()
+);
+create index legal_draft_revisions_document on commerce_private.legal_draft_revisions(document, language, id desc);
+alter table commerce_private.legal_draft_revisions enable row level security;
+revoke all on commerce_private.legal_draft_revisions from public, anon, authenticated;
+revoke all on sequence commerce_private.legal_draft_revisions_id_seq from public, anon, authenticated;
+
+create function public.control_legal_drafts(p_document text, p_language text, p_body text default null, p_offset integer default 0)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  revision_id bigint;
+begin
+  if not commerce_private.is_super_admin() then
+    raise exception 'permission denied' using errcode = '42501';
+  end if;
+  if p_offset is null or p_offset < 0 or p_document is null or p_language is null
+    or p_document not in ('privacy','terms','cookies','refunds','subscriptions','acceptable-use',
+       'disclaimer','copyright','retention','security','offer','contacts','dpa','subprocessors','ai')
+    or p_language not in ('uz','ru','en') then
+    raise exception 'invalid document options' using errcode = '22023';
+  end if;
+  if p_body is not null then
+    insert into commerce_private.legal_draft_revisions(document, language, body)
+      values (p_document, p_language, p_body) returning id into revision_id;
+    insert into commerce_private.platform_audit(actor, action, detail) values (
+      auth.uid(), 'legal.draft.created', jsonb_build_object('revision', revision_id, 'document', p_document, 'language', p_language)
+    );
+  end if;
+  return (select coalesce(jsonb_agg(to_jsonb(r) order by r.id desc), '[]')
+    from (select id, body, created_at from commerce_private.legal_draft_revisions
+      where document = p_document and language = p_language order by id desc limit 11 offset p_offset) r);
+end
+$$;
+revoke all on function public.control_legal_drafts(text, text, text, integer) from public, anon;
+grant execute on function public.control_legal_drafts(text, text, text, integer) to authenticated;

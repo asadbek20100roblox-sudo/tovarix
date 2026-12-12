@@ -9,6 +9,14 @@ const mode = params.get('mode');
 const invitation = params.get('shop-invite');
 root.render(<main className="workspace light" aria-busy="true"><h1>TOVARIX</h1><div className="loading-skeleton" /></main>);
 void (async () => {
+  if (location.pathname.replace(/\/$/, '') === '/settings/privacy') {
+    const [{ PrivacySettings }, { connectSupabase }] = await Promise.all([
+      import('./PrivacySettings'), import('./supabase'),
+    ]);
+    const client = await connectSupabase();
+    root.render(<PrivacySettings client={client}/>);
+    return;
+  }
   let hasLegacyData = false;
   try { hasLegacyData = localStorage.getItem('tovarix-v1') !== null; } catch { /* Storage is optional for the demo. */ }
   const supabase = mode === 'demo' || mode === 'local' ? null : await (await import('./supabase')).connectSupabase(invitation ? 'tovarix-shop-invite-auth' : undefined);

@@ -40,6 +40,12 @@ try {
         observed_at:'2026-12-11T00:00:00Z',sales_from:'2026-12-05T00:00:00Z',sales_count:24,gross_sales_uzs:'12345678901234567',
         telegram_pending:0,telegram_uncertain:0,
       }});
+      if(path.pathname==='/rest/v1/rpc/control_privacy_requests')return route.fulfill({headers,json:[{
+        id,account_id:id,created_at:'2026-12-11T00:00:00Z',reviewed_at:request.postDataJSON().p_review?'2026-12-12T00:00:00Z':null,
+      }]});
+      if(path.pathname==='/rest/v1/rpc/control_legal_drafts')return route.fulfill({headers,json:[{
+        id:1,body:long,created_at:'2026-12-11T00:00:00Z',
+      }]});
       if(path.pathname==='/rest/v1/rpc/control_platform'){
         const area=request.postDataJSON().p_area;
         const data=area==='dashboard'?dashboard:area==='users'?[{id,email:long+'@example.test'}]:
@@ -51,7 +57,7 @@ try {
     });
     const page=await context.newPage();
     assert.equal((await page.goto(url.href)).status(),200);
-    const language=page.getByRole('combobox',{name:'Language'});
+    const language=page.locator('select[aria-label="Language"]');
     await language.selectOption('en');
     await page.getByRole('heading',{name:'Dashboard',exact:true}).waitFor();
     const metrics=page.locator('.control-metrics').first();
@@ -73,7 +79,7 @@ try {
       const menu=page.getByRole('dialog',{name:'Sections menu'});
       await menu.waitFor();
       assert.equal(await toggle.getAttribute('aria-expanded'),'true');
-      assert.equal(await menu.getByRole('navigation').getByRole('button').count(),14);
+      assert.equal(await menu.getByRole('navigation').getByRole('button').count(),15);
       assert.equal(await menu.getByRole('button',{name:'Dashboard',exact:true}).getAttribute('aria-current'),'page');
       assert.equal(await menu.evaluate(node=>getComputedStyle(node).animationName),'none');
       await page.keyboard.press('Escape');
@@ -83,7 +89,7 @@ try {
       await menu.getByRole('button',{name:'Users',exact:true}).tap();
       await menu.waitFor({state:'hidden'});
     }else{
-      assert.equal(await desktop.getByRole('button').count(),14);
+      assert.equal(await desktop.getByRole('button').count(),15);
       await desktop.getByRole('button',{name:'Users',exact:true}).click();
     }
     await page.getByRole('textbox',{name:'Reason',exact:true}).waitFor();
@@ -94,6 +100,14 @@ try {
     }else await desktop.getByRole('button',{name:'Security',exact:true}).click();
     await page.locator('.control-record code').waitFor();
     assert.ok(await noOverflow(),width+' audit record overflow');
+    if(mobile){
+      await toggle.tap();
+      await page.getByRole('dialog').getByRole('button',{name:'Privacy',exact:true}).tap();
+    }else await desktop.getByRole('button',{name:'Privacy',exact:true}).click();
+    await page.getByRole('button',{name:'Mark as reviewed',exact:true}).click();
+    await page.getByText('Reviewed',{exact:true}).waitFor();
+    await page.locator('.control-record summary').first().click();
+    assert.ok(await noOverflow(),width+' privacy sections overflow');
     if(width===390){
       await page.getByRole('button',{name:'Dark theme'}).click();
       assert.equal(await page.locator('main').evaluate(node=>node.classList.contains('dark')),true);
