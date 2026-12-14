@@ -54,6 +54,22 @@ test('real local Auth requires email confirmation, refreshes sessions, recovers 
   assert.equal((await other.auth.signInWithPassword({email:otherEmail,password})).error,null);
   assert.equal((await other.from('businesses').select('id').eq('id',opened.data)).data?.length,0);
   assert.ok((await other.rpc('billing_overview',{p_business:opened.data})).error);
+  const own = signed.data.user.id;
+  const consent = {p_action:'set_preferences',p_account:own,p_analytics:false,p_marketing:true};
+  for (let retry=0;retry<2;retry++) assert.ifError((await client.rpc('privacy_account',consent)).error);
+  const exported = await client.rpc('privacy_account',{p_action:'export',p_account:own});
+  assert.ifError(exported.error);
+  assert.equal(exported.data.account.email,email);
+  assert.equal(exported.data.history.length,1);
+  assert.equal(exported.data.marketing,true);
+  const deletion = {p_action:'request_deletion',p_account:own};
+  const first = await client.rpc('privacy_account',deletion);
+  assert.ifError(first.error);
+  const repeated = await client.rpc('privacy_account',deletion);
+  assert.ifError(repeated.error);
+  assert.equal(first.data.deletion.id,repeated.data.deletion.id);
+  assert.equal((await other.rpc('privacy_account',{p_action:'export',p_account:own})).error?.code,'42501');
+  assert.equal((await other.rpc('control_privacy_requests')).error?.code,'42501');
   await other.auth.signOut();
  }finally{await client.auth.signOut();await browser.close();}
 });

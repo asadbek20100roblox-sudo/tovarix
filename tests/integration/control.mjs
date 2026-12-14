@@ -109,6 +109,12 @@ test('disposable Chromium CONTROL validates aliases, recovery, AAL2 and session 
     const { access_token: elevated } = await mfa.json();
     const authorized = createClient(base,key,{accessToken:async()=>elevated});
     assert.ifError((await authorized.rpc('control_platform',{p_area:'dashboard'})).error);
+    const drafts = {p_document:'privacy',p_language:'uz'};
+    const revision = await authorized.rpc('control_legal_drafts',{...drafts,p_body:'Synthetic review '+nonce});
+    assert.ifError(revision.error);
+    const history = await authorized.rpc('control_legal_drafts',drafts);
+    assert.ifError(history.error);
+    assert.equal(history.data[0].body,'Synthetic review '+nonce);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     const selectSection=async name=>{
       await page.getByRole('button',{name:'Sections menu',exact:true}).tap();
@@ -160,6 +166,7 @@ test('disposable Chromium CONTROL validates aliases, recovery, AAL2 and session 
     await page.getByText('Password changed. Sign in again.',{exact:true}).waitFor();
     await page.getByRole('heading',{name:'Administrator sign-in'}).waitFor();
     assert.equal((await authorized.rpc('control_platform',{p_area:'dashboard'})).error?.code,'42501');
+    assert.equal((await authorized.rpc('control_legal_drafts',drafts)).error?.code,'42501');
     assert.ifError((await client.auth.signInWithPassword({email,password:settingsPassword})).error);
     await page.getByRole('button',{name:'Recover access',exact:true}).click();
     await page.getByRole('textbox',{name:'Administrator email'}).fill(email);

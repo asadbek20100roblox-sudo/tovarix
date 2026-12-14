@@ -1,6 +1,6 @@
 # TOVARIX 1.0.0 release checklist
 
-- [ ] Verify the exact candidate SHA and all CI jobs; obtain protected Web and CONTROL previews using test Supabase only.
+- [ ] Verify the candidate SHA in GitHub Actions. The beta-flows job starts disposable PostgreSQL, Auth, PostgREST, mail and Web/CONTROL on the cloud runner. Use synthetic accounts. A permanent staging project is optional.
 - [ ] Restore a real encrypted backup of working Tvx in isolated PostgreSQL. Verify backup completeness, object/function ownership, grants, RLS, financial totals and recovery timing.
 - [ ] Reconcile working history against the candidate and rehearse each pending migration against the restored copy. Validate v0.7 compatibility and downgrade behavior before promoting aliases.
 - [ ] Verify exact Allowlist URLs and fresh email recovery, ADMIN63 TOTP, trust and revocation. Use synthetic tenants for operational checks.
