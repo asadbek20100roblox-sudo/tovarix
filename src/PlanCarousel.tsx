@@ -27,7 +27,7 @@ export function PlanCarousel({ lang, activePlan, trial, onChoose }: {
     const card = node?.children[index];
     if (!node || !card) return;
     const left = card.getBoundingClientRect().left - node.getBoundingClientRect().left - (node.clientWidth - card.clientWidth) / 2;
-    node.scrollBy({ left, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    node.scrollTo({ left: node.scrollLeft + left, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
   }
   function sync() {
     const node = track.current;
