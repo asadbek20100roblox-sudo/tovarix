@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Language } from './labels';
+import { PlanCarousel } from './PlanCarousel';
 import { plans } from './plans';
 
 const states = ['PENDING','CONTACTED','AWAITING_PAYMENT','PAYMENT_VERIFIED','ACTIVATED','REJECTED','CANCELLED'] as const;
@@ -36,11 +37,13 @@ const wording = {
   },
 };
 
-export function ManualSubscriptions({ client, lang, business }: { client: SupabaseClient; lang: Language; business?: string }) {
+export function ManualSubscriptions({ client, lang, business, activePlan, trial, showPlans = true }: { client: SupabaseClient; lang: Language; business?: string; activePlan?: string; trial?: boolean; showPlans?: boolean }) {
   const t = wording[lang];
   const [view, setView] = useState<Response>();
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
+  const cycle = useRef<HTMLSelectElement>(null);
+  const [selected, selectPlan] = useState<string>(plans.find(p => p.id !== 'FREE')!.id);
   const pending = useRef<{ plan: string; months: number; code: string; key: string }>(null);
   useEffect(() => {
     let active = true;
@@ -83,13 +86,17 @@ export function ManualSubscriptions({ client, lang, business }: { client: Supaba
   }
 
   return <section aria-busy={busy} className="page-enter">
+    {business && showPlans && <PlanCarousel lang={lang} activePlan={activePlan} trial={trial} onChoose={view && !busy ? id => {
+      selectPlan(id);
+      cycle.current?.focus();
+    } : undefined}/>}
     <h2>{t.title}</h2>
     {error && <p role="alert">{t.error}</p>}
     {!view && !error && <p role="status">{t.loading}</p>}
     {view && business && <>
       <form onSubmit={create}>
-        <label>{t.plan}<select name="plan">{plans.filter(plan => plan.id !== 'FREE').map(plan => <option key={plan.id}>{plan.id}</option>)}</select></label>
-        <label>{t.cycle}<select name="months"><option value={1}>{t.month}</option><option value={12}>{t.year}</option></select></label>
+        <label>{t.plan}<select name="plan" value={selected} onChange={event => selectPlan(event.target.value)}>{plans.filter(plan => plan.id !== 'FREE').map(plan => <option key={plan.id}>{plan.id}</option>)}</select></label>
+        <label>{t.cycle}<select name="months" ref={cycle}><option value={1}>{t.month}</option><option value={12}>{t.year}</option></select></label>
         <label>{({uz:'Promokod (ixtiyoriy)',ru:'Промокод (необязательно)',en:'Promo code (optional)'})[lang]}
           <input name="promo" maxLength={40} autoComplete="off"/>
         </label>

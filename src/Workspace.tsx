@@ -23,7 +23,7 @@ import { toolAccess } from './navigation';
 import { Dashboard, dashboardCopy } from './Dashboard';
 import { HardwareDiagnostics } from './HardwareDiagnostics';
 import { SupportDesk } from './SupportDesk';
-import { plans } from './plans';
+
 import { ManualSubscriptions } from './ManualSubscriptions';
 import { TelegramSettings } from './TelegramSettings';
 import { CatalogImport } from './CatalogImport';
@@ -1099,6 +1099,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
       <input name="name" required maxLength={200} placeholder={t[7]} aria-label={t[7]} /><button>{t[12]}</button>
     </form>}
     {tab === 5 && <>
+      <ManualSubscriptions key={business} {...{ client, lang, business }} showPlans={activeTab === 5} activePlan={billing?.plan} trial={Boolean(billing?.trial_until && Date.parse(billing.trial_until) > Date.now())}/>
       <nav className="toolbar">
         <a href={`/settings/privacy?lang=${lang}`}>{lang === 'uz' ? 'Maxfiylik sozlamalari' : lang === 'ru' ? 'Настройки конфиденциальности' : 'Privacy settings'}</a>
         {' · '}
@@ -1106,16 +1107,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
       </nav>
       {owner && <LoyaltySettings {...{ client, lang, business }} />}
       {owner && <TelegramSettings {...{ client, lang, business }} />}
-      <ManualSubscriptions key={business} {...{ client, lang, business }} />
       <HardwareDiagnostics lang={lang} />
-      <div className="grid">{plans.map(p => <article key={p.id} className={billing?.plan === p.id ? 'current-plan' : ''}>
-        <b>{p.id}</b><span>{money(p.monthly)} / {lang === 'ru' ? 'месяц' : lang === 'uz' ? 'oy' : 'month'}</span>
-        <small>{money(p.yearly)} / {lang === 'ru' ? 'год' : lang === 'uz' ? 'yil' : 'year'}</small>
-        <small>{x[2]} · {p.employees ?? '∞'}</small>
-        <small>{t[2]} · {p.products?.toLocaleString(lang) ?? '∞'}</small>
-        <small>{t[4]} · {p.branches ?? '∞'}</small>
-        <small>AI · {p.aiPerDay}{({uz:' / kun',ru:' / день',en:' / day'})[lang]}</small>
-      </article>)}</div>
       {billing && <section>
         <h2>{billing.plan}</h2>
         {billing.paid_until && <p>{new Date(billing.paid_until).toLocaleDateString(lang)}</p>}

@@ -5,7 +5,7 @@ import { Dashboard, dashboardCopy } from './Dashboard';
 import { labels, languageNames } from './labels';
 import type { Language } from './labels';
 import { saleTotal } from './commerce';
-import { plans } from './plans';
+import { PlanCarousel } from './PlanCarousel';
 
 const productsSeed = [
   { id: '1', names: ['Sut, 1 l', 'Молоко, 1 л', 'Milk, 1 L'], code: '4780011200013', price: 14500, cost: 11000, stock: 42, tone: 'blue' },
@@ -118,7 +118,7 @@ export function DemoWorkspace({ standalone = false }: { standalone?: boolean }) 
     setStatus(t[15]);
   }
 
-  function renderPage(tab:number) {
+  function renderPage(tab:number, visible:boolean) {
     return <>
     {(tab === 0 || tab === 11) && <Dashboard lang={lang} days={period} setDays={setPeriod} storeName={t[2]} money={money} go={change} data={{
       revenue: sales.reduce((sum, s) => sum + s.total, 0),
@@ -181,7 +181,7 @@ export function DemoWorkspace({ standalone = false }: { standalone?: boolean }) 
     </div>}
     {tab === 5 && <div className="page-enter"><h1>{t[4]}</h1>
       {!standalone && <a className="download-link" href="/downloads/TOVARIX.html" download><Download size={17} />{t[26]}</a>}
-      <div className="grid">{plans.map(plan => <article key={plan.id}><strong>{plan.id}</strong><span>{money(plan.monthly)}</span></article>)}</div>
+      {visible && <PlanCarousel lang={lang}/>}
     </div>}
     {tab === 14 && <div className="page-enter"><h1>{t[7]}</h1>{[...state.sales].reverse().slice(0, 24).map(s => <article className="activity-row" key={s.id}><span className="panel-icon green"><ReceiptText size={17} /></span><div><strong>{t[33]}</strong><small>{new Date(s.date).toLocaleString(lang)}</small></div><strong>{money(s.total)}</strong></article>)}</div>}
     {[4, 6, 7, 9, 10, 12, 13].includes(tab) && <div className="page-enter"><h1>{pages[tab]}</h1><p className="empty-state">{t[24]}</p></div>}
@@ -198,6 +198,6 @@ export function DemoWorkspace({ standalone = false }: { standalone?: boolean }) 
     <div className="demo-banner"><CircleAlert size={16} /><strong>{t[0]}</strong><span>{t[1]}</span></div>
     {status && <p className="success-note" role="status">{status}</p>}
     {error && <p role="alert">{error}</p>}
-    {visited.map(page=><div key={page} hidden={page!==tab}>{renderPage(page)}</div>)}
+    {visited.map(page=><div key={page} hidden={page!==tab}>{renderPage(page,page===tab)}</div>)}
   </main>;
 }

@@ -486,3 +486,25 @@ body:has(.control-drawer[open]) { overflow: hidden; }
 .browser-consent button {
   min-height: 44px;
 }
+
+.plan-carousel { width:100%; min-width:0; max-width:100%; box-sizing:border-box; }
+.plan-track {
+  --card: min(82%, 32rem);
+  --gap: .65rem;
+  display:flex; gap:var(--gap); overflow-x:auto; overscroll-behavior-x:contain;
+  scroll-snap-type:x mandatory; scrollbar-width:none; padding-block:.45rem;
+}
+.plan-track::-webkit-scrollbar { display:none; }
+.plan-track::before, .plan-track::after { content:''; flex:0 0 calc((100% - var(--card)) / 2 - var(--gap)); }
+.plan-track > article { flex:0 0 var(--card); box-sizing:border-box; min-width:0; scroll-snap-align:center; scroll-snap-stop:always; padding:1rem; overflow-wrap:anywhere; }
+.plan-track h3, .plan-track dl, .plan-track dd { margin:0; }
+.plan-track dl > div { display:flex; justify-content:space-between; gap:1rem; padding-block:.25rem; }
+.plan-track ul { padding-inline-start:1.25rem; }
+.plan-controls { display:flex; align-items:center; justify-content:center; }
+.plan-controls button { min-width:24px; min-height:44px; padding:.25rem; }
+.plan-controls .plan-dot { background:none; border:0; width:clamp(24px,6vw,40px); }
+.plan-dot::after { content:''; display:inline-block; width:8px; height:8px; border-radius:50%; background:currentColor; opacity:.4; }
+.plan-dot[aria-current]::after { opacity:1; width:16px; border-radius:5px; }
+.plan-announcement { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+
+.plan-track dl { width:100%; }

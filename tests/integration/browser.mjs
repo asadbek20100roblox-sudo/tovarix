@@ -388,6 +388,46 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     await screenshot('beta-shift-dark');
     await page.getByRole('button',{name:'Dark theme',exact:true}).click();
     await page.locator('.workspace.light').waitFor();
+    await page.locator('.desktop-navigation .navigation-settings').click();
+    const carousel = page.getByRole('region', {name:'Plans', exact:true});
+    const track = carousel.locator('.plan-track');
+    const current = carousel.locator('.plan-dot[aria-current]');
+    await carousel.getByRole('heading',{name:'FREE',exact:true}).waitFor();
+    for (const width of [320,360,390,430,768,1440]) {
+      await page.setViewportSize({width,height:900});
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Plan overflow at '+width);
+      const centered = await track.evaluate(node=>{
+        const first=node.children[0].getBoundingClientRect();
+        const box=node.getBoundingClientRect();
+        return Math.abs(first.left+first.width/2-box.left-box.width/2)<3 && node.children[1].getBoundingClientRect().left<box.right;
+      });
+      assert.ok(centered,'FREE centered with START visible at '+width);
+    }
+    await page.setViewportSize({width:390,height:844});
+    await track.scrollIntoViewIfNeeded();
+    const box=await track.boundingBox();
+    const session=await context.newCDPSession(page);
+    const touch=async(type,progress)=>session.send('Input.dispatchTouchEvent',{
+      type,touchPoints:type==='touchEnd'?[]:[{x:box.x+box.width*(0.82-progress*0.64),y:box.y+45}],
+    });
+    await touch('touchStart',0);
+    for(let i=1;i<=8;i++) {
+      await touch('touchMove',i/8);
+      await page.waitForTimeout(30);
+    }
+    await touch('touchEnd',1);
+    await carousel.locator('.plan-dot[aria-current][aria-label="START"]').waitFor();
+    await carousel.getByRole('button',{name:'Next plan'}).click();
+    await carousel.locator('.plan-dot[aria-current][aria-label="STANDARD"]').waitFor();
+    await carousel.getByRole('button',{name:/ · STANDARD$/}).click();
+    assert.equal(await page.locator('select[name=plan]').inputValue(),'STANDARD');
+    assert.ok(await page.locator('select[name=months]').evaluate(node=>node===document.activeElement));
+    await track.focus();
+    await track.press('End');
+    await carousel.locator('.plan-dot[aria-current][aria-label="PREMIUM"]').waitFor();
+    await track.press('Home');
+    await carousel.locator('.plan-dot[aria-current][aria-label="FREE"]').waitFor();
+    assert.equal(await current.count(),1);
     const scoped = await page.evaluate(() => Object.keys(localStorage).find(key => key.startsWith('tovarix.cache.') && key.endsWith('.businesses')));
     assert.ok(scoped,'online account has a scoped disposable cache');
     await page.getByRole('button',{name:'Sign out',exact:true}).click();
