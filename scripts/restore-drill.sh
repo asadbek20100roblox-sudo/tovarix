@@ -3,6 +3,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Apply the observed production schema to synthetic data before taking the archive.
+baseline=''
+if [[ $# -eq 1 && $1 == --tvx-baseline ]]; then
+  baseline=20261208010000
+  shift
+fi
 if [[ $# -ne 0 ]]; then
   echo 'No database target or credentials are accepted by this local drill.' >&2
   exit 2
@@ -24,7 +30,7 @@ done
 [[ $ready -eq 1 ]] || { echo 'Disposable PostgreSQL did not start' >&2; exit 1; }
 
 docker exec -u postgres "$container" createdb -U postgres tovarix_source
-node --input-type=module -e 'import {bootstrap} from "./tests/bootstrap.mjs"; await bootstrap(async sql => process.stdout.write(sql + "\n"));' |
+node --input-type=module -e 'import {bootstrap} from "./tests/bootstrap.mjs"; await bootstrap(async sql => process.stdout.write(sql + "\n"), process.argv[1] || undefined);' "$baseline" |
   docker exec -i -u postgres "$container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d tovarix_source >/dev/null
 docker exec -i -u postgres "$container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d tovarix_source \
   < tests/restore-seed.sql >/dev/null
@@ -80,3 +86,22 @@ printf 'Backup elapsed: %sms; restore plus verification elapsed: %sms\n' \
   "$((backup_end-backup_start))" "$((restore_end-restore_start))"
 printf 'Financial snapshot: %s\n' "$restored_finance"
 printf 'RPO measured for frozen fixture: 0 committed rows before backup; live-service RPO/RTO are NOT measured.\n'
+
+if [[ -n "$baseline" ]]; then
+  node --input-type=module -e 'import {migrate} from "./tests/bootstrap.mjs"; await migrate(async sql => process.stdout.write("begin;\n" + sql + "\ncommit;\n"), {after: process.argv[1]});' "$baseline" |
+    docker exec -i -u postgres "$container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d tovarix_restored >/dev/null
+  upgraded_finance=$(docker exec -i -u postgres "$container" psql -X -At -v ON_ERROR_STOP=1 -U postgres -d tovarix_restored < tests/restore-finance.sql)
+  [[ "$upgraded_finance" == "$source_finance" ]] || { echo 'Financial reconciliation failed after upgrade' >&2; exit 1; }
+  docker exec -i -u postgres "$container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d tovarix_restored <<'SQL'
+do $$
+begin
+  if to_regprocedure('public.privacy_account(text,uuid,boolean,boolean)') is null
+     or has_function_privilege('anon','public.privacy_account(text,uuid,boolean,boolean)','EXECUTE')
+     or exists (select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace
+        where n.nspname in ('public','commerce_private') and c.relkind in ('r','p') and not c.relrowsecurity) then
+    raise exception 'Unexpected RLS or RPC configuration after upgrade';
+  end if;
+end $$;
+SQL
+  echo 'PASS: synthetic Tvx baseline restored and upgraded; financial totals, RLS and privacy RPC checked'
+fi
