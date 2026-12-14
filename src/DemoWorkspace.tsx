@@ -118,7 +118,7 @@ export function DemoWorkspace({ standalone = false }: { standalone?: boolean }) 
     setStatus(t[15]);
   }
 
-  function renderPage(tab:number, visible:boolean) {
+  function renderPage(tab:number, pageVisible:boolean) {
     return <>
     {(tab === 0 || tab === 11) && <Dashboard lang={lang} days={period} setDays={setPeriod} storeName={t[2]} money={money} go={change} data={{
       revenue: sales.reduce((sum, s) => sum + s.total, 0),
@@ -181,7 +181,7 @@ export function DemoWorkspace({ standalone = false }: { standalone?: boolean }) 
     </div>}
     {tab === 5 && <div className="page-enter"><h1>{t[4]}</h1>
       {!standalone && <a className="download-link" href="/downloads/TOVARIX.html" download><Download size={17} />{t[26]}</a>}
-      {visible && <PlanCarousel lang={lang}/>}
+      {pageVisible && <PlanCarousel lang={lang}/>}
     </div>}
     {tab === 14 && <div className="page-enter"><h1>{t[7]}</h1>{[...state.sales].reverse().slice(0, 24).map(s => <article className="activity-row" key={s.id}><span className="panel-icon green"><ReceiptText size={17} /></span><div><strong>{t[33]}</strong><small>{new Date(s.date).toLocaleString(lang)}</small></div><strong>{money(s.total)}</strong></article>)}</div>}
     {[4, 6, 7, 9, 10, 12, 13].includes(tab) && <div className="page-enter"><h1>{pages[tab]}</h1><p className="empty-state">{t[24]}</p></div>}

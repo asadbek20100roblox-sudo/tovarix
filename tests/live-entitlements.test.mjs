@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { plans } from '../src/plans.ts';
 import { PGlite } from '@electric-sql/pglite';
 import { bootstrap, login, user } from './bootstrap.mjs';
 
@@ -7,6 +8,10 @@ test('verified email gets one trial, expiration restores FREE without deletion',
   const db = new PGlite();
   try {
     await bootstrap(sql => db.exec(sql));
+    for (const plan of plans) {
+      const features = await db.query('select feature from commerce_private.entitlements where plan=$1 order by feature',[plan.id]);
+      assert.deepEqual(features.rows.map(row => row.feature), [...plan.features].sort(), plan.id);
+    }
     await db.query("update auth.users set email='Synthetic@Example.com',email_confirmed_at=now() where id=$1", [user(1)]);
     await db.query("update auth.users set email='synthetic@example.com',email_confirmed_at=now() where id=$1", [user(2)]);
     await db.exec(login(1));
