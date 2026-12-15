@@ -34,9 +34,13 @@ test('HTML opens offline from file with no adjacent assets', { timeout: 90000 },
     };
     const nav = page.locator('.bottom-navigation');
     await capture('dashboard');
+    await page.locator('.dashboard-actions button').click();
+    await page.locator('.cart-panel').waitFor();
     await nav.getByRole('button', { name: 'Kassa', exact: true }).click();
     await page.getByRole('button', { name: '+Sut, 1 l', exact: true }).click();
     await page.getByRole('button', { name: 'Naqd', exact: true }).waitFor();
+    await page.locator('.cart-jump').click();
+    assert.ok(await page.locator('.cart-panel').evaluate(node => node === document.activeElement));
     await capture('checkout');
     await page.getByRole('button', { name: 'Mahalliy demo savdosini saqlash' }).click();
     await page.getByText('Demo savdosi saqlandi').waitFor();

@@ -1,3 +1,4 @@
+import { CartJump } from './CartJump';
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
@@ -377,6 +378,8 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
   const sending = useRef(false);
   const [revision, reload] = useState(0);
   const [shift, setShift] = useState<Shift | null>(null);
+  const [lowOnly, setLowOnly] = useState(false);
+  const cartPanel = useRef<HTMLElement>(null);
   const [query, setQuery] = useState('');
   const [catalogPage, setCatalogPage] = useState(0);
   const [barcode, setBarcode] = useState('');
@@ -580,7 +583,9 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
   const categories = [...new Set(snapshot.products.map(p => p.attributes?.category)
     .filter((value): value is string => typeof value === 'string' && Boolean(value)))].sort((a, b) => a.localeCompare(b, lang));
   const activeCategory = categories.includes(category) ? category : '';
-  const matchingProducts = snapshot.products.filter(p => (p.name + ' ' + p.barcode).toLowerCase().includes(query.trim().toLowerCase())
+  const term = query.trim().toLowerCase();
+  const matchingProducts = snapshot.products.filter(p => (tab !== 3 || !lowOnly || quantity(p.id) <= 5) &&
+    (p.name + ' ' + p.barcode).toLowerCase().includes(term)
     && (tab !== 1 || ((!favoritesOnly || favorites.includes(p.id)) && (!activeCategory || p.attributes?.category === activeCategory))));
   const lastCatalogPage = Math.max(0, Math.ceil(matchingProducts.length / 30) - 1);
   const shownCatalogPage = Math.min(catalogPage, lastCatalogPage);
@@ -855,7 +860,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
     return <>
     {tab===0&&owner&&<OnboardingProgress {...{client,business,store,revision,lang}} go={change}/>}
     {tab === 0 && <Dashboard lang={lang} days={period} setDays={setPeriod} storeName={branchName} money={money} go={change}
-      limited={true} data={{
+      canSell={access(1) === 'open'} canReview={access(14) === 'open'} limited={true} data={{
         revenue: periodSales.reduce((sum, s) => sum + s.total, 0),
         profit: finance.profit && periodSales.every(s => s.cost !== null && !s.partial_returns?.length)
           ? periodSales.reduce((sum, s) => sum + s.total - (s.cost ?? 0), 0) : null,
@@ -958,6 +963,8 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
         {(tab === 1 || (tab === 2 && (owner || member?.permissions.includes('catalog')))) && <button onClick={() => setScanning(!scanning)} aria-pressed={scanning}><Barcode size={19} />{t[31]}</button>}
       </div>
       {scanning && tab===activeTab && (tab===1 || tab===2) && <video ref={video} autoPlay muted playsInline />}
+      {tab === 3 && <button type="button" className="stock-filter" aria-pressed={lowOnly}
+        onClick={() => { setLowOnly(!lowOnly); setCatalogPage(0); }}>{d[10]} · {critical.length}</button>}
       {tab === 1 && <div className="controls pos-shortcuts"><button type="button" aria-pressed={favoritesOnly}
         onClick={() => { setFavoritesOnly(!favoritesOnly); setCatalogPage(0); }}><Star size={16} />{posText[0]}</button>
         {categories.length > 0 && <select aria-label={attributeNames[lang][7]} value={activeCategory}
@@ -969,7 +976,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
         {matchingProducts.length === 0 && <p className="pos-empty">{posText[2]}</p>}
         {matchingProducts.slice(shownCatalogPage * 30, (shownCatalogPage + 1) * 30).map(p => <article className={tab === 1 ? 'product-row' : 'inventory-card'} key={p.id}>
           <span className="product-icon blue"><Package size={20} /></span>
-          <div className="product-name"><b>{p.name}</b>{tab === 2 && <small>{attributeKeys.map((key, i) => p.attributes?.[key] ? attributeNames[lang][i] + ': ' + p.attributes[key] : '').filter(Boolean).join(' · ')}</small>}<small>{p.barcode} · {t[13]} {quantity(p.id)}{tab === 3 && quantity(p.id) <= 5 && ' · ' + lifecycle[5]}</small></div><strong>{money(p.price)}</strong>
+          <div className="product-name"><b>{p.name}</b>{tab === 2 && <small>{attributeKeys.map((key, i) => p.attributes?.[key] ? attributeNames[lang][i] + ': ' + p.attributes[key] : '').filter(Boolean).join(' · ')}</small>}<small>{p.barcode} · <span className={quantity(p.id) <= 5 ? "stock-low" : "stock-ok"}>{t[13]} {quantity(p.id)}</span>{tab === 3 && quantity(p.id) <= 5 && ' · ' + lifecycle[5]}</small></div><strong>{money(p.price)}</strong>
           {tab === 1 && <div className="pos-item-actions"><button type="button" className="icon-button" aria-label={posText[1] + ': ' + p.name}
             aria-pressed={favorites.includes(p.id)} onClick={() => toggleFavorite(p.id)}><Star size={17} /></button>
             <button type="button" className="icon-button add-product" aria-label={'+' + p.name} disabled={(cart[p.id] || 0) >= (isWeighted(p) ? quantity(p.id) : Math.floor(quantity(p.id)))} onClick={() => add(p.id)}><Plus size={17} /></button></div>}
@@ -1044,7 +1051,8 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
           <button disabled={shownCatalogPage === lastCatalogPage} onClick={() => setCatalogPage(shownCatalogPage + 1)} aria-label={({uz:'Keyingi sahifa',ru:'Следующая страница',en:'Next page'})[lang]}>›</button>
         </div>}
       </div>
-      {tab === 1 && <section className="cart-panel"><div className="panel-heading"><div><span className="panel-icon blue"><ShoppingCart size={17} /></span><h2>{t[14]}</h2></div></div>
+      {tab === 1 && <section className="cart-panel" ref={cartPanel} tabIndex={-1}><div className="panel-heading"><div><span className="panel-icon blue"><ShoppingCart size={17} /></span><h2>{t[14]}</h2></div></div>
+        {!selected.length && <p className="empty-state">{{uz:'Savat bo‘sh',ru:'Корзина пуста',en:'Cart is empty'}[lang]}</p>}
         {selected.map(p => <div className="cart-line" key={p.id}><span>{p.name}</span>
           <input aria-label={p.name + ' · ' + x[5]} type="number" min="0" max={quantity(p.id)} step={isWeighted(p) ? '0.001' : '1'}
             value={cart[p.id]} onChange={e => {
@@ -1090,6 +1098,8 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
         <button disabled={busy || !queueReady || !loyaltyReady || !lines.length || total === null || !Number.isSafeInteger(card) || card < 0 || card > total || (onAccount&&(!debtor||!due||!total||!Number.isSafeInteger(creditTender)||creditTender<=0||creditTender+card>total))}
           className="primary-button block" onClick={() => void submit()}>{t[18]}</button>
       </section>}</div>
+      {tab === 1 && selected.length > 0 &&
+        <CartJump panel={cartPanel} label={t[14]} count={selected.length} amount={total === null ? '—' : money(total)} />}
     </>}
     {tab === 4 && <form onSubmit={e => void mutate(e, async data => {
       const result = await client.from('stores').insert({ business_id: business, name: String(data.get('name')).trim() });
@@ -1337,7 +1347,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
           onClick={() => correct(entry)}>{corrections[2]}</button>}
       </article>)}
     </details>}
-    {visited.filter(id=>access(id)!=='hidden').map(page=><div key={page} hidden={page!==activeTab}>{renderPage(page)}</div>)}
+    {visited.filter(id=>access(id)!=='hidden').map(page=><div key={page} data-screen={page} hidden={page!==activeTab}>{renderPage(page)}</div>)}
     {label && <section className="label-print">
       <b>{label.name}</b><p>{money(label.price)}</p>
       <img src={label.image} alt={label.barcode} style={{ maxWidth: '100%' }} />

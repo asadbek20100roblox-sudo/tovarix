@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { CartJump } from './CartJump';
+import { useEffect, useRef, useState } from 'react';
 import { Barcode, ChevronRight, CircleAlert, CreditCard, Download, Moon, Package, Plus, ReceiptText, Search, ShoppingCart, Sun, Wallet } from 'lucide-react';
 import { AppNavigation, Brand } from './AppNavigation';
 import { Dashboard, dashboardCopy } from './Dashboard';
@@ -62,6 +63,7 @@ export function DemoWorkspace({ standalone = false }: { standalone?: boolean }) 
   });
   const [dark, setDark] = useState(() => readPreference('tovarix.theme') === 'dark');
   const [query, setQuery] = useState('');
+  const cartPanel = useRef<HTMLElement>(null);
   const [cart, setCart] = useState<Record<string, number>>({});
   const [payment, setPayment] = useState<'cash' | 'card'>('cash');
   const [status, setStatus] = useState('');
@@ -158,7 +160,7 @@ export function DemoWorkspace({ standalone = false }: { standalone?: boolean }) 
           <div className="product-number"><strong>{money(p.price)}</strong><small className={p.stock <= 5 ? 'warning-text' : ''}>{t[16]} · {p.stock}</small></div>
           {tab === 1 && <button aria-label={'+' + p.names[loc]} className="icon-button add-product" disabled={(cart[p.id] || 0) >= p.stock} onClick={() => add(p)}><Plus size={17} /></button>}
         </article>)}</div>
-        {tab === 1 && <section className="cart-panel"><div className="panel-heading"><div><span className="panel-icon blue"><ShoppingCart size={17} /></span><h2>{l[14]}</h2></div><span className="status-chip neutral">{picked.length}</span></div>
+        {tab === 1 && <section className="cart-panel" ref={cartPanel} tabIndex={-1}><div className="panel-heading"><div><span className="panel-icon blue"><ShoppingCart size={17} /></span><h2>{l[14]}</h2></div><span className="status-chip neutral">{picked.length}</span></div>
           {picked.length === 0 && <p className="empty-state">{t[10]}</p>}
           {picked.map(p => <div className="cart-line" key={p.id}><strong>{p.names[loc]}</strong><input aria-label={p.names[loc]} type="number" min="0" max={p.stock}
             value={cart[p.id]} onChange={e => setCart(old => ({ ...old, [p.id]: Math.max(0, Math.min(p.stock, Math.trunc(Number(e.target.value) || 0))) }))} /></div>)}
@@ -170,6 +172,8 @@ export function DemoWorkspace({ standalone = false }: { standalone?: boolean }) 
           <button className="primary-button block" disabled={!picked.length || total === null} onClick={submitSale}>{t[14]}</button>
         </section>}
       </div>
+      {tab === 1 && picked.length > 0 &&
+        <CartJump panel={cartPanel} label={l[14]} count={picked.length} amount={total === null ? '—' : money(total)} />}
     </div>}
     {tab === 8 && <div className="page-enter"><div className="page-heading"><div><p className="section-caption">{t[2]}</p><h1>{t[17]}</h1></div></div>
       <div className="staff-grid">{staff.map(person => <article className="staff-card" key={person.name}>
@@ -198,6 +202,6 @@ export function DemoWorkspace({ standalone = false }: { standalone?: boolean }) 
     <div className="demo-banner"><CircleAlert size={16} /><strong>{t[0]}</strong><span>{t[1]}</span></div>
     {status && <p className="success-note" role="status">{status}</p>}
     {error && <p role="alert">{error}</p>}
-    {visited.map(page=><div key={page} hidden={page!==tab}>{renderPage(page,page===tab)}</div>)}
+    {visited.map(page=><div key={page} data-screen={page} hidden={page!==tab}>{renderPage(page,page===tab)}</div>)}
   </main>;
 }

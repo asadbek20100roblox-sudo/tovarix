@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { createRoot } from 'react-dom/client';
 import { PWAUpdate } from './PWAUpdate';
 import './style.css';
+import './client.css';
 
 const root = createRoot(document.getElementById('root')!);
 const params = new URLSearchParams(location.search);

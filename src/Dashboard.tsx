@@ -1,4 +1,4 @@
-import { Activity, ArrowDownLeft, ArrowUpRight, Boxes, CircleAlert, Clock3, Landmark, ReceiptText, Wallet } from 'lucide-react';
+import { ShoppingBag, Activity, ArrowDownLeft, ArrowUpRight, Boxes, CircleAlert, Clock3, Landmark, ReceiptText, Wallet } from 'lucide-react';
 import type { Language } from './labels';
 
 export const dashboardCopy = {
@@ -17,11 +17,13 @@ export type DashboardData = {
   recent: { id: string; date: string; total: number; title: string; returned?: boolean }[];
 };
 
-export function Dashboard({ data, lang, days, setDays, storeName, money, go, limited = false }: {
+export function Dashboard({ data, lang, days, setDays, storeName, money, go, canSell = true, canReview = true, limited = false }: {
   data: DashboardData; lang: Language; days: number; setDays: (days: number) => void; storeName: string;
-  money: (value: number) => string; go: (page: number) => void; limited?: boolean;
+  money: (value: number) => string; go: (page: number) => void; limited?: boolean; canSell?: boolean; canReview?: boolean;
 }) {
   const t = dashboardCopy[lang];
+  const greeting = { uz: 'Assalomu alaykum', ru: 'Здравствуйте', en: 'Welcome' }[lang];
+  const newSale = { uz: 'Yangi savdo', ru: 'Новая продажа', en: 'New sale' }[lang];
   const scale = Math.max(1, ...data.days.map(day => day.value));
   const metrics = [
     { icon: Wallet, label: t[1], value: money(data.revenue), tone: 'blue', note: t[22] },
@@ -32,25 +34,26 @@ export function Dashboard({ data, lang, days, setDays, storeName, money, go, lim
     { icon: Boxes, label: t[4], value: data.inventoryValue === null ? '—' : money(data.inventoryValue), tone: 'amber', note: t[23] },
   ];
   return <div className="dashboard page-enter">
-    <div className="page-heading"><div><p className="section-caption"><span className="small-dot" />{storeName}</p><h1>{t[0]}</h1></div>
+    <div className="page-heading"><div><p className="section-caption">{greeting} · <strong className="branch-caption">{storeName}</strong></p><h1>{t[0]}</h1></div>
+      <div className="dashboard-actions">{canSell && <button className="primary-button" onClick={() => go(1)}><ShoppingBag size={17}/>{newSale}</button>}
       <label className="period-filter"><Clock3 size={16} /><select aria-label={t[19]} value={days} onChange={e => setDays(Number(e.target.value))}>
         <option value={1}>{t[7]}</option><option value={7}>{t[8]}</option><option value={30}>{t[9]}</option>
-      </select></label>
+      </select></label></div>
     </div>
     {limited && <small className="data-note">{lang === 'ru' ? 'По последним 250 доступным продажам филиала' : lang === 'uz' ? 'Filialning oxirgi 250 ta mavjud savdosi' : 'Based on the latest 250 visible sales for this branch'}</small>}
     <div className="metrics-grid">{metrics.map(({ icon: Icon, label, value, tone, note }) => <article className="metric-card" key={label}>
       <span className={'metric-icon ' + tone}><Icon size={19} /></span><span className="metric-label">{label}</span>
-      <strong>{value}</strong><small>{note}</small>
+      <strong key={value}>{value}</strong><small>{note === t[22] ? (days === 1 ? t[7] : days === 7 ? t[8] : t[9]) : note}</small>
     </article>)}</div>
     <div className="dashboard-columns">
       <section className="dash-panel sales-chart">
-        <div className="panel-heading"><div><span className="panel-icon blue"><Activity size={17} /></span><h2>{t[5]}</h2></div><span className="chart-key"><i />{t[1]}</span></div>
-        <div className="bar-plot" aria-label={t[5]}>{data.days.map((point, index) => <div className="bar-column" key={point.date.toISOString()}>
+        <div className="panel-heading"><div><span className="panel-icon blue"><Activity size={17} /></span><h2>{t[5]}</h2></div><span className="chart-key"><i />{data.days.length === 7 ? t[8] : t[9]}</span></div>
+        {data.days.every(point => point.value === 0) ? <p className="empty-state">{t[16]}</p> : <div className="bar-plot" aria-label={t[5]}>{data.days.map((point, index) => <div className="bar-column" key={point.date.toISOString()}>
           <div className="bar-track"><span className={index === data.days.length - 1 ? 'last' : ''} tabIndex={0}
             aria-label={point.date.toLocaleDateString(lang) + ' · ' + money(point.value)}
-            style={{ height: Math.max(3, point.value / scale * 100) + '%' }}><span className="bar-tooltip">{money(point.value)}</span></span></div>
+            style={{ height: Math.max(0, point.value / scale * 100) + '%' }}><span className="bar-tooltip">{money(point.value)}</span></span></div>
           <small>{point.date.toLocaleDateString(lang, data.days.length > 8 ? { day: 'numeric' } : { weekday: 'short' })}</small>
-        </div>)}</div>
+        </div>)}</div>}
       </section>
       <section className="dash-panel shift-card">
         <div className="panel-heading"><div><span className="panel-icon blue"><Landmark size={17} /></span><h2>{t[11]}</h2></div></div>
@@ -61,7 +64,7 @@ export function Dashboard({ data, lang, days, setDays, storeName, money, go, lim
       </section>
       <section className="dash-panel">
         <div className="panel-heading"><div><span className="panel-icon blue"><ReceiptText size={17} /></span><h2>{t[6]}</h2></div>
-          <button className="text-button" onClick={() => go(14)}>{t[20]}</button></div>
+          {canReview && <button className="text-button" onClick={() => go(14)}>{t[20]}</button>}</div>
         {data.recent.length ? data.recent.map(sale => <div className="activity-row" key={sale.id}>
           <span className={'panel-icon ' + (sale.returned ? 'amber' : 'green')}><ArrowDownLeft size={17} /></span>
           <div><strong>{sale.title}</strong><small>{new Date(sale.date).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' })}</small></div>
@@ -69,7 +72,7 @@ export function Dashboard({ data, lang, days, setDays, storeName, money, go, lim
         </div>) : <p className="empty-state">{t[16]}</p>}
       </section>
       <section className="dash-panel">
-        <div className="panel-heading"><div><span className="panel-icon amber"><CircleAlert size={17} /></span><h2>{t[10]}</h2></div></div>
+        <div className="panel-heading"><div><span className="panel-icon amber"><CircleAlert size={17} /></span><h2>{t[10]}</h2></div><span className="status-chip warning">{data.critical.length}</span></div>
         {data.critical.slice(0, 4).map(product => <div className="stock-alert-row" key={product.id}><span>{product.name}</span><span className="status-chip warning">{product.quantity}</span></div>)}
         <button className="text-button" onClick={() => go(3)}>{t[21]}</button>
       </section>

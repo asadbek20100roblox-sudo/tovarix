@@ -30,12 +30,12 @@ export function CustomerProfile({client,business,customer,owner,lang}: {
     finally {setBusy(false);}
   }
 
-  return <details onToggle={event=>{if(event.currentTarget.open) void load();}}>
+  return <details className="customer-profile" onToggle={event=>{if(event.currentTarget.open) void load();}}>
     <summary>{t[0]}</summary>
     {error&&<p role="alert">{t[7]} <button type="button" onClick={()=>void load()}>↻</button></p>}
     {busy&&<p role="status">{t[8]}</p>}
     {profile&&<>
-      <p>{t[1]} · {new Intl.NumberFormat(lang).format(BigInt(profile.balance))} UZS</p>
+      <div className="customer-balance"><span>{t[1]}</span><strong>{new Intl.NumberFormat(lang).format(BigInt(profile.balance))} UZS</strong></div>
       <p>{t[2]} · {profile.credit_sales}</p>
       {owner?<form key={JSON.stringify(profile)} onSubmit={event=>{event.preventDefault();void load(new FormData(event.currentTarget));}}>
         <label>{t[3]} <input name="limit" type="number" step="1" min="0" max="1000000000000" defaultValue={profile.credit_limit??''}/></label>

@@ -116,6 +116,9 @@ export function AccountAccess({ client, lang, recovery, finishRecovery }: {
   }
 
   const title = recovery ? t[7] : registering ? l[25] : resetting ? t[5] : resending ? messages[0] : l[24];
+  function field(label: string, input: React.ReactElement) {
+    return recovery ? input : <label className="access-field">{label}{input}</label>;
+  }
   return <section className="auth-card page-enter">
     <div className="auth-title"><Brand /><h1>{title}</h1></div>
     <form key={title} onSubmit={e => void submit(e)}>
@@ -124,9 +127,9 @@ export function AccountAccess({ client, lang, recovery, finishRecovery }: {
         {previewSignup&&<input name="shop" aria-label={previewCopy[0]} placeholder={previewCopy[0]} minLength={2} maxLength={100} required/>}
         <input type="tel" name="contact_phone" aria-label={t[3]} placeholder={t[3]} pattern={previewSignup?'\\+998[1-9][0-9]{8}':'\\+[1-9][0-9]{7,14}'} required maxLength={16} />
       </>}
-      {!recovery && <input name="email" defaultValue={lastEmail} type="email" placeholder="Email" aria-label="Email" autoComplete="email" required />}
-      {!resetting && !resending && <input name="password" type="password" placeholder={l[26]} aria-label={l[26]} autoComplete={registering || recovery ? 'new-password' : 'current-password'} minLength={8} required />}
-      {(registering || recovery) && <input name="confirmation" type="password" placeholder={t[4]} aria-label={t[4]} autoComplete="new-password" minLength={8} required />}
+      {!recovery && <label className="access-field">Email<input name="email" defaultValue={lastEmail} type="email" placeholder="Email" aria-label="Email" autoComplete="email" required /></label>}
+      {!resetting && !resending && field(l[26], <input name="password" type="password" placeholder={l[26]} aria-label={l[26]} autoComplete={registering || recovery ? 'new-password' : 'current-password'} minLength={8} required />)}
+      {(registering || recovery) && field(t[4], <input name="confirmation" type="password" placeholder={t[4]} aria-label={t[4]} autoComplete="new-password" minLength={8} required />)}
       {registering && <>
         <details><summary>{t[11]}</summary><p>{t[12]}</p></details>
         <label className="permission"><input type="checkbox" required name="terms" />{t[13]}</label>

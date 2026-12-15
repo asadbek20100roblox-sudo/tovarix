@@ -46,7 +46,7 @@ export function PlanCarousel({ lang, activePlan, trial, onChoose }: {
         event.preventDefault();
         move(Math.max(0, Math.min(plans.length - 1, next)));
       }}>
-      {plans.map(plan => <article key={plan.id} aria-label={plan.id} className={activePlan === plan.id ? 'current-plan' : ''}>
+      {plans.map((plan, index) => <article data-selected={index === page} key={plan.id} aria-label={plan.id} className={activePlan === plan.id ? 'current-plan' : ''}>
         <h3>{plan.id}</h3>
         <strong>{format.format(plan.monthly)} / {t[1]}</strong>
         <small>{format.format(plan.yearly)} / {t[2]}</small>
@@ -54,7 +54,7 @@ export function PlanCarousel({ lang, activePlan, trial, onChoose }: {
           <div key={label}><dt>{label}</dt><dd>{typeof limit === 'number' ? limit.toLocaleString(lang) : '∞'}</dd></div>)}</dl>
         <ul><li>{t[7]}</li>{plan.features.map(feature => <li key={feature}>{featureNames[lang][feature]}</li>)}</ul>
         {activePlan === plan.id && <small>{trial ? t[13] : t[8]}</small>}
-        {onChoose && plan.id !== 'FREE' && <button type="button" onClick={() => onChoose(plan.id)}>
+        {onChoose && plan.id !== 'FREE' && <button className="primary-button block" type="button" onClick={() => onChoose(plan.id)}>
           {activePlan === plan.id && !trial ? t[12] : t[9]} · {plan.id}
         </button>}
       </article>)}
