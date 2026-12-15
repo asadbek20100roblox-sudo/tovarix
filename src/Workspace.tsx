@@ -11,7 +11,6 @@ import type { Language } from './labels';
 import { internalBarcode, saleTotal } from './commerce';
 import { collectByKey } from './keyset';
 import { canCorrectSale, checkoutConflict, importLegacySale, listSales, removeSale, replaceRejectedSale, saveSale } from './sale-queue';
-import './barcodes.css';
 import { barcodeCopy } from './barcode-copy';
 import { barcodeIndex, validCode, detectedFormat, repeatScan, formatNames, formats, type Format } from './barcode-lookup';
 import { receiptText } from './receipt-text';
@@ -450,7 +449,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
   const findCode=useMemo(()=>barcodeIndex(snapshot.products),[snapshot.products]);
   const bc=barcodeCopy[lang];
   const canEdit=owner||Boolean(member?.permissions.includes('catalog'));
-  const batch=snapshot.products.filter(p=>picked.includes(p.id));
+  const batch=useMemo(()=>snapshot.products.filter(p=>picked.includes(p.id)),[picked,snapshot.products]);
   const [customers,setCustomers]=useState<Contact[]>([]);
   const [suppliers,setSuppliers]=useState<Contact[]>([]);
   const [checkoutCustomers,setCheckoutCustomers]=useState<Contact[]>([]);
@@ -598,7 +597,8 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
 
   function makeLabel(items:Product[]) {
     setReceipt(null);
-    setLabel(items);
+    setLabel([...items]);
+    requestAnimationFrame(()=>document.querySelector('.label-print')?.scrollIntoView({block:'start'}));
   }
 
   async function generate(items:Product[],remove:string|null=null) {
@@ -1053,9 +1053,9 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
         <button>{t[12]}</button>
       </form>}
       <div className="search-field"><Search size={18} /><input placeholder={t[8] + ' / ' + t[9]} aria-label={t[8] + ' / ' + t[9]} value={query}
-        onChange={e => { setQuery(e.target.value); setCatalogPage(0); }} onKeyDown={e => {
+        onChange={e => { setQuery(e.target.value); setScanInfo(undefined); setCatalogPage(0); }} onKeyDown={e => {
           if (e.key !== 'Enter' || e.repeat || e.nativeEvent.isComposing || tab === 3) return;
-          e.preventDefault();scanProduct(e.currentTarget.value);
+          e.preventDefault();scanProduct(e.currentTarget.value);e.currentTarget.select();
         }} />
         {(tab === 1 || (tab === 2 && (owner || member?.permissions.includes('catalog')))) && <button onClick={() => { setCamera(''); setCameras([]); setScanning(!scanning); }} aria-pressed={scanning}><Barcode size={19} />{t[31]}</button>}
       </div>

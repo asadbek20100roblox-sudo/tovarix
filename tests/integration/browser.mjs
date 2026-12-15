@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { PDFDocument } from 'pdf-lib';
 import { chromium } from 'playwright';
 import { confirmationLink } from './mail.mjs';
 
@@ -190,6 +192,12 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     const studio=page.locator('.label-print');
     await studio.locator('input[type=number]').fill('2');
     assert.equal(await studio.locator('.price-tag').count(),2);
+    const downloaded=page.waitForEvent('download');
+    await studio.getByRole('button',{name:'PDF',exact:true}).click();
+    const pdf=await PDFDocument.load(await readFile(await (await downloaded).path()));
+    assert.equal(pdf.getPageCount(),2);
+    assert.ok(Math.abs(pdf.getPage(0).getWidth()*25.4/72-50)<0.01);
+    assert.ok(Math.abs(pdf.getPage(0).getHeight()*25.4/72-30)<0.01);
     await studio.locator('.label-actions button').last().click();
     await page.getByRole('button',{name:'Label',exact:true}).click();
     await barcodeImage.waitFor();
@@ -229,6 +237,14 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     await page.locator('.bottom-navigation').getByRole('button', { name: 'Checkout', exact: true }).click();
     assert.equal(await page.getByRole('button', { name: 'Favorite product: Tea' }).getAttribute('aria-pressed'), 'true');
     const scanInput = page.getByRole('textbox',{name:'Name / Barcode',exact:true});
+    // Denial must leave HID/manual search available. This is not a camera hardware test.
+    await page.evaluate(()=>{
+      Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,
+        value:async()=>{throw new DOMException('Denied','NotAllowedError');}});
+    });
+    await page.getByRole('button',{name:'Camera',exact:true}).click();
+    await page.getByText('Allow camera access or enter a code manually',{exact:true}).waitFor();
+    await page.evaluate(()=>{delete navigator.mediaDevices.getUserMedia;});
     await page.getByRole('combobox',{name:'Repeat protection'}).selectOption('2000');
     await scanInput.pressSequentially('unknown-001');
     await scanInput.press('Enter');

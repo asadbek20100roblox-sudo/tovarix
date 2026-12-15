@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Copy, Printer, X } from 'lucide-react';
+import { Copy, Download, Printer, X } from 'lucide-react';
 import { renderBarcode } from './barcode-label';
 import { detectedFormat, formats, formatNames, type Format } from './barcode-lookup';
 import { barcodeCopy } from './barcode-copy';
@@ -18,6 +18,7 @@ export default function LabelStudio({items,shop,lang,close}:{
   const [alias,setAlias]=useState(false);
   const [format,setFormat]=useState<Format|'auto'>('auto');
   const [sku,setSku]=useState('');
+  const [exporting,setExporting]=useState(false);
   const [message,setMessage]=useState('');
   const panel=useRef<HTMLElement>(null);
   const single=items.length===1;
@@ -32,14 +33,25 @@ export default function LabelStudio({items,shop,lang,close}:{
   }),[items,alias,format]);
   const width=(w-padding*2)*scale/100;
   const valid=Number.isInteger(copies)&&copies>=1&&copies<=max&&rows.every(r=>r.image);
-  const dense=rows.some(r=>r.image && width/r.image.modules<(r.type==='code128'?.19:.26));
+  const dense=rows.some(r=>r.image && width/r.image.modules < (r.type==='code128' ? 0.19 : 0.26));
   useEffect(()=>{panel.current?.focus();panel.current?.scrollIntoView({block:'start'});},[]);
+  async function savePDF() {
+    if (!valid || exporting || !panel.current) return;
+    const tags=Array.from(panel.current.querySelectorAll<HTMLElement>('.price-tag'));
+    setExporting(true);
+    setMessage('');
+    try {
+      const {labelPDF}=await import('./label-pdf');
+      await labelPDF(tags,{width:w,height:h,padding,scale,a4,copies});
+    } catch {setMessage(t[26]);}
+    finally {setExporting(false);}
+  }
   return <section className="label-print" ref={panel} tabIndex={-1} aria-label={t[2]}
-    onKeyDown={e=>{if(e.key==='Escape')close();}}>
+    onKeyDown={e=>{if(!exporting && e.key==='Escape')close();}}>
     <style>{'@media print { @page { size: '+(a4?'A4':w+'mm '+h+'mm')+'; margin:0 } }'}</style>
     <div className="no-print">
-      <header><strong>{t[2]} · {items.length}</strong><button aria-label={t[15]} onClick={close}><X size={18}/></button></header>
-      <div className="label-config">
+      <header><strong>{t[2]} · {items.length}</strong><button aria-label={t[15]} disabled={exporting} onClick={close}><X size={18}/></button></header>
+      <fieldset disabled={exporting} className="label-config">
         <label>{t[20]}<select value={size} onChange={e=>setSize(e.target.value as keyof typeof sizes)}>
           {Object.keys(sizes).map(k=><option key={k}>{k}</option>)}</select></label>
         <label>{t[11]} (1–{max})<input type="number" min={1} max={max} value={copies||''} onChange={e=>setCopies(Number(e.target.value))}/></label>
@@ -49,8 +61,8 @@ export default function LabelStudio({items,shop,lang,close}:{
           <option value="auto">Auto · {formatNames[detectedFormat(rows[0].code)]}</option>
           {formats.map(f=><option value={f} key={f}>{formatNames[f]}</option>)}</select></label>
           <label>{t[21]}<input maxLength={24} value={sku} placeholder={items[0].attributes?.sku||items[0].id.slice(0,8)} onChange={e=>setSku(e.target.value)}/></label></>}
-      </div>
-      {items.some(p=>p.alias)&&<label><input type="checkbox" checked={alias} onChange={e=>{setAlias(e.target.checked);setFormat('auto');}}/>{t[4]}</label>}
+      </fieldset>
+      {items.some(p=>p.alias)&&<label><input type="checkbox" disabled={exporting} checked={alias} onChange={e=>{setAlias(e.target.checked);setFormat('auto');}}/>{t[4]}</label>}
       {single && <button onClick={async()=>{
         try {await navigator.clipboard.writeText(rows[0].code);setMessage(t[0]);}catch{setMessage(t[24]);}
       }}><Copy size={16}/>{t[1]}</button>}
@@ -69,10 +81,12 @@ export default function LabelStudio({items,shop,lang,close}:{
           <span style={{fontSize:Math.min(h===20?6:8,(w-2*padding)*4.5/code.length)+'pt'}}>{code}</span>
         </div>))}
     </div>}
-    <div className="no-print label-actions"><button className="primary-button" disabled={!valid} onClick={async()=>{
+    <div className="no-print label-actions">
+      <button className="primary-button" disabled={!valid||exporting} onClick={()=>void savePDF()}><Download size={16}/>{exporting?'…':'PDF'}</button>
+      <button disabled={!valid||exporting} onClick={async()=>{
       try {await Promise.all(Array.from(panel.current!.querySelectorAll('img'),i=>i.decode()));window.print();}
       catch {setMessage(t[26]);}
     }}><Printer size={18}/>{t[14]} · {valid?copies*items.length:0}</button>
-      <button onClick={close}>{t[15]}</button></div>
+      <button disabled={exporting} onClick={close}>{t[15]}</button></div>
   </section>;
 }

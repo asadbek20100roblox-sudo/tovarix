@@ -1,11 +1,11 @@
 import { CartJump } from './CartJump';
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { Barcode, ChevronRight, CircleAlert, CreditCard, Download, Moon, Package, Plus, ReceiptText, Search, ShoppingCart, Sun, Wallet } from 'lucide-react';
 import { AppNavigation, Brand } from './AppNavigation';
 import { Dashboard, dashboardCopy } from './Dashboard';
 import { labels, languageNames } from './labels';
 import type { Language } from './labels';
-import { saleTotal } from './commerce';
+import { internalBarcode,saleTotal } from './commerce';
 import { PlanCarousel } from './PlanCarousel';
 
 const productsSeed = [
@@ -52,7 +52,11 @@ function readPreference(key: string) {
   try { return localStorage.getItem(key); } catch { return null; }
 }
 
-export function DemoWorkspace({ standalone = false }: { standalone?: boolean }) {
+export function DemoWorkspace({ standalone = false,Studio }: {
+  standalone?:boolean;
+  Studio?:React.LazyExoticComponent<typeof import('./LabelStudio').default>;
+}) {
+  const [label,setLabel]=useState<Product>();
   const [state, setState] = useState(initialDemo);
   const [tab, go] = useState(0);
   const [visited,setVisited]=useState([0]);
@@ -107,7 +111,7 @@ export function DemoWorkspace({ standalone = false }: { standalone?: boolean }) 
   let total: number | null;
   try { total = saleTotal(picked.map(p => ({ price: p.price, quantity: cart[p.id] })), 0); } catch { total = null; }
   const visible = state.products.filter(p => (p.names[loc] + ' ' + p.code).toLowerCase().includes(query.trim().toLowerCase()));
-  const change = (page: number) => { go(page); setVisited(old=>old.includes(page)?old:[...old,page]); setError(''); setStatus(''); window.scrollTo(0, 0); };
+  const change = (page: number) => { setLabel(undefined); go(page); setVisited(old=>old.includes(page)?old:[...old,page]); setError(''); setStatus(''); window.scrollTo(0, 0); };
   const add = (p: Product) => setCart(old => ({ ...old, [p.id]: Math.min(p.stock, (old[p.id] || 0) + 1) }));
 
   function submitSale() {
@@ -146,6 +150,10 @@ export function DemoWorkspace({ standalone = false }: { standalone?: boolean }) 
       }}>
         {[['name', t[27]], ['barcode', t[28]], ['price', t[29]], ['stock', t[30]]].map(([key, label]) =>
           <input key={key} name={key} required placeholder={label} aria-label={label} type={key === 'price' || key === 'stock' ? 'number' : 'text'} min={0} />)}
+        <button type="button" onClick={e=>{
+          const field=e.currentTarget.form?.elements.namedItem('barcode');
+          if(field instanceof HTMLInputElement&&!field.value)field.value=internalBarcode();
+        }}>{l[39]}</button>
         <button className="primary-button">{t[31]}</button>
       </form></details>}
       <form className="search-field" onSubmit={e => {
@@ -158,6 +166,7 @@ export function DemoWorkspace({ standalone = false }: { standalone?: boolean }) 
           <span className={'product-icon ' + p.tone}><Package size={21} /></span>
           <div className="product-name"><strong>{p.names[loc]}</strong><small>{p.code}</small></div>
           <div className="product-number"><strong>{money(p.price)}</strong><small className={p.stock <= 5 ? 'warning-text' : ''}>{t[16]} · {p.stock}</small></div>
+          {tab===2&&Studio&&<button className="icon-button" aria-label={l[41]+' · '+p.names[loc]} onClick={()=>setLabel(p)}><Barcode size={19}/></button>}
           {tab === 1 && <button aria-label={'+' + p.names[loc]} className="icon-button add-product" disabled={(cart[p.id] || 0) >= p.stock} onClick={() => add(p)}><Plus size={17} /></button>}
         </article>)}</div>
         {tab === 1 && <section className="cart-panel" ref={cartPanel} tabIndex={-1}><div className="panel-heading"><div><span className="panel-icon blue"><ShoppingCart size={17} /></span><h2>{l[14]}</h2></div><span className="status-chip neutral">{picked.length}</span></div>
@@ -203,5 +212,8 @@ export function DemoWorkspace({ standalone = false }: { standalone?: boolean }) 
     {status && <p className="success-note" role="status">{status}</p>}
     {error && <p role="alert">{error}</p>}
     {visited.map(page=><div key={page} data-screen={page} hidden={page!==tab}>{renderPage(page,page===tab)}</div>)}
+    {Studio&&label&&<Suspense fallback={<div className="loading-skeleton"/>}>
+      <Studio key={label.id} items={[{...label,barcode:label.code,name:label.names[loc]}]} shop={t[2]} lang={lang} close={()=>setLabel(undefined)}/>
+    </Suspense>}
   </main>;
 }

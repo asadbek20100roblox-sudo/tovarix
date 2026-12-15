@@ -1,8 +1,10 @@
 import { Capacitor } from '@capacitor/core';
+import { lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import { PWAUpdate } from './PWAUpdate';
 import './style.css';
 import './client.css';
+import './barcodes.css';
 
 const root = createRoot(document.getElementById('root')!);
 const params = new URLSearchParams(location.search);
@@ -30,7 +32,7 @@ void (async () => {
     app = <Workspace client={supabase} />;
   } else if (mode === 'demo') {
     const { DemoWorkspace } = await import('./DemoWorkspace');
-    app = <DemoWorkspace />;
+    app = <DemoWorkspace Studio={lazy(()=>import('./LabelStudio'))} />;
   } else if (mode === 'local' || (Capacitor.isNativePlatform() && hasLegacyData)) {
     const { LegacyApp } = await import('./LegacyApp');
     app = <LegacyApp />;
