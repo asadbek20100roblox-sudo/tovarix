@@ -1,0 +1,34 @@
+.price-tag { display:grid; grid-template-rows:auto auto auto minmax(0,1fr) auto; box-sizing:border-box; text-align:center; justify-items:center; background:white; color:black; line-height:1.1; font-family:Arial,sans-serif; break-inside:avoid; overflow:hidden; }
+.price-tag > * { min-width:0; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:black; margin:0; }
+.price-tag strong { font-size:1.25em; }
+.price-tag small { font-size:.85em; }
+.price-tag img { display:block; height:100%; object-fit:fill; image-rendering:pixelated; }
+.price-tag span { font-family:monospace; }
+@media screen {
+  .label-print { border:1px solid var(--border); padding:14px; background:var(--card); border-radius:18px; scroll-margin-top:72px; }
+  .label-print header,.label-actions,.code-batch,.scan-feedback { display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:space-between; }
+  .label-config { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr)); gap:12px; margin:14px 0; }
+  .label-config label { display:grid; gap:6px; min-width:0; }
+  .label-config :is(input,select) { width:100%; min-width:0; accent-color:var(--primary); }
+  .label-print .sheets { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; padding:12px 0; background:var(--surface); border-radius:12px; max-height:44dvh; overflow:auto; }
+  .price-tag { flex-shrink:0; box-shadow:0 2px 8px #0001; }
+  .code-batch,.label-actions { position:sticky; bottom:calc(82px + env(safe-area-inset-bottom)); z-index:4; padding:10px; box-shadow:var(--shadow); background:var(--card); border:1px solid var(--border); border-radius:16px; }
+  .code-batch { top:8px; bottom:auto; }
+  .code-batch button,.label-actions button,.scan-feedback button { min-height:44px; white-space:normal; }
+  .scan-frame { position:relative; border-radius:18px; overflow:hidden; max-width:520px; margin:auto; }
+  .scan-frame video { display:block; width:100%; }
+  .scan-frame::after { content:''; position:absolute; inset:27% 8%; border:2px solid #fff; box-shadow:0 0 0 500px #07173266; border-radius:14px; pointer-events:none; }
+  .scan-feedback { padding:10px 14px; background:var(--blue-soft); color:var(--blue-text); border-radius:14px; }
+  .code-select { display:inline-flex; align-items:center; min-height:44px; min-width:44px; justify-content:center; }
+  .code-select input { width:20px; height:20px; accent-color:var(--primary); }
+}
+@media screen and (prefers-reduced-motion:no-preference) {
+  .scan-frame::after { animation:barcode-focus 1.6s ease-in-out alternate infinite; }
+  @keyframes barcode-focus { to { transform:scale(.96); border-color:#71b6ff; } }
+  .scan-feedback { animation:value-in .16s ease-out; }
+}
+@media print {
+  body:has(.label-print),body:has(.label-print) :is(#root,main,.label-print) { display:block!important; margin:0!important; padding:0!important; width:auto!important; max-width:none!important; min-height:0!important; border:0!important; break-inside:auto!important; }
+  .sheets:not(.a4) .price-tag:not(:last-child) { break-after:page; }
+  .sheets.a4 { display:grid; grid-template-columns:repeat(4,50mm); margin:5mm; }
+}

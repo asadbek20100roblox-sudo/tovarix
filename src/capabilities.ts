@@ -5,3 +5,4 @@ const local = import.meta.env.VITE_SUPABASE_URL === 'http://127.0.0.1:54321' ||
 export const extendedRetail = local || import.meta.env.VITE_RETAIL_SCHEMA_67 === '1';
 export const openingImport = local || import.meta.env.VITE_CATALOG_OPENING_68 === '1';
 export const savedInstalments = local || import.meta.env.VITE_INSTALMENTS_69 === '1';
+export const barcodeRegistry = local || import.meta.env.VITE_BARCODE_REGISTRY_70 === '1';

@@ -1,9 +1,9 @@
 import { Activity } from './Activity';
 import { stockFloor } from './retail';
 import { cacheCatalog, readCatalog, forgetCatalog } from './catalog-cache';
-import { extendedRetail } from './capabilities';
+import { barcodeRegistry, extendedRetail } from './capabilities';
 import { CartJump } from './CartJump';
-import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { lazy, Suspense, useMemo, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { labels, languageNames } from './labels';
@@ -11,7 +11,9 @@ import type { Language } from './labels';
 import { internalBarcode, saleTotal } from './commerce';
 import { collectByKey } from './keyset';
 import { canCorrectSale, checkoutConflict, importLegacySale, listSales, removeSale, replaceRejectedSale, saveSale } from './sale-queue';
-import { matchBarcode } from './barcode-lookup';
+import './barcodes.css';
+import { barcodeCopy } from './barcode-copy';
+import { barcodeIndex, validCode, detectedFormat, repeatScan, formatNames, formats, type Format } from './barcode-lookup';
 import { receiptText } from './receipt-text';
 import { holdCart, readHeldCart, takeHeldCart } from './pos-draft';
 import { clearAccountCache } from './account-cache';
@@ -40,10 +42,11 @@ import { LoyaltySettings } from './LoyaltySettings';
 import type { Loyalty } from './LoyaltySettings';
 import { previousReportPeriod, reportPeriod, tashkentDate } from './report-period';
 
+const LabelStudio=lazy(()=>import('./LabelStudio'));
 const AIChat = lazy(() => import('./AIChat').then(module => ({ default: module.AIChat })));
 
 type Named = { id: string; name: string };
-type Product = Named & { barcode: string; price: number; cost: number | null; attributes: Record<string, string> };
+type Product = Named & { alias?:string; barcode: string; price: number; cost: number | null; attributes: Record<string, string> };
 type Stock = { product_id: string; quantity: number };
 type Item = { product_id: string; name: string; quantity: number; price: number; weighted?: boolean; partial_returnable?: boolean };
 type Sale = { operator_id?: string; cash?:number;card?:number;credit?: boolean; id: string; total: number; cost: number | null; created_at: string; items: Item[]; sale_returns?: { sale_id: string } | null; partial_returns?: { product_id: string; quantity: number; total: number }[] };
@@ -437,7 +440,17 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
     ru: ['Электронный чек', 'PDF / печать', 'Чек скопирован', 'Не удалось отправить чек. Используйте PDF или печать.', 'Закрыть чек'],
     en: ['Share receipt', 'PDF / Print', 'Receipt copied', 'Could not share receipt. Use PDF or print.', 'Close receipt'],
   }[lang];
-  const [label, setLabel] = useState<(Product & { image: string }) | null>(null);
+  const [label,setLabel]=useState<Product[]|null>(null);
+  const [picked,setPicked]=useState<string[]>([]);
+  const [format,setFormat]=useState<Format>('code128');
+  const [scanDelay,setScanDelay]=useState(500);
+  const [scanInfo,setScanInfo]=useState<{text:string;missing?:string;at:number}>();
+  const lastScan=useRef<{key:string;at:number}|null>(null);
+  const [generating,setGenerating]=useState(false);
+  const findCode=useMemo(()=>barcodeIndex(snapshot.products),[snapshot.products]);
+  const bc=barcodeCopy[lang];
+  const canEdit=owner||Boolean(member?.permissions.includes('catalog'));
+  const batch=snapshot.products.filter(p=>picked.includes(p.id));
   const [customers,setCustomers]=useState<Contact[]>([]);
   const [suppliers,setSuppliers]=useState<Contact[]>([]);
   const [checkoutCustomers,setCheckoutCustomers]=useState<Contact[]>([]);
@@ -498,12 +511,18 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
       if(after)request=request.gt('product_id',after);
       return request;
     },row=>row.product_id,abort.signal);
+    const aliases=barcodeRegistry ? collectByKey<{product_id:string;code:string}>(after=>{
+      let request=client.from('product_barcodes').select('product_id,code').eq('business_id',business)
+        .eq('secondary',true).order('product_id').limit(500).abortSignal(abort.signal);
+      if(after) request=request.gt('product_id',after);
+      return request;
+    },row=>row.product_id,abort.signal):[];
     void Promise.all([
-      products,branchStock,
+      products,branchStock,aliases,
       client.from('sales_access').select('id,total,cost,created_at,items,credit,cash,card,operator_id,sale_returns(sale_id),partial_returns(product_id,quantity,total)').eq('business_id', business).eq('store_id', store).order('created_at', { ascending: false }).limit(250),
       client.rpc('financial_access', { p_business: business }),
       client.from('shifts').select('id,opening_cash,opened_at').eq('business_id', business).eq('store_id', store).eq('operator_id', user).is('closed_at', null).maybeSingle(),
-    ]).then(([products, stock, sales, access, shifts]) => {
+    ]).then(([products, stock, codes, sales, access, shifts]) => {
       if (!active) return;
       const issue = sales.error ?? access.error ?? shifts.error;
       if (issue) { setError(issue.message); return; }
@@ -513,10 +532,12 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
         const returns = row.sale_returns;
         return { ...row, sale_returns: Array.isArray(returns) ? returns[0] ?? null : returns };
       });
+      const byProduct=new Map(codes.map(row=>[row.product_id,row.code]));
+      for(const p of products) p.alias=byProduct.get(p.id);
       const data = { products: products.sort((a,b)=>a.name.localeCompare(b.name)), stock, sales: records };
       setSnapshot(data);
       void cacheCatalog([user,business,store].join('.'), {
-        products:products.map(({id,name,price,barcode,attributes})=>({id,name,price,barcode,attributes,cost:null})),
+        products:products.map(({id,name,price,barcode,alias,attributes})=>({id,name,price,barcode,alias,attributes,cost:null})),
         stock, sales:[],
       }).catch(()=>undefined);
       try { localStorage.setItem(cacheKey, JSON.stringify(withoutFinancialData(data))); }
@@ -575,14 +596,22 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
     return () => { active = false; };
   }, [tab, business, store, client, revision, user, owner, reportFrom, reportUntil]);
 
-  async function makeLabel(product: Product) {
+  function makeLabel(items:Product[]) {
+    setReceipt(null);
+    setLabel(items);
+  }
+
+  async function generate(items:Product[],remove:string|null=null) {
+    if(!barcodeRegistry||!canEdit||generating||!items.length||items.length>100) return;
+    if(remove && !window.confirm(bc[23]+' · '+remove+'?')) return;
+    setGenerating(true); setError(''); setScanInfo(undefined); setLabel(null);
     try {
-      const { renderBarcode } = await import('./barcode-label');
-      const canvas = document.createElement('canvas');
-      renderBarcode(canvas, product.barcode);
-      setReceipt(null);
-      setLabel({ ...product, image: canvas.toDataURL('image/png') });
-    } catch (err) { setError(explain(err)); }
+      const result=await client.rpc('manage_barcodes',{p_business:business,p_products:items.map(p=>p.id),p_remove:remove});
+      if(result.error) throw result.error;
+      setScanInfo({text:bc[18]+' · '+result.data,at:performance.now()});
+      reload(n=>n+1);
+    } catch {setError(bc[17]);}
+    finally {setGenerating(false);}
   }
 
   useEffect(() => {
@@ -605,7 +634,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
   const canAudit=owner || Boolean(member?.permissions.includes('audit') && !member.scoped);
   const minimumLabel={uz:'Minimal qoldiq',ru:'Минимальный остаток',en:'Minimum stock'}[lang];
   const matchingProducts = snapshot.products.filter(p => (tab !== 3 || !lowOnly || quantity(p.id) <= stockFloor(p.attributes?.minimum)) &&
-    (p.name + ' ' + p.barcode).toLowerCase().includes(term)
+    (p.name + ' ' + p.barcode+' '+(p.alias??'')).toLowerCase().includes(term)
     && (tab !== 1 || !favoritesOnly || favorites.includes(p.id))
     && (!activeCategory || p.attributes?.category === activeCategory));
   const lastCatalogPage = Math.max(0, Math.ceil(matchingProducts.length / 30) - 1);
@@ -648,19 +677,29 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
   }
 
   function scanProduct(code: string) {
-    const { product, ambiguous } = matchBarcode(snapshot.products, code);
+    code=code.trim();
+    if (!code) return;
+    const {product,ambiguous}=findCode(code);
+    const at=performance.now();
+    const key=tab+':'+(product?.id??code);
+    if (repeatScan(lastScan.current,key,at,scanDelay)) {setQuery('');return;}
+    lastScan.current={key,at};
+    setScanInfo(undefined);
     if (ambiguous) {
-      setError(({uz:'Bu kod bir nechta mahsulotga mos. Mahsulotni qo‘lda tanlang.',
-        ru:'Код соответствует нескольким товарам. Выберите товар вручную.',
-        en:'This barcode matches multiple products. Choose the item manually.'})[lang]);
+      setError(({uz:'Kod bir nechta mahsulotga mos',ru:'Код соответствует нескольким товарам',en:'Ambiguous barcode'})[lang]);
       return;
     }
-    setError('');
-    if (tab === 1 && product) { add(product.id); setQuery(''); return; }
-    if (tab === 2 && !product && (owner || member?.permissions.includes('catalog'))) {
-      setBarcode(code);
-      setQuery('');
-    } else { setQuery(product?.barcode ?? code); setCatalogPage(0); }
+    setError(''); setCatalogPage(0); setCategory(''); setFavoritesOnly(false);
+    if (!product) {
+      setQuery(code);
+      setScanInfo({text:bc[7]+' · '+code,missing:code,at});
+      return;
+    }
+    setQuery(tab===1?'':product.barcode);
+    const limit=isWeighted(product)?quantity(product.id):Math.floor(quantity(product.id));
+    const full=tab===1&&(cart[product.id]||0)>=limit;
+    setScanInfo({text:product.name+' · '+(full?bc[25]:money(product.price)),at});
+    if(tab===1&&!full) add(product.id);
   }
   const cameraResult = useEffectEvent((code: string) => scanProduct(code));
 
@@ -675,7 +714,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
         if (cancelled) return;
         cameraResult(code);
         setScanning(false);
-      }, err => { if (!cancelled) { setError(explain(err)); setScanning(false); } }, camera);
+      }, () => { if (!cancelled) { setError(bc[6]); setScanning(false); } }, camera);
     }).then(cancel => {
       if (cancelled) cancel();
       else {
@@ -684,12 +723,12 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
         const current=stream?.getVideoTracks()[0]?.getSettings().deviceId;
         void navigator.mediaDevices.enumerateDevices().then(devices=>{
           if (!cancelled) setCameras(devices.filter(d=>d.kind==='videoinput' && d.deviceId)
-            .map(d=>d.deviceId).sort((a,b)=>Number(b===current)-Number(a===current)));
+            .map(d=>d.deviceId).sort((a,b)=>camera?a.localeCompare(b):Number(b===current)-Number(a===current)));
         }).catch(()=>undefined);
       }
-    }).catch(err => { if (!cancelled) { setError(explain(err)); setScanning(false); } });
+    }).catch(() => { if (!cancelled) { setError(bc[6]); setScanning(false); } });
     return () => { cancelled = true; stop?.(); };
-  }, [scanning,tab,camera]);
+  }, [scanning,tab,camera,bc]);
 
   async function mutate(e: FormEvent<HTMLFormElement>, operation: (data: FormData) => PromiseLike<{ error: unknown }>) {
     e.preventDefault();
@@ -706,7 +745,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
       if (result.error) throw result.error;
       form.reset();
       reload(n => n + 1);
-    } catch (err) { setError(/pending operation mismatch/.test(explain(err))
+    } catch (err) { setError((err && typeof err==='object' && 'code' in err && err.code==='23505' && tab===2)?bc[9]:/pending operation mismatch/.test(explain(err))
       ? ({uz:'Natijasi tasdiqlanmagan so‘rov mavjud. Avvalgi ma’lumotlar bilan qayta yuborish uchun sahifani yangilang.',ru:'Есть неподтверждённый запрос. Обновите страницу и повторите исходную операцию.',en:'An operation is unconfirmed. Reload and retry the original details.'})[lang]
       : /network unavailable|fetch|network/i.test(explain(err))
       ? ({uz:'Internet bilan bog‘lanishda xatolik. Ma’lumotlarni o‘zgartirmasdan qayta urinib ko‘ring.',ru:'Ошибка сети. Повторите без изменения данных.',en:'Network error. Retry without changing details.'})[lang]
@@ -872,7 +911,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
   function change(page: number) {
     if(access(page)==='hidden')return;
     setVisited(old=>old.includes(page)?old:[...old,page]);
-    setTab(page); setCategory(''); setCatalogPage(0); setScanning(false); setError('');
+    setScanInfo(undefined); setLabel(null); setTab(page); setCategory(''); setCatalogPage(0); setScanning(false); setError('');
     window.scrollTo(0, 0);
   }
   const activeTab=access(tab)==='hidden'?0:tab;
@@ -985,14 +1024,27 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
         {extendedRetail && finance.cost && (owner || member?.permissions.includes('catalog')) && <CatalogImport {...{ client, business, user, store, lang }} done={()=>reload(n=>n+1)} />}
       </div>}
       {tab === 2 && !extendedRetail && finance.cost && <small>{{uz:'Excel importi uchun server yangilanishi kerak',ru:'Импорт Excel требует обновления сервера',en:'Excel import requires a server update'}[lang]}</small>}
-      {tab === 2 && <form onSubmit={e => void mutate(e, data => client.from('products').insert({
+      {tab === 2 && canEdit && <form className="create-product" onSubmit={e => {
+        const code=barcode.trim();
+        const match=findCode(code);
+        if(!validCode(code,format) || match.product || match.ambiguous) {
+          e.preventDefault();setError(!validCode(code,format)?bc[10]:bc[9]); return;
+        }
+        void mutate(e, data => client.from('products').insert({
         business_id: business, name: String(data.get('name')).trim(), barcode: barcode.trim(),
         price: Number(data.get('price')), cost: Number(data.get('cost')),
         attributes: Object.fromEntries(attributeKeys.map(key => [key, String(data.get(key) ?? '').trim()]).filter(([, value]) => value)),
-      }).then(result => { if (!result.error) setBarcode(''); return result; }))}>
+      }).then(result => { if (!result.error) {setBarcode('');setFormat('code128');setScanInfo(undefined);} return result; }));}}>
         <input name="name" required maxLength={200} placeholder={t[8]} aria-label={t[8]} />
         <input name="barcode" required maxLength={128} placeholder={t[9]} aria-label={t[9]} value={barcode} onChange={e => setBarcode(e.target.value)} />
-        <button type="button" onClick={() => setBarcode(internalBarcode())}>{t[39]}</button>
+        <select aria-label={bc[20]} value={format} onChange={e=>setFormat(e.target.value as Format)}>
+          {formats.map(f=><option key={f} value={f}>{formatNames[f]}</option>)}
+        </select>
+        {format==='code128'?<button type="button" disabled={!!barcode.trim()} onClick={()=>{
+          const code=internalBarcode();
+          if(findCode(code).product) {setError(bc[9]);return;}
+          setBarcode(code);setScanInfo({text:bc[4]+' · '+code,at:performance.now()});
+        }}>{t[39]}</button>:<small>{bc[29]}</small>}
         <input name="price" type="number" min="0" max="1000000000000" required placeholder={t[10]} aria-label={t[10]} />
         <input name="cost" type="number" min="0" max="1000000000000" required placeholder={t[11]} aria-label={t[11]} />
         <details><summary>{t[8]} · +</summary><div className="controls">{attributeKeys.map((key, i) =>
@@ -1002,20 +1054,37 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
       </form>}
       <div className="search-field"><Search size={18} /><input placeholder={t[8] + ' / ' + t[9]} aria-label={t[8] + ' / ' + t[9]} value={query}
         onChange={e => { setQuery(e.target.value); setCatalogPage(0); }} onKeyDown={e => {
-          if (e.key !== 'Enter' || e.repeat || e.nativeEvent.isComposing || tab !== 1) return;
-          scanProduct(query);
+          if (e.key !== 'Enter' || e.repeat || e.nativeEvent.isComposing || tab === 3) return;
+          e.preventDefault();scanProduct(e.currentTarget.value);
         }} />
         {(tab === 1 || (tab === 2 && (owner || member?.permissions.includes('catalog')))) && <button onClick={() => { setCamera(''); setCameras([]); setScanning(!scanning); }} aria-pressed={scanning}><Barcode size={19} />{t[31]}</button>}
       </div>
+      {tab!==3&&<label className="scan-delay">{bc[5]} <select value={scanDelay} onChange={e=>setScanDelay(Number(e.target.value))}>
+        {[0,250,500,1000,2000].map(ms=><option key={ms} value={ms}>{ms} ms</option>)}</select></label>}
+      {tab!==3 && tab===activeTab && scanInfo && <div role="status" key={scanInfo.at} className="scan-feedback">
+        {scanInfo.text}
+        {scanInfo.missing&&canEdit&&access(2)!=='hidden'&&<button type="button" onClick={()=>{
+          const code=scanInfo.missing!;
+          if (barcode && barcode!==code && !window.confirm(bc[8]+' · '+code+'?')) return;
+          change(2);setQuery('');setBarcode(code);setFormat(detectedFormat(code));
+          requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('.create-product input[name=name]')?.focus());
+        }}>{bc[8]}</button>}
+      </div>}
       {scanning && tab===activeTab && cameras.length>1 &&
-        <button type="button" onClick={()=>setCamera(cameras[1])}>
+        <button type="button" onClick={()=>setCamera(cameras[(cameras.indexOf(camera||cameras[0])+1)%cameras.length])}>
           {{uz:'Kamerani almashtirish',ru:'Сменить камеру',en:'Switch camera'}[lang]}
         </button>}
-      {scanning && tab===activeTab && (tab===1 || tab===2) && <video ref={video} autoPlay muted playsInline />}
+      {scanning && tab===activeTab && (tab===1 || tab===2) && <div className="scan-frame"><video ref={video} autoPlay muted playsInline /></div>}
       {tab !== 1 && categories.length>0 && <select aria-label={attributeNames[lang][7]} value={activeCategory}
         onChange={event=>{setCategory(event.target.value);setCatalogPage(0);}}>
         <option value="">{posText[4]}</option>{categories.map(name=><option key={name}>{name}</option>)}
       </select>}
+      {tab===2&&batch.length>0&&<div className="code-batch">
+        <b>{bc[28]} · {batch.length}/100</b>
+        {barcodeRegistry && canEdit && <button disabled={generating||batch.every(p=>p.alias)} onClick={()=>void generate(batch)}>{generating?bc[30]:bc[3]}</button>}
+        <button onClick={()=>makeLabel(batch)}>{bc[2]}</button>
+        <button aria-label={bc[15]} onClick={()=>setPicked([])}>×</button>
+      </div>}
       {tab === 3 && !extendedRetail && <p className="notice">
         {{uz:'Kirim uchun Xaridlar bo‘limidan foydalaning. Tuzatish va ko‘chirish server yangilanishini kutmoqda.',
           ru:'Приход доступен через закупки. Для корректировок и перемещений требуется обновление сервера.',
@@ -1040,7 +1109,16 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
           {tab === 1 && <div className="pos-item-actions"><button type="button" className="icon-button" aria-label={posText[1] + ': ' + p.name}
             aria-pressed={favorites.includes(p.id)} onClick={() => toggleFavorite(p.id)}><Star size={17} /></button>
             <button type="button" className="icon-button add-product" aria-label={'+' + p.name} disabled={(cart[p.id] || 0) >= (isWeighted(p) ? quantity(p.id) : Math.floor(quantity(p.id)))} onClick={() => add(p.id)}><Plus size={17} /></button></div>}
-          {tab === 2 && <button onClick={() => void makeLabel(p)}>{t[41]}</button>}
+          {tab===2&&<>
+            <label className="code-select"><input type="checkbox" aria-label={bc[2]+' · '+p.name}
+              checked={picked.includes(p.id)} disabled={batch.length>=100&&!picked.includes(p.id)}
+              onChange={e=>setPicked(e.target.checked?[...picked,p.id]:picked.filter(id=>id!==p.id))}/></label>
+            <button onClick={()=>makeLabel([p])}>{t[41]}</button>
+            {p.alias&&<small>{bc[4]} · {p.alias}</small>}
+            {barcodeRegistry&&canEdit&&<button disabled={generating} onClick={()=>void generate([p],p.alias??null)}>
+              {generating?bc[30]:p.alias?bc[23]:t[39]+' · Code 128'}
+            </button>}
+          </>}
           {tab === 2 && (owner || member?.permissions.includes('catalog')) && <details className="catalog-edit">
             <summary>{posText[5]}</summary>
             <form key={JSON.stringify([p.name, p.barcode, p.price, p.attributes?.category])} onSubmit={e => void mutate(e, async data => {
@@ -1049,6 +1127,12 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
               attributes.minimum=String(data.get('minimum'));
               if (value) attributes.category = value;
               else delete attributes.category;
+              const nextCode=String(data.get('barcode')).trim();
+              if(nextCode!==p.barcode) {
+                const match=findCode(nextCode);
+                if(match.product||match.ambiguous) return {error:new Error(bc[9])};
+                if(!validCode(nextCode,'code128') || !window.confirm(p.barcode+' → '+nextCode+'?')) return {error:new Error(bc[26])};
+              }
               const edited = await client.from('products').update({ name: String(data.get('name')).trim(),
                 barcode: String(data.get('barcode')).trim(), price: Number(data.get('price')), attributes })
                 .eq('business_id', business).eq('id', p.id).eq('name', p.name).eq('barcode', p.barcode).eq('price', p.price)
@@ -1441,12 +1525,9 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
       </article>)}
     </details>}
     {visited.filter(id=>access(id)!=='hidden').map(page=><div key={page} data-screen={page} hidden={page!==activeTab}>{renderPage(page)}</div>)}
-    {label && <section className="label-print">
-      <b>{label.name}</b><p>{money(label.price)}</p>
-      <img src={label.image} alt={label.barcode} style={{ maxWidth: '100%' }} />
-      <div className="controls no-print"><button onClick={() => window.print()}>{t[22]}</button>
-        <button onClick={() => setLabel(null)}>×</button></div>
-    </section>}
+    {label && <Suspense fallback={<div className="loading-skeleton"/>}>
+      <LabelStudio key={label.map(p=>p.id).join()} items={label} shop={branchName} lang={lang} close={()=>setLabel(null)}/>
+    </Suspense>}
     {receipt && <section className="receipt" style={{ width: width + 'mm' }}>
       <h2>{t[21]}</h2>
       <p>{businessName} · {branchName}</p>

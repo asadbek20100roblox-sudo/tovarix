@@ -13,7 +13,7 @@ test('integral UZS totals and discounts', () => {
 test('internal codes are unique and Code 128-compatible', () => {
   const codes = Array.from({ length: 100 }, internalBarcode);
   assert.equal(new Set(codes).size, 100);
-  assert.match(codes[0], /^TVX[A-F0-9]{32}$/);
+  assert.match(codes[0], /^T[0-9]{10}$/);
 });
 
 test('published tariffs match the approved values', () => {

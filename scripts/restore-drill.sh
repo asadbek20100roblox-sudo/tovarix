@@ -30,7 +30,7 @@ done
 [[ $ready -eq 1 ]] || { echo 'Disposable PostgreSQL did not start' >&2; exit 1; }
 
 docker exec -u postgres "$container" createdb -U postgres tovarix_source
-node --input-type=module -e 'import {bootstrap} from "./tests/bootstrap.mjs"; await bootstrap(async sql => process.stdout.write(sql + "\n"), process.argv[1] || undefined);' "$baseline" |
+node --input-type=module -e 'import {bootstrap} from "./tests/bootstrap.mjs"; await bootstrap(async sql => process.stdout.write("begin;\n" + sql + "\ncommit;\n"), process.argv[1] || undefined);' "$baseline" |
   docker exec -i -u postgres "$container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d tovarix_source >/dev/null
 docker exec -i -u postgres "$container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d tovarix_source \
   < tests/restore-seed.sql >/dev/null

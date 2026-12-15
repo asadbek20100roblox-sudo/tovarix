@@ -15,6 +15,10 @@ test('concurrent checkout serializes duplicates and competing stock deductions a
     const { rows: [{ id: business }] } = await owner.query("select public.open_business('Test', 'Main') as id");
     const { rows: [{ id: store }] } = await owner.query('select id from public.stores');
     const { rows: [{ id: product }] } = await owner.query("insert into public.products(business_id,name,barcode,price) values ($1,'Tea','001',5000) returning id", [business]);
+    const assign=db=>db.query('select public.manage_barcodes($1,array[$2::uuid],null) n',[business,product]);
+    const assigned=await Promise.all([assign(one),assign(two)]);
+    assert.deepEqual(assigned.map(r=>r.rows[0].n).sort(),[0,1]);
+    assert.equal((await owner.query('select code from public.product_barcodes where secondary')).rowCount,1);
     await owner.query("select public.adjust_stock($1,$2,$3,2,'Initial')", [business, store, product]);
     await owner.query('select public.change_shift($1,$2,0,false)', [business, store]);
     const checkout = (db, request) => db.query('select public.checkout($1,$2,$3,$4,5000,0,0,5000) as id', [

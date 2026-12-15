@@ -15,5 +15,6 @@ export function saleTotal(lines: { price: number; quantity: number }[], discount
 }
 
 export function internalBarcode() {
-  return 'TVX' + crypto.randomUUID().replaceAll('-', '').toUpperCase();
+  // Short Code 128-B prefix plus five numeric pairs (subset C). Uniqueness is enforced by PostgreSQL.
+  return 'T' + (crypto.getRandomValues(new Uint32Array(2)).reduce((a,b)=>a*65536+(b&65535),0)).toString().padStart(10,'0');
 }
