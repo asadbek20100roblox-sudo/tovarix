@@ -1,3 +1,4 @@
+import { validControlTarget } from './control-origin';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -28,9 +29,9 @@ const accessCopy = {
   en: ['Username','Show password','Hide password','Recover access','If the address is eligible, a recovery email will be sent.','Sign-in failed. Check your details or try again later.'],
 } as const;
 const feedback = {
-  uz: { working: 'Iltimos, kuting…', mfa: 'Ikki bosqichli tasdiqlash', code: 'Kod tasdiqlanmadi. Yangi kod bilan qayta urinib ko‘ring.', retry: 'So‘rov bajarilmadi. Keyinroq qayta urinib ko‘ring.', expired: 'Havola eskirgan yoki yaroqsiz. Yangi tiklash havolasini so‘rang.', email: 'Administrator emaili' },
-  ru: { working: 'Подождите…', mfa: 'Двухфакторная проверка', code: 'Код не подтверждён. Повторите с новым кодом.', retry: 'Запрос не выполнен. Повторите позже.', expired: 'Ссылка истекла или недействительна. Запросите новую.', email: 'Email администратора' },
-  en: { working: 'Please wait…', mfa: 'Two-factor verification', code: 'Code not verified. Try again with a new code.', retry: 'Request failed. Try again later.', expired: 'The link expired or is invalid. Request another recovery link.', email: 'Administrator email' },
+  uz: { working: 'Iltimos, kuting…', mfa: 'Ikki bosqichli tasdiqlash', code: 'Kod tasdiqlanmadi. Yangi kod bilan qayta urinib ko‘ring.', retry: 'Xizmatga ulanib bo‘lmadi. Internetni tekshiring va qayta urinib ko‘ring.', expired: 'Havola eskirgan yoki yaroqsiz. Yangi tiklash havolasini so‘rang.', email: 'Administrator emaili' },
+  ru: { working: 'Подождите…', mfa: 'Двухфакторная проверка', code: 'Код не подтверждён. Повторите с новым кодом.', retry: 'Сервис недоступен. Проверьте соединение и повторите попытку.', expired: 'Ссылка истекла или недействительна. Запросите новую.', email: 'Email администратора' },
+  en: { working: 'Please wait…', mfa: 'Two-factor verification', code: 'Code not verified. Try again with a new code.', retry: 'Service unavailable. Check your connection and try again.', expired: 'The link expired or is invalid. Request another recovery link.', email: 'Administrator email' },
 } as const;
 
 const recoveryCopy = {
@@ -170,12 +171,15 @@ function Control({ client, authOrigin, device }: { client: SupabaseClient | null
     void run(async () => {
       setEnded(undefined);
       const response = await client!.functions.invoke('control-login', { body: { login, password } });
-      if (response.error || !response.data?.access_token || !response.data?.refresh_token) return { error: true };
+      if (response.error || !response.data?.access_token || !response.data?.refresh_token) {
+        setStatus(response.error?.context?.status === 401 ? 'signIn' : 'retry');
+        return { error: null };
+      }
       resetControlActivity(sessionStorage);
       const established = await client!.auth.setSession(response.data);
       if(!established.error) await client!.auth.startAutoRefresh();
       return established;
-    }, 'signIn');
+    });
   }
   return <main className={'workspace control-workspace ' + (dark ? 'dark' : 'light')}>
     <header className="brand-strip control-brand-strip"><Brand /><div className="controls">
@@ -290,6 +294,9 @@ function Control({ client, authOrigin, device }: { client: SupabaseClient | null
 const root = createRoot(document.getElementById('root')!);
 void Promise.resolve().then(async ()=>{
   try { localStorage.removeItem('tovarix-control-auth'); } catch { /* Legacy storage is optional. */ }
+  if (!validControlTarget(location.hostname, import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY)) {
+    throw new Error('Invalid CONTROL target');
+  }
   const device = trustedDeviceStorage(sessionStorage,localStorage);
   const fragment = new URLSearchParams(location.hash.slice(1));
   if (fragment.get('type') === 'recovery' && device.active()) {
