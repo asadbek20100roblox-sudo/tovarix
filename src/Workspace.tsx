@@ -1,3 +1,7 @@
+import { Activity } from './Activity';
+import { stockFloor } from './retail';
+import { cacheCatalog, readCatalog, forgetCatalog } from './catalog-cache';
+import { extendedRetail } from './capabilities';
 import { CartJump } from './CartJump';
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -135,6 +139,7 @@ export function Workspace({ client }: { client: SupabaseClient }) {
   useEffect(() => {
     const { data } = client.auth.onAuthStateChange((event, next) => {
       if (activeUser.current && activeUser.current !== (next?.user.id ?? null)) {
+        void forgetCatalog(activeUser.current).catch(() => undefined);
         try { clearAccountCache(localStorage, activeUser.current); } catch { /* Auth state still changes without storage. */ }
       }
       activeUser.current = next?.user.id ?? null;
@@ -330,7 +335,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
   const [favorites, setFavorites] = useState(() => load<string[]>(favoritesKey, []));
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [category, setCategory] = useState('');
-  const [confirmedSale, setConfirmedSale] = useState<string>();
+  const [confirmedSale, setConfirmedSale] = useState<{id:string; amount:number}>();
   useEffect(() => {
     if (!confirmedSale) return;
     const timer = window.setTimeout(() => setConfirmedSale(undefined), 4500);
@@ -353,9 +358,19 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
   }, [legacyCacheKey, cacheKey]);
   const outboxKey = 'tovarix.outbox.' + scope;
   const [snapshot, setSnapshot] = useState(() => {
-    try { return withoutFinancialData(load(cacheKey, load(legacyCacheKey, empty))); }
+    try {
+      const cached=load(cacheKey,load(legacyCacheKey,empty));
+      return cached===empty ? empty : withoutFinancialData(cached);
+    }
     catch { return empty; }
   });
+  useEffect(() => {
+    let active = true;
+    void readCatalog(scope).then(value => {
+      if (active && value) setSnapshot(current => current === empty ? value as Snapshot : current);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [scope]);
   const [queue, setQueue] = useState<QueueEntry[]>([]);
   const [queueReady, setQueueReady] = useState(false);
   const [syncState, setSyncState] = useState<'idle' | 'syncing' | 'error'>('idle');
@@ -400,7 +415,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
   const [loyalty,setLoyalty]=useState<Loyalty>();
   const [points,setPoints]=useState(0);
   useEffect(()=>{
-    if (tab!==1) return;
+    if (tab!==1 || !extendedRetail) return;
     let active=true;
     setLoyalty(undefined);
     void client.rpc('loyalty_profile',{p_business:business,p_customer:loyaltyCustomer||null}).then(result=>{
@@ -411,6 +426,8 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
   const [debtor,setDebtor]=useState('');
   const [due,setDue]=useState('');
   const creditLabel={uz:'Qarzga sotish',ru:'Продажа в долг',en:'Sell on account'}[lang];
+  const [cameras,setCameras]=useState<string[]>([]);
+  const [camera,setCamera]=useState('');
   const [scanning, setScanning] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const [receipt, setReceipt] = useState<Sale | null>(null);
@@ -498,6 +515,10 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
       });
       const data = { products: products.sort((a,b)=>a.name.localeCompare(b.name)), stock, sales: records };
       setSnapshot(data);
+      void cacheCatalog([user,business,store].join('.'), {
+        products:products.map(({id,name,price,barcode,attributes})=>({id,name,price,barcode,attributes,cost:null})),
+        stock, sales:[],
+      }).catch(()=>undefined);
       try { localStorage.setItem(cacheKey, JSON.stringify(withoutFinancialData(data))); }
       catch { /* Online data remains usable when browser storage is full. */ }
     }).catch(err=>{if(active)setError(explain(err));});
@@ -568,11 +589,8 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
     if (tab !== 0 || !owner) return;
     let active = true;
     setCashOverview(null);
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    const end = new Date(start);
-    end.setDate(end.getDate() + 1);
-    start.setDate(start.getDate() - period + 1);
+    const end = new Date(Date.parse(tashkentDate()+'T00:00:00+05:00')+86400000);
+    const start = new Date(end.getTime()-period*86400000);
     void client.rpc('dashboard_cash', { p_business: business, p_store: store, p_from: start.toISOString(), p_until: end.toISOString() })
       .then(result => { if (active && !result.error) setCashOverview(result.data); });
     return () => { active = false; };
@@ -584,9 +602,12 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
     .filter((value): value is string => typeof value === 'string' && Boolean(value)))].sort((a, b) => a.localeCompare(b, lang));
   const activeCategory = categories.includes(category) ? category : '';
   const term = query.trim().toLowerCase();
-  const matchingProducts = snapshot.products.filter(p => (tab !== 3 || !lowOnly || quantity(p.id) <= 5) &&
+  const canAudit=owner || Boolean(member?.permissions.includes('audit') && !member.scoped);
+  const minimumLabel={uz:'Minimal qoldiq',ru:'Минимальный остаток',en:'Minimum stock'}[lang];
+  const matchingProducts = snapshot.products.filter(p => (tab !== 3 || !lowOnly || quantity(p.id) <= stockFloor(p.attributes?.minimum)) &&
     (p.name + ' ' + p.barcode).toLowerCase().includes(term)
-    && (tab !== 1 || ((!favoritesOnly || favorites.includes(p.id)) && (!activeCategory || p.attributes?.category === activeCategory))));
+    && (tab !== 1 || !favoritesOnly || favorites.includes(p.id))
+    && (!activeCategory || p.attributes?.category === activeCategory));
   const lastCatalogPage = Math.max(0, Math.ceil(matchingProducts.length / 30) - 1);
   const shownCatalogPage = Math.min(catalogPage, lastCatalogPage);
   const selected = snapshot.products.filter(p => cart[p.id] > 0);
@@ -608,17 +629,13 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
     total: s.total - (s.partial_returns ?? []).reduce((sum, returned) => sum + returned.total, 0),
   }));
   const branchName = stores.find(item => item.id === store)?.name ?? t[7];
-  const critical = snapshot.products.filter(p => quantity(p.id) <= 5).map(p => ({ id: p.id, name: p.name, quantity: quantity(p.id) }));
-  const periodStart = new Date();
-  periodStart.setHours(0, 0, 0, 0);
-  periodStart.setDate(periodStart.getDate() - period + 1);
-  const periodSales = sales.filter(s => new Date(s.created_at) >= periodStart);
-  const daily = Array.from({ length: period === 1 ? 7 : period }, (_, index) => {
-    const day = new Date();
-    day.setHours(0, 0, 0, 0);
-    day.setDate(day.getDate() + index - (period === 1 ? 7 : period) + 1);
-    const end = new Date(day);
-    end.setDate(end.getDate() + 1);
+  const critical = snapshot.products.filter(p => quantity(p.id) <= stockFloor(p.attributes?.minimum)).map(p => ({ id: p.id, name: p.name, quantity: quantity(p.id) }));
+  const endOfToday = Date.parse(tashkentDate()+'T00:00:00+05:00')+86400000;
+  const periodSales = sales.filter(s => Date.parse(s.created_at) >= endOfToday-period*86400000 && Date.parse(s.created_at)<endOfToday);
+  const chartDays = period === 1 ? 7 : period;
+  const daily = Array.from({ length: chartDays }, (_, index) => {
+    const day = new Date(endOfToday-(chartDays-index)*86400000);
+    const end = new Date(day.getTime()+86400000);
     return { date: day, value: sales.filter(s => new Date(s.created_at) >= day && new Date(s.created_at) < end).reduce((sum, s) => sum + s.total, 0) };
   });
 
@@ -658,13 +675,21 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
         if (cancelled) return;
         cameraResult(code);
         setScanning(false);
-      }, err => { if (!cancelled) { setError(explain(err)); setScanning(false); } });
+      }, err => { if (!cancelled) { setError(explain(err)); setScanning(false); } }, camera);
     }).then(cancel => {
       if (cancelled) cancel();
-      else stop = cancel;
+      else {
+        stop = cancel;
+        const stream=element.srcObject as MediaStream | null;
+        const current=stream?.getVideoTracks()[0]?.getSettings().deviceId;
+        void navigator.mediaDevices.enumerateDevices().then(devices=>{
+          if (!cancelled) setCameras(devices.filter(d=>d.kind==='videoinput' && d.deviceId)
+            .map(d=>d.deviceId).sort((a,b)=>Number(b===current)-Number(a===current)));
+        }).catch(()=>undefined);
+      }
     }).catch(err => { if (!cancelled) { setError(explain(err)); setScanning(false); } });
     return () => { cancelled = true; stop?.(); };
-  }, [scanning,tab]);
+  }, [scanning,tab,camera]);
 
   async function mutate(e: FormEvent<HTMLFormElement>, operation: (data: FormData) => PromiseLike<{ error: unknown }>) {
     e.preventDefault();
@@ -720,7 +745,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
             continue;
           }
           await saveSale({ ...entry, status: 'confirmed' });
-          setConfirmedSale(entry.request.p_request);
+          setConfirmedSale({id:entry.request.p_request,amount:entry.request.p_expected});
           reload(n => n + 1);
           const row = await client.from('sales_access').select('id,total,created_at,items,credit,cash,card,operator_id').eq('id', data).single();
           if (row.data) { setLabel(null); setReceipt({ ...row.data, cost: null }); }
@@ -847,7 +872,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
   function change(page: number) {
     if(access(page)==='hidden')return;
     setVisited(old=>old.includes(page)?old:[...old,page]);
-    setTab(page); setCatalogPage(0); setScanning(false); setError('');
+    setTab(page); setCategory(''); setCatalogPage(0); setScanning(false); setError('');
     window.scrollTo(0, 0);
   }
   const activeTab=access(tab)==='hidden'?0:tab;
@@ -856,9 +881,13 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
     ru: ['Избранные', 'Избранный товар', 'Товары не найдены', 'Продажа подтверждена сервером', 'Все категории', 'Редактировать товар', 'Товар изменился. Обновите данные и повторите попытку.'],
     en: ['Favorites', 'Favorite product', 'No matching products', 'Sale confirmed by the server', 'All categories', 'Edit product', 'This product changed. Refresh and try again.'],
   }[lang];
+  async function exportRows(rows:(number|string|null)[][]) {
+    try { await (await import('./spreadsheet')).exportReport(rows,'xlsx'); }
+    catch (err) {setError(explain(err));}
+  }
   function renderPage(tab:number) {
     return <>
-    {tab===0&&owner&&<OnboardingProgress {...{client,business,store,revision,lang}} go={change}/>}
+    {tab===0&&owner&&extendedRetail&&<OnboardingProgress {...{client,business,store,revision,lang}} go={change}/>}
     {tab === 0 && <Dashboard lang={lang} days={period} setDays={setPeriod} storeName={branchName} money={money} go={change}
       canSell={access(1) === 'open'} canReview={access(14) === 'open'} limited={true} data={{
         revenue: periodSales.reduce((sum, s) => sum + s.total, 0),
@@ -870,6 +899,21 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
         recent: snapshot.sales.slice(0, 4).map(s => ({ id: s.id, date: s.created_at, total: s.total, title: s.sale_returns ? d[24] : d[17], returned: !!s.sale_returns })),
       }} />}
     {tab === 14 && <div className="page-enter">
+      <button type="button" onClick={async()=>{
+        try {
+          const rows=await collectByKey<Sale>(after=>{
+            let request=client.from('sales_access').select('id,created_at,total,sale_returns(sale_id),partial_returns(total)')
+              .eq('business_id',business).eq('store_id',store).order('id').limit(500);
+            if(after) request=request.gt('id',after);
+            return request.overrideTypes<Sale[],{merge:false}>();
+          },row=>row.id);
+          await exportRows([['ID','UTC','Gross UZS','Returns UZS','Net UZS'],...rows.map(s=>{
+            const full=Array.isArray(s.sale_returns)?s.sale_returns.length>0:!!s.sale_returns;
+            const returns=full?s.total:(s.partial_returns??[]).reduce((sum,r)=>sum+Number(r.total),0);
+            return [s.id,s.created_at,s.total,returns,s.total-returns];
+          })]);
+        } catch(err) {setError(explain(err));}
+      }}>XLSX · {t[28]}</button>
       {snapshot.sales.map(s => <article key={s.id}><span>{new Date(s.created_at).toLocaleString(lang)} · {money(s.total)}
         {s.sale_returns && ' · ' + lifecycle[4]}</span>
         <button onClick={() => { setLabel(null); setReceipt(s); }}>{t[21]}</button>
@@ -938,8 +982,9 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
           }
           catch (err) { setError(explain(err)); }
         }}>{lifecycle[7]}</button>
-        {finance.cost && (owner || member?.permissions.includes('catalog')) && <CatalogImport {...{ client, business, user, lang }} done={()=>reload(n=>n+1)} />}
+        {extendedRetail && finance.cost && (owner || member?.permissions.includes('catalog')) && <CatalogImport {...{ client, business, user, store, lang }} done={()=>reload(n=>n+1)} />}
       </div>}
+      {tab === 2 && !extendedRetail && finance.cost && <small>{{uz:'Excel importi uchun server yangilanishi kerak',ru:'Импорт Excel требует обновления сервера',en:'Excel import requires a server update'}[lang]}</small>}
       {tab === 2 && <form onSubmit={e => void mutate(e, data => client.from('products').insert({
         business_id: business, name: String(data.get('name')).trim(), barcode: barcode.trim(),
         price: Number(data.get('price')), cost: Number(data.get('cost')),
@@ -960,9 +1005,24 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
           if (e.key !== 'Enter' || e.repeat || e.nativeEvent.isComposing || tab !== 1) return;
           scanProduct(query);
         }} />
-        {(tab === 1 || (tab === 2 && (owner || member?.permissions.includes('catalog')))) && <button onClick={() => setScanning(!scanning)} aria-pressed={scanning}><Barcode size={19} />{t[31]}</button>}
+        {(tab === 1 || (tab === 2 && (owner || member?.permissions.includes('catalog')))) && <button onClick={() => { setCamera(''); setCameras([]); setScanning(!scanning); }} aria-pressed={scanning}><Barcode size={19} />{t[31]}</button>}
       </div>
+      {scanning && tab===activeTab && cameras.length>1 &&
+        <button type="button" onClick={()=>setCamera(cameras[1])}>
+          {{uz:'Kamerani almashtirish',ru:'Сменить камеру',en:'Switch camera'}[lang]}
+        </button>}
       {scanning && tab===activeTab && (tab===1 || tab===2) && <video ref={video} autoPlay muted playsInline />}
+      {tab !== 1 && categories.length>0 && <select aria-label={attributeNames[lang][7]} value={activeCategory}
+        onChange={event=>{setCategory(event.target.value);setCatalogPage(0);}}>
+        <option value="">{posText[4]}</option>{categories.map(name=><option key={name}>{name}</option>)}
+      </select>}
+      {tab === 3 && !extendedRetail && <p className="notice">
+        {{uz:'Kirim uchun Xaridlar bo‘limidan foydalaning. Tuzatish va ko‘chirish server yangilanishini kutmoqda.',
+          ru:'Приход доступен через закупки. Для корректировок и перемещений требуется обновление сервера.',
+          en:'Receive goods through Purchases. Adjustments and transfers require a server update.'}[lang]}
+      </p>}
+      {tab === 3 && <button onClick={()=>void exportRows([[t[8],t[9],attributeNames[lang][7],t[13],minimumLabel,t[10],...(finance.cost?[t[11]]:[])],
+        ...matchingProducts.map(p=>[p.name,p.barcode,p.attributes?.category??'',quantity(p.id),stockFloor(p.attributes?.minimum),p.price,...(finance.cost?[p.cost]:[])])])}>XLSX · {t[3]}</button>}
       {tab === 3 && <button type="button" className="stock-filter" aria-pressed={lowOnly}
         onClick={() => { setLowOnly(!lowOnly); setCatalogPage(0); }}>{d[10]} · {critical.length}</button>}
       {tab === 1 && <div className="controls pos-shortcuts"><button type="button" aria-pressed={favoritesOnly}
@@ -976,7 +1036,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
         {matchingProducts.length === 0 && <p className="pos-empty">{posText[2]}</p>}
         {matchingProducts.slice(shownCatalogPage * 30, (shownCatalogPage + 1) * 30).map(p => <article className={tab === 1 ? 'product-row' : 'inventory-card'} key={p.id}>
           <span className="product-icon blue"><Package size={20} /></span>
-          <div className="product-name"><b>{p.name}</b>{tab === 2 && <small>{attributeKeys.map((key, i) => p.attributes?.[key] ? attributeNames[lang][i] + ': ' + p.attributes[key] : '').filter(Boolean).join(' · ')}</small>}<small>{p.barcode} · <span className={quantity(p.id) <= 5 ? "stock-low" : "stock-ok"}>{t[13]} {quantity(p.id)}</span>{tab === 3 && quantity(p.id) <= 5 && ' · ' + lifecycle[5]}</small></div><strong>{money(p.price)}</strong>
+          <div className="product-name"><b>{p.name}</b>{tab === 2 && <small>{attributeKeys.map((key, i) => p.attributes?.[key] ? attributeNames[lang][i] + ': ' + p.attributes[key] : '').filter(Boolean).join(' · ')}</small>}<small>{p.barcode} · <span className={quantity(p.id) <= stockFloor(p.attributes?.minimum) ? "stock-low" : "stock-ok"}>{t[13]} {quantity(p.id)}</span>{tab === 3 && quantity(p.id) <= stockFloor(p.attributes?.minimum) && ' · ' + lifecycle[5]}</small></div><strong>{money(p.price)}</strong>
           {tab === 1 && <div className="pos-item-actions"><button type="button" className="icon-button" aria-label={posText[1] + ': ' + p.name}
             aria-pressed={favorites.includes(p.id)} onClick={() => toggleFavorite(p.id)}><Star size={17} /></button>
             <button type="button" className="icon-button add-product" aria-label={'+' + p.name} disabled={(cart[p.id] || 0) >= (isWeighted(p) ? quantity(p.id) : Math.floor(quantity(p.id)))} onClick={() => add(p.id)}><Plus size={17} /></button></div>}
@@ -986,6 +1046,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
             <form key={JSON.stringify([p.name, p.barcode, p.price, p.attributes?.category])} onSubmit={e => void mutate(e, async data => {
               const attributes = { ...p.attributes };
               const value = String(data.get('category')).trim();
+              attributes.minimum=String(data.get('minimum'));
               if (value) attributes.category = value;
               else delete attributes.category;
               const edited = await client.from('products').update({ name: String(data.get('name')).trim(),
@@ -997,11 +1058,16 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
               <label>{t[8]}<input name="name" defaultValue={p.name} maxLength={200} required /></label>
               <label>{t[9]}<input name="barcode" defaultValue={p.barcode} maxLength={128} required /></label>
               <label>{t[10]}<input name="price" type="number" defaultValue={p.price} min="0" max="1000000000000" step="1" required /></label>
+              <label>{minimumLabel}<input name="minimum" type="number" min="0" max="999999999" step="0.001" required defaultValue={stockFloor(p.attributes?.minimum)} /></label>
               <label>{attributeNames[lang][7]}<input name="category" defaultValue={p.attributes?.category ?? ''} maxLength={120} /></label>
               <button>{t[12]}</button>
             </form>
           </details>}
-          {tab === 3 && <form onSubmit={e => void mutate(e, async data => {
+          {tab === 3 && <div className="stock-detail"><small>{minimumLabel} · {stockFloor(p.attributes?.minimum)}</small>
+            {finance.cost && p.cost!==null && <small>{t[11]} · {money(p.cost)}</small>}
+            {canAudit && <Activity {...{client,business,lang,store}} product={p.id}/>}
+          </div>}
+          {tab === 3 && extendedRetail && <form onSubmit={e => void mutate(e, async data => {
             const key='tovarix.stock-adjust.'+scope+'.'+p.id;
             const args={p_business:business,p_store:store,p_product:p.id,p_delta:Number(data.get('delta')),p_reason:String(data.get('reason')).trim()};
             const result=await client.rpc('adjust_stock_once',{...args,p_request:operationIntent(key,args)});
@@ -1014,8 +1080,8 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
               defaultValue={operationDraft<{p_reason:string}>('tovarix.stock-adjust.'+scope+'.'+p.id)?.p_reason}/>
             <button>{t[12]}</button>
           </form>}
-          {tab === 3 && <InventoryLots {...{client,business,store,user,lang}} product={p.id} done={()=>reload(n=>n+1)}/>}
-          {tab === 3 && (() => {
+          {tab === 3 && extendedRetail && <InventoryLots {...{client,business,store,user,lang}} product={p.id} done={()=>reload(n=>n+1)}/>}
+          {tab === 3 && extendedRetail && (() => {
             const key = 'tovarix.stock-count.' + scope + '.' + p.id;
             const draft = operationDraft<{ p_expected: number; p_count: number; p_reason: string }>(key);
             return <details><summary>{operationsText[0]}</summary>
@@ -1033,7 +1099,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
               </form>
             </details>;
           })()}
-          {tab === 3 && stores.some(s => s.id !== store) && <form onSubmit={e => void mutate(e, async data => {
+          {tab === 3 && extendedRetail && stores.some(s => s.id !== store) && <form onSubmit={e => void mutate(e, async data => {
             const key='tovarix.stock-transfer.'+scope+'.'+p.id;
             const args={p_business:business,p_from:store,p_to:data.get('to'),p_product:p.id,p_quantity:Number(data.get('quantity'))};
             const result=await client.rpc('transfer_stock_once',{...args,p_request:operationIntent(key,args)});
@@ -1053,7 +1119,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
       </div>
       {tab === 1 && <section className="cart-panel" ref={cartPanel} tabIndex={-1}><div className="panel-heading"><div><span className="panel-icon blue"><ShoppingCart size={17} /></span><h2>{t[14]}</h2></div></div>
         {!selected.length && <p className="empty-state">{{uz:'Savat bo‘sh',ru:'Корзина пуста',en:'Cart is empty'}[lang]}</p>}
-        {selected.map(p => <div className="cart-line" key={p.id}><span>{p.name}</span>
+        {selected.map(p => <div className="cart-line" key={p.id}><span key={cart[p.id]}>{p.name}</span>
           <input aria-label={p.name + ' · ' + x[5]} type="number" min="0" max={quantity(p.id)} step={isWeighted(p) ? '0.001' : '1'}
             value={cart[p.id]} onChange={e => {
               const requested = Number(e.target.value);
@@ -1093,7 +1159,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
         <label>{t[15]} <input type="number" min="0" value={discount} onChange={e => setDiscount(Number(e.target.value))} /></label>
         {<label>{t[17]} <input type="number" min="0" value={card} onChange={e => setCard(Number(e.target.value))} /></label>}
         {total !== null && card+(onAccount?creditTender:0)<=total && <p>{t[16]} · {money(total-card-(onAccount?creditTender:0))}</p>}
-        {total !== null && <h2>{money(total)}</h2>}
+        {total !== null && <h2 key={total}>{money(total)}</h2>}
         {correcting && <button type="button" onClick={clearCart}>{corrections[3]}</button>}
         <button disabled={busy || !queueReady || !loyaltyReady || !lines.length || total === null || !Number.isSafeInteger(card) || card < 0 || card > total || (onAccount&&(!debtor||!due||!total||!Number.isSafeInteger(creditTender)||creditTender<=0||creditTender+card>total))}
           className="primary-button block" onClick={() => void submit()}>{t[18]}</button>
@@ -1115,7 +1181,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
         {' · '}
         <a href={`/legal#${lang}`}>{lang === 'uz' ? 'Huquqiy markaz' : lang === 'ru' ? 'Правовой центр' : 'Legal center'}</a>
       </nav>
-      {owner && <LoyaltySettings {...{ client, lang, business }} />}
+      {owner && extendedRetail && <LoyaltySettings {...{ client, lang, business }} />}
       {owner && <TelegramSettings {...{ client, lang, business }} />}
       <HardwareDiagnostics lang={lang} />
       {billing && <section>
@@ -1141,7 +1207,17 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
         <input name="phone" type="tel" maxLength={50} placeholder={x[3]} aria-label={x[3]} />
         <button>{t[12]}</button>
       </form>
-      {(tab===6?customers:suppliers).map(c => <article key={c.id}><strong>{c.name}</strong>{c.phone && <small>{c.phone}</small>}{tab===6&&<CustomerProfile {...{client,business,owner,lang}} customer={c.id}/>}</article>)}
+      {tab===6 && <button onClick={async()=>{
+        try {
+          const rows=await collectByKey<Contact>(after=>{
+            let request=client.from('contacts').select('id,name,phone').eq('business_id',business).eq('kind','customer').order('id').limit(500);
+            if(after) request=request.gt('id',after);
+            return request;
+          },row=>row.id);
+          await exportRows([[x[0],x[3]],...rows.map(row=>[row.name,row.phone])]);
+        } catch(err) { setError(explain(err)); }
+      }}>XLSX · {x[0]}</button>}
+      {(tab===6?customers:suppliers).map(c => <article key={c.id}><strong>{c.name}</strong>{c.phone && <small>{c.phone}</small>}{tab===6&&extendedRetail&&<CustomerProfile {...{client,business,owner,lang}} customer={c.id}/>}</article>)}
     </>}
     {tab === 8 && <>
       <form onSubmit={e => {
@@ -1162,10 +1238,12 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
         </label>)}</fieldset>
         <button>{t[12]}</button><button value="remove">{x[8]}</button>
       </form>
+      {canAudit && <Activity {...{client,business,lang}}/>}
       {staff.map(member => <article className="staff-card" key={member.user_id}>
         <div className="staff-identity"><span className="staff-avatar blue">{(member.display_name?.split(/\s+/).slice(0, 2).map(part => part[0]).join('') || member.user_id.slice(0, 2)).toUpperCase()}</span>
           <div><strong>{member.display_name || member.user_id.slice(0, 8)}</strong><small>{member.role}</small></div></div>
         <small title={member.user_id}>{member.user_id}</small>
+        <div className="controls">{member.permissions.map(permission=><span className="status-chip neutral" key={permission}>{permission}</span>)}</div>
         {owner && report && <div className="staff-metrics">
           <div><small>{t[28]}</small><strong>{report.operators.find(item => item.operator_id === member.user_id)?.sales ?? 0}</strong></div>
           <div><small>{t[29]}</small><strong>{money(report.operators.find(item => item.operator_id === member.user_id)?.revenue ?? 0)}</strong></div>
@@ -1201,7 +1279,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
       <AIChat key={business+'-'+user} {...{client,business,user,lang}} />
     </Suspense>}
     {tab === 10 && <>
-      {finance.cost && <PurchaseOrders {...{client,business,store,user,suppliers,lang}} products={snapshot.products} done={()=>reload(n=>n+1)} />}
+      {extendedRetail && finance.cost && <PurchaseOrders {...{client,business,store,user,suppliers,lang}} products={snapshot.products} done={()=>reload(n=>n+1)} />}
       {features?.purchases===false&&<p className="notice">
         {({uz:'Yangi xaridlar: START yoki yuqori tarif',ru:'Новые закупки доступны с тарифа START',en:'New purchases require START or higher'})[lang]}
         {owner&&<button type="button" onClick={()=>change(5)}>{({uz:'Tariflar',ru:'Тарифы',en:'Plans'})[lang]}</button>}
@@ -1272,6 +1350,21 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
       }}>{format.toUpperCase()}</button>)}
     </section>}
     {tab === 11 && report && <>
+      {previousReport && <details className="period-compare"><summary>{d[5]} · {d[1]}</summary>
+        {[previousReport,report].map((item,index)=><div key={index}>
+          <span>{index?reportFrom:selectedReportPeriod&&previousReportPeriod(selectedReportPeriod).from}</span>
+          <meter min={0} max={Math.max(1,report.totals.revenue,previousReport.totals.revenue)} value={item.totals.revenue} aria-label={d[1]}/>
+          <strong>{money(item.totals.revenue)}</strong>
+        </div>)}
+      </details>}
+      <div className="grid report-kpis">
+        <article>{d[2]}<strong>{money(report.totals.profit)}</strong></article>
+        {finance.cost && report.totals.profit!==null && <article>{{uz:'Tannarx',ru:'Себестоимость',en:'Cost of goods sold'}[lang]}
+          <strong>{money(report.totals.revenue-report.totals.profit)}</strong></article>}
+        <article>{management[8]}<strong>{report.totals.revenue && report.totals.profit!==null ?
+          new Intl.NumberFormat(lang,{style:'percent',maximumFractionDigits:1}).format(report.totals.profit/report.totals.revenue):'—'}</strong></article>
+        <article>{reportText[10]}<strong>{money(report.totals.sales?Math.round(report.totals.revenue/report.totals.sales):null)}</strong></article>
+      </div>
       <div className="grid"><article>{selectedReportPeriod?.from} → &lt;{selectedReportPeriod?.until}<strong>{money(report.totals.revenue)}</strong></article>
         <article>{selectedReportPeriod?previousReportPeriod(selectedReportPeriod).from:''} → &lt;{selectedReportPeriod?.from}
           <strong>{previousReport ? money(previousReport.totals.revenue) : '—'}</strong></article></div>
@@ -1334,7 +1427,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
     {activeTab !== 0 && <div className="page-heading page-enter"><div><p className="section-caption">{branchName}</p><h1>{pages[activeTab]}</h1></div></div>}
     {error && <p role="alert">{error}</p>}
     <div className="sale-announcer no-print" role="status" aria-atomic="true">{confirmedSale &&
-      <span key={confirmedSale} className="sale-toast"><CheckCircle2 size={19} aria-hidden="true" />{posText[3]}</span>}</div>
+      <span key={confirmedSale.id} className="sale-toast"><CheckCircle2 size={19} aria-hidden="true" /><span>{posText[3]}</span><strong>{money(confirmedSale.amount)}</strong></span>}</div>
     {pending.length > 0 && <p role="status">{t[19]} ({pending.length}) · {syncState === 'syncing' ? queueText[6] : syncState === 'error' ? queueText[7] : online ? queueText[3] : queueText[4]} <button disabled={busy || !online} onClick={() => void synchronize()}>{t[20]}</button></p>}
     {(pending.length > 0 || history.length > 0) && <details><summary>{queueText[0]}</summary>
       {[...pending,...history].map(entry => <article key={entry.request.p_request}>

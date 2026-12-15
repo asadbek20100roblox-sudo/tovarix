@@ -1,3 +1,4 @@
+import { Instalments } from './Instalments';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -142,7 +143,7 @@ export function CustomerDebts({ client, business, store, user, lang }: { client:
     } catch {setPanelError(t[21]);}
     finally {writing.current=false;setBusy(false);}
   }
-  async function download() {
+  async function download(xlsx=false) {
     if(busy)return;
     setBusy(true);setError('');
     try {
@@ -156,6 +157,10 @@ export function CustomerDebts({ client, business, store, user, lang }: { client:
     };
     const headers=[l[8],t[10],l[5],l[6],l[7]];
     const rows=records.map(d=>[d.name,d.due_on,d.opened,d.repaid,d.balance]);
+    if (xlsx) {
+      await (await import('./spreadsheet')).exportReport([headers,...rows],'xlsx');
+      return;
+    }
     const blob=new Blob(['\ufeff'+[headers,...rows].map(row=>row.map(escape).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
     const url=URL.createObjectURL(blob);
     const link=document.createElement('a');
@@ -186,6 +191,7 @@ export function CustomerDebts({ client, business, store, user, lang }: { client:
         <option value="due">{l[11]}</option><option value="balance">{l[9]}</option><option value="newest">{l[10]}</option>
       </select>
       <button type="button" disabled={busy||!overview?.rows.length} onClick={()=>void download()}>{l[15]}</button>
+      <button disabled={busy||!overview?.rows.length} onClick={()=>void download(true)}>XLSX</button>
     </div>
     <label className="search-field"><Search size={18}/><input value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}} placeholder={l[8]} aria-label={l[8]}/></label>
     <div className="controls debt-filter">{statuses.map((item,i)=><button key={item} aria-pressed={status===item} onClick={()=>{setStatus(item);setPage(0);}}>{item==='cancelled'?payment[4]:item==='partial'?l[12]:t[3+i]}</button>)}</div>
@@ -214,9 +220,8 @@ export function CustomerDebts({ client, business, store, user, lang }: { client:
         {kind==='customer'&&panel.balance>0&&<button type="button" onClick={()=>void navigator.clipboard.writeText(
           panel.name+' · '+l[7]+': '+money(panel.balance)+' · '+t[10]+': '+panel.due_on
         ).then(()=>setNotice(l[16])).catch(()=>setPanelError(t[21]))}>{l[14]}</button>}
-        {overview?.smart&&kind==='customer'&&panel.balance>=3&&<p className="section-caption">
-          {({uz:'Taklif: to‘lovni uch qismga bo‘lib kelishing, birinchi to‘lov',ru:'Предложение: согласуйте три платежа. Первый взнос',en:'Suggested schedule: agree on three instalments. First payment'})[lang]} · {money(Math.ceil(panel.balance/3))}
-        </p>}
+        {overview?.smart && kind==='customer' && !panel.cancelled_at && panel.balance>=2 &&
+          <Instalments key={panel.id} balance={panel.balance} due={panel.due_on} lang={lang}/>}
         {overview?.smart&&panel.samples!==null&&panel.late!==null&&<p className="section-caption">
           {panel.late*2>=panel.samples
             ? ({uz:'Kechikish xavfi: yuqoriroq',ru:'Риск просрочки: повышенный',en:'Late payment risk: elevated'})[lang]

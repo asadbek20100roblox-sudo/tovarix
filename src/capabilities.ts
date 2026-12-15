@@ -1,0 +1,6 @@
+// Hosted builds must opt in after migration verification. Loopback integration tests
+// bootstrap the complete schema, including the corresponding RLS policies.
+const local = import.meta.env.VITE_SUPABASE_URL === 'http://127.0.0.1:54321' ||
+  (location.hostname === '127.0.0.1' && !import.meta.env.VITE_SUPABASE_URL);
+export const extendedRetail = local || import.meta.env.VITE_RETAIL_SCHEMA_67 === '1';
+export const openingImport = local || import.meta.env.VITE_CATALOG_OPENING_68 === '1';

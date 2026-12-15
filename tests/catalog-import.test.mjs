@@ -34,3 +34,33 @@ test('catalog import enforces tenancy, rolls back a mixed batch and replays the 
     await assert.rejects(apply(5,[pear],'update'),/permission denied/);
   } finally {await db.close();}
 });
+
+test('opening stock is atomic, branch scoped and replay-safe',async()=>{
+  const db=new PGlite();
+  try {
+    await bootstrap(sql=>db.exec(sql));
+    await db.exec(login(1));
+    const {rows:[{id}]}=await db.query("select public.open_business('Opening','Branch') id");
+    const {rows:[{store}]}=await db.query('select id as store from public.stores where business_id=$1',[id]);
+    const tea={name:'Tea',barcode:'00019',category:'Beverages',price:30,cost:10,stock:42};
+    const apply=(request,rows)=>db.query('select public.import_opening($1,$2,$3,$4)',
+      [id,store,'83000000-0000-0000-0000-00000000000'+request,JSON.stringify(rows)]);
+    await assert.rejects(apply(1,[tea,{...tea,barcode:'00018',stock:-1}]),/invalid opening/);
+    await apply(2,[tea]);
+    await apply(2,[tea]);
+    await assert.rejects(apply(2,[{...tea,stock:20}]),/different payload/);
+    await assert.rejects(apply(3,[tea]),/already in catalog/);
+    assert.deepEqual((await db.query("select quantity::int as qty,attributes->>'category' as category from public.stock s join public.products p on p.id=s.product_id where barcode='00019'")).rows,[{qty:42,category:'Beverages'}]);
+    await db.exec(login(2));
+    await assert.rejects(apply(4,[tea]),/permission denied/);
+  } finally {await db.close();}
+});
+
+test('opening XLSX preview preserves category, leading zeros and refuses invalid stock',()=>{
+  const rows=[['Milk','0001',50,20,'Dairy','1.250'],['Milk','0002',50,20,'Dairy','-2']];
+  const result=validateCatalogRows(rows,{name:0,barcode:1,price:2,cost:3},{category:4,stock:5});
+  assert.equal(result.products[0].stock,1.25);
+  assert.equal(result.products[0].category,'Dairy');
+  assert.equal(result.products[0].barcode,'0001');
+  assert.deepEqual(result.errors,[3]);
+});

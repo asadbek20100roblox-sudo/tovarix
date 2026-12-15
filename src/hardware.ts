@@ -1,7 +1,7 @@
 import { BrowserMultiFormatReader } from '@zxing/browser';
 import { BarcodeFormat, ChecksumException, DecodeHintType, FormatException, NotFoundException } from '@zxing/library';
 
-export async function openScanner(video: HTMLVideoElement, onCode: (code: string) => void, onError: (error: unknown) => void) {
+export async function openScanner(video: HTMLVideoElement, onCode: (code: string) => void, onError: (error: unknown) => void, camera = '') {
   const formats = [
     BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E,
     BarcodeFormat.CODE_128, BarcodeFormat.QR_CODE, BarcodeFormat.DATA_MATRIX,
@@ -9,7 +9,7 @@ export async function openScanner(video: HTMLVideoElement, onCode: (code: string
   const reader = new BrowserMultiFormatReader(new Map([[DecodeHintType.POSSIBLE_FORMATS, formats]]));
   let finished = false;
   const controls = await reader.decodeFromConstraints(
-    { video: { facingMode: { ideal: 'environment' } }, audio: false }, video,
+    { video: camera ? { deviceId: { exact: camera } } : { facingMode: { ideal: 'environment' } }, audio: false }, video,
     (result, error, active) => {
       if (finished) return;
       if (result) { finished = true; active.stop(); onCode(result.getText()); }

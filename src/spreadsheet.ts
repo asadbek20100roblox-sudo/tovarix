@@ -6,11 +6,11 @@ const columns = [
   { header: 'price', key: 'price', width: 16 }, { header: 'cost', key: 'cost', width: 16 },
 ];
 
-export async function exportCatalog(products: (Omit<ProductRow, 'cost'> & { cost: number | null })[]) {
+export async function exportCatalog(products: (Omit<ProductRow, 'cost'> & { cost: number | null; attributes?:Record<string,string> })[]) {
   const book = new Workbook();
   const sheet = book.addWorksheet('Catalog');
-  sheet.columns = columns;
-  sheet.addRows(products.map(({ name, barcode, price, cost }) => ({ name, barcode, price, cost })));
+  sheet.columns = [...columns,{header:'category',key:'category',width:24}];
+  sheet.addRows(products.map(({ name, barcode, price, cost, attributes }) => ({ name, barcode, price, cost, category:attributes?.category })));
   const bytes = await book.xlsx.writeBuffer();
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
   const anchor = document.createElement('a');

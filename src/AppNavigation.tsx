@@ -57,6 +57,7 @@ export function AppNavigation({ pages, tab, go, lang, profile, role, online, ale
     {group:groups[2],id:2,title:label(groups[2])},
     {group:groups[3],id:groups[3].tabs.find(id=>pages[id]&&access(id)==='open'),title:label(groups[3])},
   ];
+  const selected = shortcuts.findIndex(item=>item.group===active);
   return <>
     <header className="app-bar">
       <div className="app-bar-start">
@@ -101,6 +102,7 @@ export function AppNavigation({ pages, tab, go, lang, profile, role, online, ale
       </button>
     </nav>}
     <nav className="bottom-navigation" aria-label="TOVARIX">
+      <span className="nav-selection" aria-hidden style={{transform:'translateX('+100*(selected<0?shortcuts.length:selected)+'%)'}}/>
       {shortcuts.map(({group,id,title})=>{
         const Icon=group.icon;
         return <button type="button" key={group.id} aria-current={active===group?'page':undefined}

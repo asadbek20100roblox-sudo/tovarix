@@ -12,6 +12,6 @@ export function CartJump({ panel, label, count, amount }: {
     panel.current?.scrollIntoView({ block: 'start' });
   }
   return <button className="cart-jump primary-button no-print" type="button" onClick={jump}>
-    <ShoppingCart size={18} aria-hidden />{label} · {count}<strong>{amount}</strong>
+    <ShoppingCart size={18} aria-hidden />{label} · {count}<strong key={amount}>{amount}</strong>
   </button>;
 }

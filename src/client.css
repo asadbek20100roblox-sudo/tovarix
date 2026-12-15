@@ -192,3 +192,24 @@
   .brand-strip select { max-width:96px; }
   .cart-jump { margin-bottom:28px; }
 }
+@media screen {
+  .stock-detail,.retail-log { grid-column:1/-1; width:100%; }
+  .stock-detail { display:flex; flex-wrap:wrap; gap:8px; }
+  .stock-detail small { border-radius:8px; background:var(--surface); padding:6px 10px; }
+  .retail-log summary,.instalments summary,.period-compare summary { padding:8px 0; }
+  .period-compare > div { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:12px; }
+  .period-compare meter { flex:1 1 100px; min-width:0; }
+  .bottom-navigation button[aria-current=page] { background:transparent; }
+  .sale-toast { flex-wrap:wrap; max-width:100%; }
+  .sale-toast strong { margin-inline-start:auto; }
+  .inventory-card .stock-filter { min-height:44px; }
+}
+@media screen and (prefers-reduced-motion:no-preference) {
+  .cart-line > span,.cart-panel > h2,.cart-jump strong { animation: value-in .2s var(--curve-out); }
+  .sale-toast svg { animation: confirm-payment .32s var(--curve-out); }
+  @keyframes confirm-payment {
+    from { opacity:0; transform:scale(.68) rotate(-18deg); }
+    70% { transform:scale(1.12); }
+    to { opacity:1; transform:none; }
+  }
+}

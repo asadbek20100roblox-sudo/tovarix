@@ -1,3 +1,4 @@
+import { openingImport } from './capabilities';
 import { useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Language } from './labels';
@@ -11,8 +12,8 @@ const labels = {
 };
 const modes = ['reject','skip','update'] as const;
 
-export function CatalogImport({client,business,user,lang,done}: {
-  client:SupabaseClient;business:string;user:string;lang:Language;done:()=>void;
+export function CatalogImport({client,business,user,store,lang,done}: {
+  client:SupabaseClient;business:string;user:string;store:string;lang:Language;done:()=>void;
 }) {
   const t=labels[lang];
   const [file,setFile]=useState<File>();
@@ -22,8 +23,11 @@ export function CatalogImport({client,business,user,lang,done}: {
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState(false);
   const [summary,setSummary]=useState('');
-  const parsed=validateCatalogRows(rows.slice(1),mapping);
-  const ready=parsed.products.length>0&&!parsed.errors.length&&Object.values(mapping).every(i=>i>=0)
+  const header=rows[0]?.map(value=>String(value??'').trim().toLowerCase()) ?? [];
+  const columns={category:header.indexOf('category'),stock:header.indexOf('stock')};
+  const opening=columns.category>=0 || columns.stock>=0;
+  const parsed=validateCatalogRows(rows.slice(1),mapping,columns);
+  const ready=(!opening || openingImport) && parsed.products.length>0&&!parsed.errors.length&&Object.values(mapping).every(i=>i>=0)
     &&new Set(Object.values(mapping)).size===4;
 
   async function preview() {
@@ -45,11 +49,13 @@ export function CatalogImport({client,business,user,lang,done}: {
     if (!ready || busy) return;
     setBusy(true); setError(false);
     try {
-      const bytes=new TextEncoder().encode(JSON.stringify([mode,parsed.products]));
+      const bytes=new TextEncoder().encode(JSON.stringify(opening?[store,parsed.products]:[mode,parsed.products]));
       const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),i=>i.toString(16).padStart(2,'0')).join('');
       const storageKey='tovarix.catalog-import.'+user+'.'+business;
       const request=operationIntent(storageKey,{digest});
-      const result=await client.rpc('import_catalog',{p_business:business,p_request:request,p_rows:parsed.products,p_mode:mode});
+      const result=opening
+        ? await client.rpc('import_opening',{p_business:business,p_store:store,p_request:request,p_rows:parsed.products})
+        : await client.rpc('import_catalog',{p_business:business,p_request:request,p_rows:parsed.products,p_mode:mode});
       resolveIntent(storageKey,result.error);
       if (result.error) throw result.error;
       setSummary([result.data.inserted,result.data.updated,result.data.skipped].join(' / '));
@@ -69,10 +75,13 @@ export function CatalogImport({client,business,user,lang,done}: {
           <option value={-1}>{t[2]}</option>{rows[0].map((value,i)=><option value={i} key={i}>{i+1} · {String(value??'').slice(0,100)}</option>)}
         </select>
       </label>)}</div>
+      {opening && <p role="status">{openingImport
+        ? {uz:'Faqat yangi mahsulotlar · boshlang‘ich qoldiq',ru:'Только новые товары · начальные остатки',en:'New products only · opening balances'}[lang]
+        : {uz:'Bu ustunlar uchun server yangilanishi kerak',ru:'Эти столбцы требуют обновления сервера',en:'These columns require a server update'}[lang]}</p>}
       <p>{t[4]}: {rows.length-1}</p>
       {parsed.errors.length>0&&<p role="alert">{t[3]}: {parsed.errors.join(', ')}</p>}
-      {ready&&<ul>{parsed.products.slice(0,5).map(row=><li key={row.barcode}>{row.name} · {row.barcode} · {row.price} UZS</li>)}</ul>}
-      <select value={mode} aria-label={t[5]} disabled={busy} onChange={e=>setMode(e.target.value as typeof mode)}>
+      {ready&&<ul>{parsed.products.slice(0,5).map(row=><li key={row.barcode}>{row.name} · {row.barcode} · {row.price} UZS · {row.cost} UZS {row.category} {row.stock}</li>)}</ul>}
+      <select hidden={opening} value={opening?'reject':mode} aria-label={t[5]} disabled={busy} onChange={e=>setMode(e.target.value as typeof mode)}>
         {modes.map((value,i)=><option value={value} key={value}>{t[5+i]}</option>)}
       </select>
       <button type="button" disabled={!ready||busy} onClick={()=>void confirm()}>{t[8]}</button>

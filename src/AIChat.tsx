@@ -1,3 +1,4 @@
+import { extendedRetail } from './capabilities';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -10,7 +11,7 @@ import { reportPeriod, tashkentDate } from './report-period';
 const copy = {
   uz: {
     intro: 'Biznesingizni birgalikda rivojlantiramiz.', new: 'Yangi chat', history: 'Suhbatlar tarixi', search: 'Suhbatlarni qidirish', legacy: 'Avvalgi xabarlar',
-    questions: ['Bugungi savdolarni tahlil qil','Foydani hisobla','Qarzdorlarni ko‘rsat','Kam qolgan mahsulotlarni top','Xarid bo‘yicha tavsiya ber','Haftalik hisobot tayyorla'],
+    questions: ['Bugungi savdolarni tahlil qil','Foydani hisobla','Qarzdorlarni ko‘rsat','Kam qolgan mahsulotlarni top','Xarid bo‘yicha tavsiya ber','Haftalik hisobot tayyorla','Eng ko‘p sotilgan mahsulotlar','Shu oy tushumi','Savdolar qanday o‘zgardi?'],
     input: 'Savolingizni yozing', attach: 'Rasm yoki PDF biriktirish', send: 'Yuborish', stop: 'To‘xtatish', wait: 'Javob tayyorlanmoqda',
     rename: 'Nomini o‘zgartirish', remove: 'Suhbatni o‘chirish', remaining: 'Bugun qolgan so‘rovlar', disabled: 'AI hozircha o‘chiq',
     failure: 'Amal bajarilmadi. Ulanish va ruxsatlaringizni tekshiring.', size: '1,4 MB gacha JPEG, PNG, WebP yoki PDF tanlang.',
@@ -19,7 +20,7 @@ const copy = {
   },
   ru: {
     intro: 'Поможем вашему бизнесу расти.', new: 'Новый чат', history: 'История чатов', search: 'Поиск по чатам', legacy: 'Предыдущие сообщения',
-    questions: ['Проанализируй сегодняшние продажи','Рассчитай прибыль','Покажи задолженности','Найди товары с низким остатком','Дай рекомендации по закупкам','Подготовь отчёт за неделю'],
+    questions: ['Проанализируй сегодняшние продажи','Рассчитай прибыль','Покажи задолженности','Найди товары с низким остатком','Дай рекомендации по закупкам','Подготовь отчёт за неделю','Какие товары продаются лучше?','Выручка с начала месяца','Как изменились продажи?'],
     input: 'Напишите вопрос', attach: 'Прикрепить изображение или PDF', send: 'Отправить', stop: 'Остановить', wait: 'Готовится ответ',
     rename: 'Переименовать', remove: 'Удалить диалог', remaining: 'Запросов осталось сегодня', disabled: 'AI пока отключён',
     failure: 'Операция не выполнена. Проверьте подключение и права доступа.', size: 'Выберите JPEG, PNG, WebP или PDF размером до 1,4 МБ.',
@@ -28,7 +29,7 @@ const copy = {
   },
   en: {
     intro: 'Let’s grow your business together.', new: 'New chat', history: 'Chat history', search: 'Search chats', legacy: 'Previous messages',
-    questions: ['Analyze today’s sales','Calculate profit','Show outstanding debts','Find low-stock products','Recommend purchases','Prepare a weekly report'],
+    questions: ['Analyze today’s sales','Calculate profit','Show outstanding debts','Find low-stock products','Recommend purchases','Prepare a weekly report','Show bestsellers','Show revenue this calendar month','How have sales changed?'],
     input: 'Ask a question', attach: 'Attach an image or PDF', send: 'Send', stop: 'Stop', wait: 'Preparing a response',
     rename: 'Rename chat', remove: 'Delete chat', remaining: 'Requests remaining today', disabled: 'AI is currently disabled',
     failure: 'The operation failed. Check your connection and permissions.', size: 'Choose JPEG, PNG, WebP, or PDF up to 1.4 MB.',
@@ -188,7 +189,7 @@ export function AIChat({ client, business, user, lang }: { client: SupabaseClien
       request.signal.throwIfAborted();
       const response = await client.functions.invoke<Response>('tovarix-ai',{
         headers: { Authorization: 'Bearer '+session.data.session.access_token },
-        body: { business, question: prompt, image, conversation: id, language: lang, stream: true, period }, signal: request.signal,
+        body: { business, question: prompt, image, conversation: id, language: lang, stream: true, ...(extendedRetail ? {period} : {}) }, signal: request.signal,
       });
       if (response.error || !response.data?.body) {
         const status = (response.error?.context as Response | undefined)?.status;
@@ -276,7 +277,7 @@ export function AIChat({ client, business, user, lang }: { client: SupabaseClien
       {(!quota || blocked) && !loading && online && !denied &&
         <button type="button" onClick={()=>void refresh().then(()=>setError('')).catch(()=>setError(message.retry))}>{message.check}</button>}
     </header>
-    <div className="controls">
+    {extendedRetail && <div className="controls">
       <label>{periodText[0]} <select value={preset} disabled={busy} onChange={e => setPreset(e.target.value as typeof preset)}>
         {presets.map((value,index) => <option key={value} value={value}>{periodText[index+1]}</option>)}
       </select></label>
@@ -287,7 +288,7 @@ export function AIChat({ client, business, user, lang }: { client: SupabaseClien
       {sourcePeriod && <small>{periodText[8]} <time dateTime={sourcePeriod.as_of}>
         {new Intl.DateTimeFormat(lang, {dateStyle:'short',timeStyle:'short',timeZone:'Asia/Tashkent'}).format(new Date(sourcePeriod.as_of))}
       </time> · {sourcePeriod.from} → &lt;{sourcePeriod.until} · Asia/Tashkent</small>}
-    </div>
+    </div>}
     <dialog className="debt-sheet" ref={history} aria-label={t.history}>
       <form method="dialog"><button aria-label={t.cancel}>×</button></form><h3>{t.history}</h3>
       <input aria-label={t.search} placeholder={t.search} value={search} onChange={event=>setSearch(event.target.value)}/>
@@ -297,8 +298,16 @@ export function AIChat({ client, business, user, lang }: { client: SupabaseClien
     </dialog>
     {loading && <div className="loading-skeleton" role="status" aria-label={t.wait}/>}
     {!loading && !messages.length && !draft && <div className="ai-welcome">
-      <h3>{t.intro}</h3><div className="ai-prompts">{t.questions.map(prompt =>
-        <button type="button" disabled={busy} key={prompt} onClick={()=>setQuestion(prompt)}>{prompt}</button>)}</div>
+      <h3>{t.intro}</h3><div className="ai-prompts">{t.questions.map((prompt,index) =>
+        <button type="button" disabled={busy} key={prompt} onClick={()=>{
+          if (index===0) setPreset('today');
+          if (index===5) setPreset('week');
+          if (index===7) {
+            const today=tashkentDate();
+            setPreset('custom'); setFrom(today.slice(0,8)+'01'); setThrough(today);
+          }
+          setQuestion(prompt);
+        }}>{prompt}</button>)}</div>
     </div>}
     {messages.map(turn=><div className="ai-turn" key={turn.id}>
       <p className="ai-user-message">{turn.question}</p>

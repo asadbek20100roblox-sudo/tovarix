@@ -1,3 +1,4 @@
+import { Counter } from './Counter';
 import { ShoppingBag, Activity, ArrowDownLeft, ArrowUpRight, Boxes, CircleAlert, Clock3, Landmark, ReceiptText, Wallet } from 'lucide-react';
 import type { Language } from './labels';
 
@@ -25,13 +26,14 @@ export function Dashboard({ data, lang, days, setDays, storeName, money, go, can
   const greeting = { uz: 'Assalomu alaykum', ru: 'Здравствуйте', en: 'Welcome' }[lang];
   const newSale = { uz: 'Yangi savdo', ru: 'Новая продажа', en: 'New sale' }[lang];
   const scale = Math.max(1, ...data.days.map(day => day.value));
+  const countFormat = new Intl.NumberFormat(lang).format;
   const metrics = [
-    { icon: Wallet, label: t[1], value: money(data.revenue), tone: 'blue', note: t[22] },
-    { icon: ArrowUpRight, label: t[2], value: data.profit === null ? '—' : money(data.profit), tone: 'green', note: t[22] },
-    { icon: ReceiptText, label: t[3], value: new Intl.NumberFormat(lang).format(data.count), tone: 'violet', note: t[22] },
+    { icon: Wallet, label: t[1], value: data.revenue, tone: 'blue', note: t[22] },
+    { icon: ArrowUpRight, label: t[2], value: data.profit, tone: 'green', note: t[22] },
+    { icon: ReceiptText, label: t[3], value: data.count, format: countFormat, tone: 'violet', note: t[22] },
     { icon: ReceiptText, label: ({uz:'O‘rtacha chek',ru:'Средний чек',en:'Average receipt'})[lang],
-      value: data.count ? money(Math.round(data.revenue / data.count)) : '—', tone: 'blue', note: t[22] },
-    { icon: Boxes, label: t[4], value: data.inventoryValue === null ? '—' : money(data.inventoryValue), tone: 'amber', note: t[23] },
+      value: data.count ? Math.round(data.revenue / data.count) : null, tone: 'blue', note: t[22] },
+    { icon: Boxes, label: t[4], value: data.inventoryValue, tone: 'amber', note: t[23] },
   ];
   return <div className="dashboard page-enter">
     <div className="page-heading"><div><p className="section-caption">{greeting} · <strong className="branch-caption">{storeName}</strong></p><h1>{t[0]}</h1></div>
@@ -41,18 +43,18 @@ export function Dashboard({ data, lang, days, setDays, storeName, money, go, can
       </select></label></div>
     </div>
     {limited && <small className="data-note">{lang === 'ru' ? 'По последним 250 доступным продажам филиала' : lang === 'uz' ? 'Filialning oxirgi 250 ta mavjud savdosi' : 'Based on the latest 250 visible sales for this branch'}</small>}
-    <div className="metrics-grid">{metrics.map(({ icon: Icon, label, value, tone, note }) => <article className="metric-card" key={label}>
+    <div className="metrics-grid">{metrics.map(({ icon: Icon, label, value, tone, note, format }) => <article className="metric-card" key={label}>
       <span className={'metric-icon ' + tone}><Icon size={19} /></span><span className="metric-label">{label}</span>
-      <strong key={value}>{value}</strong><small>{note === t[22] ? (days === 1 ? t[7] : days === 7 ? t[8] : t[9]) : note}</small>
+      <strong>{value===null?'—':<Counter amount={value} format={format??money}/>}</strong><small>{note === t[22] ? (days === 1 ? t[7] : days === 7 ? t[8] : t[9]) : note}</small>
     </article>)}</div>
     <div className="dashboard-columns">
       <section className="dash-panel sales-chart">
         <div className="panel-heading"><div><span className="panel-icon blue"><Activity size={17} /></span><h2>{t[5]}</h2></div><span className="chart-key"><i />{data.days.length === 7 ? t[8] : t[9]}</span></div>
         {data.days.every(point => point.value === 0) ? <p className="empty-state">{t[16]}</p> : <div className="bar-plot" aria-label={t[5]}>{data.days.map((point, index) => <div className="bar-column" key={point.date.toISOString()}>
           <div className="bar-track"><span className={index === data.days.length - 1 ? 'last' : ''} tabIndex={0}
-            aria-label={point.date.toLocaleDateString(lang) + ' · ' + money(point.value)}
+            aria-label={point.date.toLocaleDateString(lang,{timeZone:'Asia/Tashkent'}) + ' · ' + money(point.value)}
             style={{ height: Math.max(0, point.value / scale * 100) + '%' }}><span className="bar-tooltip">{money(point.value)}</span></span></div>
-          <small>{point.date.toLocaleDateString(lang, data.days.length > 8 ? { day: 'numeric' } : { weekday: 'short' })}</small>
+          <small>{point.date.toLocaleDateString(lang, {timeZone:'Asia/Tashkent',...(data.days.length > 8 ? {day:'numeric'} : {weekday:'short'})})}</small>
         </div>)}</div>}
       </section>
       <section className="dash-panel shift-card">
