@@ -213,3 +213,39 @@
     to { opacity:1; transform:none; }
   }
 }
+@media screen {
+  .desktop-navigation .my-business {margin-top:auto}
+  .desktop-navigation .my-business+.navigation-settings {margin-top:0}
+  .feature-hub .my-business {width:100%;margin-top:12px}
+  .business-dialog {width:min(94vw,540px);max-height:85dvh;overflow:auto}
+  .business-dialog :is(select,input) {width:100%;min-width:0;max-width:100%}
+  .business-dialog .branch-filters label {flex:1 1 160px;min-width:0}
+  .ai-chat {grid-template-columns:minmax(0,1fr)}
+  .ai-prompts {max-width:100%;min-width:0;overflow-x:auto;flex-wrap:nowrap;scroll-snap-type:x proximity;overscroll-behavior-x:contain;padding:4px 0 8px}
+  .ai-prompts button {flex:0 0 auto;max-width:min(65vw,220px);font-size:13px;white-space:normal;scroll-snap-align:start;line-height:1.3;text-align:start}
+  .ai-turn {overflow-wrap:anywhere;min-width:0}
+  .ai-compose {position:sticky;bottom:8px;z-index:3;box-shadow:var(--shadow);border:1px solid var(--border)}
+}
+@media screen and (max-width:900px){
+  .ai-compose {bottom:calc(80px + env(safe-area-inset-bottom));grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:6px}
+  .ai-compose textarea {font-size:16px;max-height:24dvh;scroll-margin-bottom:140px}
+  .ai-compose small {grid-column:1/-1;grid-row:2}
+  .ai-compose .controls {gap:2px}
+}
+@media screen {
+  dialog.retail-filters {width:min(430px,96vw);max-height:88dvh;overflow:auto}
+  .retail-filters form,.retail-filters label {display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+  .retail-filters fieldset {border:0;min-width:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .retail-filters :is(select,input,button) {min-width:0;max-width:100%;min-height:44px}
+  .retail-filters input {width:100%}
+  .retail-filters .controls {justify-content:space-between;position:sticky;bottom:0;padding:8px 0;background:var(--card)}
+}
+@media screen and (max-width:600px){
+  dialog.retail-filters {margin:auto auto 0;width:100%;max-width:100%;border-radius:20px 20px 0 0;padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+}
+@media screen {
+  .demo-set {display:grid;gap:12px;padding:14px;border:1px solid var(--border);border-radius:16px;background:var(--card)}
+  .demo-set label {display:grid;gap:4px;min-width:0}
+  .demo-set input {width:100%;min-width:0}
+  .demo-set ol {overflow:auto;max-height:32dvh;padding-inline-start:28px;margin:0;font-size:14px;line-height:1.8}
+}

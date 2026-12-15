@@ -1,3 +1,4 @@
+import { PWAUpdate } from './PWAUpdate';
 import { validControlTarget } from './control-origin';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -303,5 +304,5 @@ void Promise.resolve().then(async ()=>{
     await device.removeItem(controlStorageKey).catch(() => undefined);
   }
   return {connection:await connectSupabaseWithOrigin(controlStorageKey,device),device};
-}).then(({connection,device}) => root.render(<Control client={connection?.client ?? null} authOrigin={connection?.origin} device={device}/>))
+}).then(({connection,device}) => root.render(<><Control client={connection?.client ?? null} authOrigin={connection?.origin} device={device}/><PWAUpdate worker="/control-sw.js"/></>))
   .catch(() => root.render(<Control client={null} />));

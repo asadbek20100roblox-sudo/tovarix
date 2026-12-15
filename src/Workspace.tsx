@@ -1,7 +1,9 @@
 import { Activity } from './Activity';
 import { stockFloor } from './retail';
 import { cacheCatalog, readCatalog, forgetCatalog } from './catalog-cache';
-import { barcodeRegistry, extendedRetail } from './capabilities';
+import { Filters } from "./Filters";
+import { productMatch, customerMatch, saleMatch, type Criteria } from "./filtering";
+import { catalogTools, barcodeRegistry, extendedRetail } from './capabilities';
 import { CartJump } from './CartJump';
 import { lazy, Suspense, useMemo, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -23,7 +25,7 @@ import { operationIntent, resolveIntent, operationDraft } from './operation-inte
 import { CookieConsent } from './CookieConsent';
 import { AccountAccess } from './AccountAccess';
 import { previewSignup } from './preview-signup';
-import { AppNavigation, Brand } from './AppNavigation';
+import { businessLabel, AppNavigation, Brand } from './AppNavigation';
 import { CreditReturns } from './CreditReturns';
 import { toolAccess } from './navigation';
 import { Dashboard, dashboardCopy } from './Dashboard';
@@ -188,6 +190,7 @@ export function Workspace({ client }: { client: SupabaseClient }) {
 }
 
 function BusinessPicker({ client, user, lang, profile }: { client: SupabaseClient; user: string; lang: Language; profile: string }) {
+  const picker=useRef<HTMLDialogElement>(null);
   const creating = useRef(false);
   const [createBusy, setCreateBusy] = useState(false);
   const onboardingKey = 'tovarix.onboarding.' + user;
@@ -276,7 +279,7 @@ function BusinessPicker({ client, user, lang, profile }: { client: SupabaseClien
       const { error } = await client.rpc('onboard_business', { ...payload, p_request: request });
       resolveIntent(onboardingKey,error);
       if (error) throw error;
-      form.reset(); refresh(n => n + 1);
+      form.reset(); picker.current?.close(); refresh(n => n + 1);
     } catch {
       setError(({uz:'Korxona yaratilmadi yoki natija tasdiqlanmadi. Avvalgi ma’lumotlarni o‘zgartirmasdan qayta urinib ko‘ring.',ru:'Создание не подтверждено. Повторите запрос с прежними данными.',en:'Creation was not confirmed. Retry with the original details.'})[lang]);
     } finally { creating.current = false; setCreateBusy(false); }
@@ -297,11 +300,11 @@ function BusinessPicker({ client, user, lang, profile }: { client: SupabaseClien
   }[lang];
   const role = roleKey ? roles[roleKey as keyof typeof roles] : undefined;
 
-  return <>
+  const choices=<>
     {error && <p role="alert">{error}</p>}
     <div className="controls branch-filters">
       <label>{t[6]} <select value={business} onChange={e => {
-        setStore(''); setStores([]); setBusiness(e.target.value);
+        picker.current?.close(); setStore(''); setStores([]); setBusiness(e.target.value);
       }}>
         {businesses.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
       </select></label>
@@ -310,7 +313,6 @@ function BusinessPicker({ client, user, lang, profile }: { client: SupabaseClien
       </select></label>
       <button className="icon-button" aria-label={t[42]} onClick={() => refresh(n => n + 1)}><RotateCw size={17} /></button>
     </div>
-    {business && store && <Operations key={business + store} {...{ client, user, business, store, stores, lang, refresh, businessName: businesses.find(item=>item.id===business)?.name ?? '', profile: membership?.business === business && membership.name || profile, role, owner }} member={membership?.business===business ? membership : null} />}
     <details><summary>{t[27]}</summary><form onSubmit={e => void create(e)}>
       <input name="name" defaultValue={onboardingDraft?.p_name} aria-label={t[6]} placeholder={t[6]} required maxLength={200} />
       <input name="store" defaultValue={onboardingDraft?.p_store} aria-label={t[7]} placeholder={t[7]} required maxLength={200} />
@@ -325,10 +327,19 @@ function BusinessPicker({ client, user, lang, profile }: { client: SupabaseClien
       <button disabled={createBusy} aria-busy={createBusy}>{t[27]}</button>
     </form></details>
   </>;
+  if(!business||!store) return choices;
+  return <>
+    <dialog className="notice-dialog business-dialog" ref={picker} aria-label={businessLabel[lang]}>
+      <header className="notice-title"><h2>{businessLabel[lang]}</h2>
+        <button className="icon-button" onClick={()=>picker.current?.close()} aria-label={lang==='uz'?'Yopish':lang==='ru'?'Закрыть':'Close'}>×</button></header>
+      {choices}
+    </dialog>
+    {business && store && <Operations showBusiness={()=>picker.current?.showModal()} key={business + store} {...{ client, user, business, store, stores, lang, refresh, businessName: businesses.find(item=>item.id===business)?.name ?? '', profile: membership?.business === business && membership.name || profile, role, owner }} member={membership?.business===business ? membership : null} />}
+  </>;
 }
 
-function Operations({ client, user, business, store, stores, lang, refresh, businessName, profile, role, owner, member }: {
-  client: SupabaseClient; user: string; business: string; store: string; stores: Named[];
+function Operations({ showBusiness, client, user, business, store, stores, lang, refresh, businessName, profile, role, owner, member }: {
+  showBusiness:()=>void; client: SupabaseClient; user: string; business: string; store: string; stores: Named[];
   businessName: string; profile: string; role?: string; owner: boolean; member: {permissions:string[];scoped:boolean}|null;
   lang: Language; refresh: (update: (n: number) => number) => void;
 }) {
@@ -398,6 +409,46 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
   const [lowOnly, setLowOnly] = useState(false);
   const cartPanel = useRef<HTMLElement>(null);
   const [query, setQuery] = useState('');
+  const [productFilters,setProductFilters]=useState<Criteria>({});
+  const [customerFilters,setCustomerFilters]=useState<Criteria>({});
+  const [saleFilters,setSaleFilters]=useState<Criteria>({});
+  const [filteredSales,setFilteredSales]=useState<Sale[]>();
+  const [saleLimit,setSaleLimit]=useState(50);
+  const [balances,setBalances]=useState<Record<string,string>>();
+  const salesActive=Object.keys(saleFilters).length>0;
+  useEffect(()=>{
+    if(tab!==14||!salesActive)return;
+    const abort=new AbortController();
+    setFilteredSales(undefined);
+    void collectByKey<Sale>(cursor=>{
+      let request=client.from('sales_access')
+        .select('id,total,cost,created_at,items,credit,cash,card,operator_id,sale_returns(sale_id),partial_returns(product_id,quantity,total)')
+        .eq('business_id',business).eq('store_id',store).order('id').limit(250).abortSignal(abort.signal);
+      if(cursor)request=request.gt('id',cursor);
+      if(saleFilters.from)request=request.gte('created_at',saleFilters.from+'T00:00:00+05:00');
+      if(saleFilters.to)request=request.lt('created_at',new Date(Date.parse(saleFilters.to+'T00:00:00+05:00')+86400000).toISOString());
+      if(saleFilters.min)request=request.gte('total',saleFilters.min);
+      if(saleFilters.max)request=request.lte('total',saleFilters.max);
+      return request.overrideTypes<Sale[],{merge:false}>();
+    },row=>row.id,abort.signal).then(rows=>{
+      if(!abort.signal.aborted)setFilteredSales(rows.filter(row=>saleMatch(row,saleFilters))
+        .map(row=>({...row,sale_returns:Array.isArray(row.sale_returns)?row.sale_returns[0]??null:row.sale_returns}))
+        .sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)));
+    }).catch(err=>{if(!abort.signal.aborted)setError(explain(err));});
+    return ()=>abort.abort();
+  },[salesActive,saleFilters,business,client,store,revision,tab]);
+  const salesShown=salesActive?(filteredSales??[]).slice(0,saleLimit):snapshot.sales;
+  const allowBalances=catalogTools&&(owner||Boolean(member?.permissions.includes('customer')&&!member.scoped));
+  useEffect(()=>{
+    if(tab!==6||!allowBalances)return;
+    let active=true;
+    setBalances(undefined);
+    void client.rpc('customer_balance_index',{p_business:business}).then(result=>{
+      if(active&&!result.error&&result.data)setBalances(result.data);
+    });
+    return ()=>{active=false;};
+  },[business,client,revision,tab,allowBalances]);
+  const customerMatches=(c:Contact)=>customerMatch(c.name,allowBalances&&balances?balances[c.id]??'0':undefined,customerFilters);
   const [catalogPage, setCatalogPage] = useState(0);
   const [barcode, setBarcode] = useState('');
   const [cart, setCart] = useState<Record<string, number>>({});
@@ -547,9 +598,17 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
 
   useEffect(() => {
     let active = true;
-    if (tab === 1 || tab === 6 || tab === 7 || tab === 10) {
-      void client.from('contacts').select('id,name,phone').eq('business_id', business).eq('kind', tab === 1 || tab === 6 ? 'customer' : 'supplier').order('name')
-        .then(result => { if (active) { (tab===1?setCheckoutCustomers:tab===6?setCustomers:setSuppliers)(result.data ?? []); if (result.error) setError(result.error.message); } });
+    if(tab===6){
+      void collectByKey<Contact>(after=>{
+        let request=client.from('contacts').select('id,name,phone').eq('business_id',business).eq('kind','customer').order('id').limit(500);
+        if(after) request=request.gt('id',after);
+        return request;
+      },row=>row.id).then(rows=>{if(active)setCustomers(rows.sort((a,b)=>a.name.localeCompare(b.name)));})
+        .catch(err=>{if(active)setError(explain(err));});
+    }
+    if (tab === 1 || tab === 7 || tab === 10) {
+      void client.from('contacts').select('id,name,phone').eq('business_id', business).eq('kind', tab === 1 ? 'customer' : 'supplier').order('name')
+        .then(result => { if (active) { (tab===1?setCheckoutCustomers:setSuppliers)(result.data ?? []); if (result.error) setError(result.error.message); } });
     }
     if (tab === 10) {
       void client.from('purchase_access').select('id,product_id,quantity,total_uzs,reference').eq('business_id', business)
@@ -633,7 +692,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
   const term = query.trim().toLowerCase();
   const canAudit=owner || Boolean(member?.permissions.includes('audit') && !member.scoped);
   const minimumLabel={uz:'Minimal qoldiq',ru:'Минимальный остаток',en:'Minimum stock'}[lang];
-  const matchingProducts = snapshot.products.filter(p => (tab !== 3 || !lowOnly || quantity(p.id) <= stockFloor(p.attributes?.minimum)) &&
+  const matchingProducts = snapshot.products.filter(p => (tab!==2||productMatch(p,quantity(p.id),productFilters)) && (tab !== 3 || !lowOnly || quantity(p.id) <= stockFloor(p.attributes?.minimum)) &&
     (p.name + ' ' + p.barcode+' '+(p.alias??'')).toLowerCase().includes(term)
     && (tab !== 1 || !favoritesOnly || favorites.includes(p.id))
     && (!activeCategory || p.attributes?.category === activeCategory));
@@ -695,6 +754,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
       setScanInfo({text:bc[7]+' · '+code,missing:code,at});
       return;
     }
+    if(tab===2)setProductFilters({});
     setQuery(tab===1?'':product.barcode);
     const limit=isWeighted(product)?quantity(product.id):Math.floor(quantity(product.id));
     const full=tab===1&&(cart[product.id]||0)>=limit;
@@ -938,22 +998,24 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
         recent: snapshot.sales.slice(0, 4).map(s => ({ id: s.id, date: s.created_at, total: s.total, title: s.sale_returns ? d[24] : d[17], returned: !!s.sale_returns })),
       }} />}
     {tab === 14 && <div className="page-enter">
+      <Filters kind="sales" lang={lang} value={saleFilters} apply={filters=>{setSaleLimit(50);setSaleFilters(filters);setFilteredSales(undefined);}}/>
+      {salesActive&&!filteredSales&&!error&&<div className="loading-skeleton"/>}
       <button type="button" onClick={async()=>{
         try {
           const rows=await collectByKey<Sale>(after=>{
-            let request=client.from('sales_access').select('id,created_at,total,sale_returns(sale_id),partial_returns(total)')
+            let request=client.from('sales_access').select('id,created_at,total,cash,card,credit,sale_returns(sale_id),partial_returns(total)')
               .eq('business_id',business).eq('store_id',store).order('id').limit(500);
             if(after) request=request.gt('id',after);
             return request.overrideTypes<Sale[],{merge:false}>();
           },row=>row.id);
-          await exportRows([['ID','UTC','Gross UZS','Returns UZS','Net UZS'],...rows.map(s=>{
+          await exportRows([['ID','UTC','Gross UZS','Returns UZS','Net UZS'],...rows.filter(row=>saleMatch(row,saleFilters)).map(s=>{
             const full=Array.isArray(s.sale_returns)?s.sale_returns.length>0:!!s.sale_returns;
             const returns=full?s.total:(s.partial_returns??[]).reduce((sum,r)=>sum+Number(r.total),0);
             return [s.id,s.created_at,s.total,returns,s.total-returns];
           })]);
         } catch(err) {setError(explain(err));}
       }}>XLSX · {t[28]}</button>
-      {snapshot.sales.map(s => <article key={s.id}><span>{new Date(s.created_at).toLocaleString(lang)} · {money(s.total)}
+      {salesShown.map(s => <article key={s.id}><span>{new Date(s.created_at).toLocaleString(lang,{timeZone:'Asia/Tashkent'})} · {money(s.total)}
         {s.sale_returns && ' · ' + lifecycle[4]}</span>
         <button onClick={() => { setLabel(null); setReceipt(s); }}>{t[21]}</button>
         {s.credit&&<CreditReturns {...{client,business,user,lang}} sale={s.id} items={s.items} returned={s.partial_returns??[]} completed={!!s.sale_returns} done={()=>reload(n=>n+1)}/>}
@@ -993,6 +1055,8 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
           </form>
         </details>}
       </article>)}
+      {salesActive&&filteredSales&&filteredSales.length>saleLimit&&<button onClick={()=>setSaleLimit(n=>n+50)}>{saleLimit} / {filteredSales.length} · +50</button>}
+      {salesActive&&filteredSales?.length===0&&<p className="empty-state">{{uz:'Savdo topilmadi',ru:'Продажи не найдены',en:'No sales found'}[lang]}</p>}
     </div>}
     {(tab === 1 || tab === 2 || tab === 3) && <>
       {tab === 1 && <form onSubmit={e => void mutate(e, data => client.rpc('change_shift', {
@@ -1007,6 +1071,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
         <span>{cashText[1]} · {money(shiftSummary.cash_variance ?? 0)}</span>
       </article>}
       {tab === 2 && <div className="controls">
+        <Filters kind="products" lang={lang} categories={categories} value={productFilters} apply={f=>{setProductFilters(f);setCatalogPage(0);setQuery('');}}/>
         <button onClick={async () => {
           try {
             const products=await collectByKey<Product>(last=>{
@@ -1017,7 +1082,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
             },row=>row.id);
             const term=query.trim().toLocaleLowerCase();
             await (await import('./spreadsheet')).exportCatalog(products.filter(product=>
-              !term||(product.name+' '+product.barcode).toLocaleLowerCase().includes(term)));
+              productMatch(product,quantity(product.id),productFilters)&&(!term||(product.name+' '+product.barcode).toLocaleLowerCase().includes(term))));
           }
           catch (err) { setError(explain(err)); }
         }}>{lifecycle[7]}</button>
@@ -1075,7 +1140,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
           {{uz:'Kamerani almashtirish',ru:'Сменить камеру',en:'Switch camera'}[lang]}
         </button>}
       {scanning && tab===activeTab && (tab===1 || tab===2) && <div className="scan-frame"><video ref={video} autoPlay muted playsInline /></div>}
-      {tab !== 1 && categories.length>0 && <select aria-label={attributeNames[lang][7]} value={activeCategory}
+      {tab === 3 && categories.length>0 && <select aria-label={attributeNames[lang][7]} value={activeCategory}
         onChange={event=>{setCategory(event.target.value);setCatalogPage(0);}}>
         <option value="">{posText[4]}</option>{categories.map(name=><option key={name}>{name}</option>)}
       </select>}
@@ -1291,6 +1356,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
         <input name="phone" type="tel" maxLength={50} placeholder={x[3]} aria-label={x[3]} />
         <button>{t[12]}</button>
       </form>
+      {tab===6&&<Filters kind="customers" lang={lang} value={customerFilters} apply={setCustomerFilters} balances={allowBalances&&!!balances}/>}
       {tab===6 && <button onClick={async()=>{
         try {
           const rows=await collectByKey<Contact>(after=>{
@@ -1298,10 +1364,10 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
             if(after) request=request.gt('id',after);
             return request;
           },row=>row.id);
-          await exportRows([[x[0],x[3]],...rows.map(row=>[row.name,row.phone])]);
+          await exportRows([[x[0],x[3]],...rows.filter(customerMatches).map(row=>[row.name,row.phone])]);
         } catch(err) { setError(explain(err)); }
       }}>XLSX · {x[0]}</button>}
-      {(tab===6?customers:suppliers).map(c => <article key={c.id}><strong>{c.name}</strong>{c.phone && <small>{c.phone}</small>}{tab===6&&extendedRetail&&<CustomerProfile {...{client,business,owner,lang}} customer={c.id}/>}</article>)}
+      {(tab===6?customers.filter(customerMatches):suppliers).map(c => <article key={c.id}><strong>{c.name}</strong>{c.phone && <small>{c.phone}</small>}{tab===6&&allowBalances&&balances&&<small>{debtTitle[lang]} · {balances[c.id]??0} UZS</small>}{tab===6&&extendedRetail&&<CustomerProfile {...{client,business,owner,lang}} customer={c.id}/>}</article>)}
     </>}
     {tab === 8 && <>
       <form onSubmit={e => {
@@ -1360,7 +1426,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
         </details></article>)}
     </>}
     {tab === 9 && <Suspense fallback={<div className="loading-skeleton" aria-busy="true"/>}>
-      <AIChat key={business+'-'+user} {...{client,business,user,lang}} />
+      <AIChat canEdit={canEdit&&!member?.scoped} shop={businessName} updated={()=>reload(n=>n+1)} key={business+'-'+user} {...{client,business,user,lang}} />
     </Suspense>}
     {tab === 10 && <>
       {extendedRetail && finance.cost && <PurchaseOrders {...{client,business,store,user,suppliers,lang}} products={snapshot.products} done={()=>reload(n=>n+1)} />}
@@ -1506,7 +1572,7 @@ function Operations({ client, user, business, store, stores, lang, refresh, busi
     </>;
   }
   return <>
-    <AppNavigation desktop account={user} canUpgrade={owner} access={access} tab={activeTab} {...{ pages, lang, profile, role, online }} go={change}
+    <AppNavigation showBusiness={showBusiness} desktop account={user} canUpgrade={owner} access={access} tab={activeTab} {...{ pages, lang, profile, role, online }} go={change}
       alerts={[...announcements.map(notice=>notice.title+' · '+notice.message),...critical.map(p => p.name + ' · ' + p.quantity)].slice(0, 20)} />
     {activeTab !== 0 && <div className="page-heading page-enter"><div><p className="section-caption">{branchName}</p><h1>{pages[activeTab]}</h1></div></div>}
     {error && <p role="alert">{error}</p>}

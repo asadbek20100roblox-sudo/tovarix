@@ -11,12 +11,13 @@ const navigationCopy = {
   en: ['Menu', 'Notifications', 'Quick add', 'Close', 'Online', 'Offline', 'Reports', 'Account', 'No notifications'],
 };
 
+export const businessLabel={uz:'Mening biznesim',ru:'Мой бизнес',en:'My business'};
 export function Brand() {
   return <span className="wordmark"><span className="brand-mark"><Store size={19} strokeWidth={2.15} /></span><span>TOVARIX<small>PIXELFORGE UZ</small></span></span>;
 }
 
-export function AppNavigation({ pages, tab, go, lang, profile, role, online, alerts, showStatus = true, desktop = false, account, access = () => 'open', canUpgrade = false }: {
-  pages: string[]; tab: number; go: (tab: number) => void; lang: Language;
+export function AppNavigation({ showBusiness, pages, tab, go, lang, profile, role, online, alerts, showStatus = true, desktop = false, account, access = () => 'open', canUpgrade = false }: {
+  showBusiness?:()=>void; pages: string[]; tab: number; go: (tab: number) => void; lang: Language;
   profile?: string; role?: string; online: boolean; alerts: string[]; showStatus?: boolean; desktop?: boolean; account?: string; access?: (id:number)=>Access; canUpgrade?: boolean;
 }) {
   const drawer = useRef<HTMLDialogElement>(null);
@@ -51,6 +52,9 @@ export function AppNavigation({ pages, tab, go, lang, profile, role, online, ale
       </button>;
     });
   }
+  const businessItem=showBusiness && <button type="button" className="my-business" onClick={()=>{
+    drawer.current?.close();hub.current?.close();showBusiness();
+  }}><Store size={18}/>{businessLabel[lang]}</button>;
   const shortcuts=[
     {group:groups[0],id:0,title:label(groups[0])},
     {group:groups[1],id:1,title:pages[1]},
@@ -78,7 +82,7 @@ export function AppNavigation({ pages, tab, go, lang, profile, role, online, ale
       <div className="drawer-content">
         <div className="drawer-brand"><Brand /><button className="icon-button" aria-label={t[3]} onClick={() => drawer.current?.close()}><X size={22} /></button></div>
         {profile && <div className="drawer-profile"><span className="avatar">{profile[0].toUpperCase()}</span><div><strong>{profile}</strong><small>{role || t[7]}</small></div></div>}
-        <nav aria-label={t[0]} className="drawer-links">{mainItems()}
+        <nav aria-label={t[0]} className="drawer-links">{mainItems()}{businessItem}
           <button type="button" className="navigation-settings" aria-current={tab===settingsTab?'page':undefined} onClick={()=>route(settingsTab)}>
             <SettingsIcon size={18}/>{pages[settingsTab]}
           </button>
@@ -94,9 +98,10 @@ export function AppNavigation({ pages, tab, go, lang, profile, role, online, ale
         <button type="button" className="icon-button" aria-label={t[3]} onClick={()=>hub.current?.close()}><X size={20}/></button>
       </header>
       {hubSession>0&&<FeatureHub key={hubSession} {...{pages,lang,account,access,canUpgrade}} group={hubGroup} open={route} showAll={()=>setHubGroup(undefined)}/>}
+      {!hubGroup&&businessItem}
     </dialog>
     {desktop&&<nav className="desktop-navigation" aria-label="TOVARIX">
-      <Brand/>{mainItems()}
+      <Brand/>{mainItems()}{businessItem}
       <button type="button" className="navigation-settings" aria-current={tab===settingsTab?'page':undefined} onClick={()=>route(settingsTab)}>
         <SettingsIcon size={18}/>{pages[settingsTab]}
       </button>

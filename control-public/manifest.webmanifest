@@ -1,0 +1,12 @@
+{
+  "id": "/control",
+  "name": "TOVARIX CONTROL",
+  "short_name": "TVX Control",
+  "lang": "uz",
+  "scope": "/",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#09172f",
+  "theme_color": "#09172f",
+  "icons": []
+}

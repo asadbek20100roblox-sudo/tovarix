@@ -1,3 +1,5 @@
+import { demoCount } from './demo-products';
+import { DemoProducts } from './DemoProducts';
 import { extendedRetail } from './capabilities';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -67,7 +69,7 @@ function attachment(file: File) {
   });
 }
 
-export function AIChat({ client, business, user, lang }: { client: SupabaseClient; business: string; user: string; lang: Language }) {
+export function AIChat({ client, business, user, lang,shop,canEdit,updated }: {shop:string;canEdit:boolean;updated:()=>void; client: SupabaseClient; business: string; user: string; lang: Language }) {
   const t = copy[lang];
   const message = delivery[lang];
   const [online,setOnline]=useState(navigator.onLine);
@@ -78,6 +80,7 @@ export function AIChat({ client, business, user, lang }: { client: SupabaseClien
   const [messages, setMessages] = useState<Turn[]>([]);
   const [quota, setQuota] = useState<{ enabled: boolean; remaining: number }>();
   const [search, setSearch] = useState('');
+  const [demo,setDemo]=useState<number|null>(null);
   const [question, setQuestion] = useState('');
   const [preset, setPreset] = useState<typeof presets[number]>('week');
   const [from, setFrom] = useState(tashkentDate);
@@ -166,6 +169,14 @@ export function AIChat({ client, business, user, lang }: { client: SupabaseClien
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!question.trim() || generation.current || blocked || !quota || !period) return;
+    const count=demoCount(question);
+    if(count!==null){
+      if(!canEdit){setError(message.forbidden);return;}
+      if(file){setError(t.size);return;}
+      setDemo(count);setQuestion('');setError('');
+      requestAnimationFrame(()=>document.querySelector('.demo-set')?.scrollIntoView({block:'center'}));
+      return;
+    }
     const prompt = question.trim();
     const request = new AbortController();
     generation.current = request;
@@ -336,6 +347,7 @@ export function AIChat({ client, business, user, lang }: { client: SupabaseClien
         <button key={operation} type="button" disabled={busy} onClick={()=>void handleProposal(proposal.id,operation).catch(()=>setError(t.failure))}>{label}</button>
       )}</div>}
     </article>}
+    {demo!==null&&canEdit&&<DemoProducts key={business+':'+demo} {...{client,business,shop,lang,updated}} initial={demo} close={()=>setDemo(null)}/>}
     <div ref={tail}/>
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
     <form className="ai-compose" onSubmit={event=>void submit(event)}>

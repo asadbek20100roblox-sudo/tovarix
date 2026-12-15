@@ -1,3 +1,4 @@
+import { brandAssets } from './brand-assets.ts';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
@@ -40,5 +41,5 @@ export default defineConfig({
         `,
       });
     },
-  }],
+  },brandAssets(false)],
 });

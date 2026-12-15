@@ -1,8 +1,9 @@
 {
   "id": "/",
-  "name": "TOVARIX — PixelForge UZ",
+  "name": "TOVARIX",
   "short_name": "TOVARIX",
   "lang": "uz",
+  "scope": "/",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#101D35",

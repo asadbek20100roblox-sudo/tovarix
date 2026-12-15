@@ -1,0 +1,30 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import type { Plugin } from 'vite';
+
+// Use only complete, separately supplied sets. Never fall back to client icons for CONTROL.
+export function brandAssets(control:boolean):Plugin {
+  const dir=control?'control-public':'public';
+  const icons=[['app-192',192,'any'],['app-512',512,'any'],['app-maskable',512,'maskable'],
+    ['apple-touch-icon',180,'apple'],['favicon',32,'favicon']] as const;
+  const present=icons.filter(([file])=>existsSync(dir+'/'+file+'.png'));
+  if(present.length && present.length!==icons.length) throw new Error('Incomplete brand assets in '+dir);
+  for (const [file,size] of present) {
+    const image=readFileSync(dir+'/'+file+'.png');
+    if(image.readUInt32BE(16)!==size||image.readUInt32BE(20)!==size) throw new Error('Wrong icon dimensions: '+file);
+  }
+  return {
+    name:'tovarix-brand-assets', apply:'build',
+    transformIndexHtml(html) {
+      if(!present.length)return html;
+      return html.replace(/<link rel="icon"[^>]*>/,'').replace('</head>',
+        '<link rel="icon" sizes="32x32" href="/favicon.png"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"></head>');
+    },
+    writeBundle(options) {
+      if(!present.length)return;
+      const path=options.dir+'/manifest.webmanifest';
+      const manifest=JSON.parse(readFileSync(path,'utf8'));
+      manifest.icons=icons.slice(0,3).map(([file,size,purpose])=>({src:'/'+file+'.png',sizes:size+'x'+size,purpose,type:'image/png'}));
+      writeFileSync(path,JSON.stringify(manifest,null,2));
+    },
+  };
+}

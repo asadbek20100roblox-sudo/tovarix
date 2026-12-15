@@ -49,6 +49,11 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
       await page.setViewportSize({width:390,height:844});
     };
     await noOverflow('overview');
+    await page.locator('.bottom-navigation').getByRole('button',{name:'More',exact:true}).click();
+    await page.getByRole('dialog',{name:'All tools'}).getByRole('button',{name:'My business',exact:true}).click();
+    const picker=page.getByRole('dialog',{name:'My business'});
+    await picker.locator('select').first().waitFor();
+    await picker.getByRole('button',{name:'Close',exact:true}).click();
     const menuTab = async name => {
       if(name==='Settings'){
         await page.locator('.app-bar').getByRole('button',{name:'Menu',exact:true}).click();
@@ -169,6 +174,13 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     await page.getByRole('spinbutton', { name: 'Cost', exact: true }).fill('3000');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await page.getByText('Tea', { exact: true }).filter({visible:true}).waitFor();
+    await page.getByRole('button',{name:'Filters',exact:true}).click();
+    const filters=page.getByRole('dialog',{name:'Filters'});
+    await filters.locator('[name=code]').fill('missing-code');
+    await filters.getByRole('button',{name:'Apply'}).click();
+    await page.locator('.catalog-edit').waitFor({state:'hidden'});
+    await page.getByRole('button',{name:'Filters · 1'}).click();
+    await filters.getByRole('button',{name:'Reset'}).click();
     const productEditor = page.locator('.catalog-edit');
     await productEditor.getByText('Edit product', { exact: true }).click();
     await productEditor.getByRole('textbox', { name: 'Category', exact: true }).fill('Drinks');

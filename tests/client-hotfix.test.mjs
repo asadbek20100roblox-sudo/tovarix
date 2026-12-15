@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { PGlite } from '@electric-sql/pglite';
+import { bootstrap,login } from './bootstrap.mjs';
+import { productMatch,customerMatch,saleMatch } from '../src/filtering.ts';
+import { demoCount,demoProducts } from '../src/demo-products.ts';
+
+test('catalog, customer and Tashkent sales filters',()=>{
+  const p={name:'Tea',barcode:'42',price:5000,attributes:{category:'Tea'}};
+  assert.ok(productMatch(p,2,{name:'tea',category:'Tea',code:'4',stockMax:'2',availability:'yes'}));
+  assert.ok(!productMatch(p,0,{availability:'yes'}));
+  assert.ok(!customerMatch('A',undefined,{debt:'no'}));
+  assert.ok(customerMatch('A','9007199254740993',{min:'9007199254740993',debt:'yes'}));
+  const sale={created_at:'2026-01-01T19:00:00Z',total:5000,cash:3000,card:2000,partial_returns:[{total:2000}]};
+  assert.ok(saleMatch(sale,{method:'mixed',from:'2026-01-02',status:'partial'}));
+  assert.ok(!saleMatch(sale,{to:'2026-01-01'}));
+});
+test('preview commands are local and bounded',()=>{
+  for(const s of ['Menga 50 ta demo mahsulot yarat.', 'Создай 50 тестовых товаров','Create 50 demo items'])assert.equal(demoCount(s),50);
+  assert.equal(demoCount('Create 50 products'),null);
+  assert.deepEqual(demoProducts(101,'Tea'),[]);
+});
+test('demo set is isolated, idempotent and removable only while unchanged',async t=>{
+ const db=new PGlite();
+ t.after(()=>db.close());
+ await bootstrap(sql=>db.exec(sql));
+ await db.exec(login(1));
+ const id=(await db.query("select public.open_business('Synthetic AI','Main') id")).rows[0].id;
+ await db.exec('reset role; update commerce_private.platform_settings set ai_enabled=true,ai_daily_budget=100; update commerce_private.ai_plan_limits set daily_requests=20');
+ await db.exec(login(1));
+ const rows=demoProducts(50,'A,B');
+ const request=crypto.randomUUID();
+ const call=async(action,key=request,data=action==='create'?rows:null)=>(await db.query('select public.demo_catalog($1,$2,$3,$4) v',[id,action,key,JSON.stringify(data)])).rows[0].v;
+ assert.equal((await call('create')).count,50);
+ assert.equal((await call('create')).count,50);
+ await assert.rejects(call('create',crypto.randomUUID()),/active demo/);
+ await db.exec(login(2));
+ await assert.rejects(call('remove'),/permission denied/);
+ await assert.rejects(db.query('select public.customer_balance_index($1)',[id]),/permission denied/);
+ await db.exec(login(1));
+ await db.query('select public.customer_balance_index($1)',[id]);
+ assert.ok((await call('remove')).removed);
+ assert.ok((await call('create')).removed);
+ assert.equal((await db.query('select id from public.products')).rows.length,0);
+ const second=crypto.randomUUID();
+ await call('create',second);
+ await db.exec("reset role; update public.products set name='Changed' where name like '%001';"+login(1));
+ await assert.rejects(call('remove',second),/batch changed/);
+ assert.equal((await db.query('select id from public.products')).rows.length,50);
+});

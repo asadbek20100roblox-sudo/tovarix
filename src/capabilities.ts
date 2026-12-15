@@ -6,3 +6,4 @@ export const extendedRetail = local || import.meta.env.VITE_RETAIL_SCHEMA_67 ===
 export const openingImport = local || import.meta.env.VITE_CATALOG_OPENING_68 === '1';
 export const savedInstalments = local || import.meta.env.VITE_INSTALMENTS_69 === '1';
 export const barcodeRegistry = local || import.meta.env.VITE_BARCODE_REGISTRY_70 === '1';
+export const catalogTools = local || import.meta.env.VITE_CATALOG_TOOLS_71 === '1';

@@ -7,7 +7,7 @@ const copy = {
   en: ['A TOVARIX update is ready. Save your work, then update the app.', 'Update'],
 };
 
-export function PWAUpdate() {
+export function PWAUpdate({worker='/sw.js'}:{worker?:string}) {
   const [waiting, setWaiting] = useState<ServiceWorker | null>(null);
   const [applying, setApplying] = useState(false);
   const requested = useRef(false);
@@ -28,11 +28,12 @@ export function PWAUpdate() {
     };
     const check = () => { if (document.visibilityState === 'visible') void registration?.update().catch(() => {}); };
     const changed = () => { if (requested.current) location.reload(); };
-    void navigator.serviceWorker.register('/sw.js').then(value => {
+    void navigator.serviceWorker.register(worker,{updateViaCache:'none'}).then(value => {
       if (!active) return;
       registration = value;
       available();
       registration.addEventListener('updatefound', updateFound);
+      updateFound();
       document.addEventListener('visibilitychange', check);
       navigator.serviceWorker.addEventListener('controllerchange', changed);
     }).catch(() => { /* Web app remains usable without installation. */ });
@@ -43,7 +44,7 @@ export function PWAUpdate() {
       document.removeEventListener('visibilitychange', check);
       navigator.serviceWorker.removeEventListener('controllerchange', changed);
     };
-  }, []);
+  }, [worker]);
   if (!waiting) return null;
   const language = document.documentElement.lang;
   const text = copy[language === 'ru' || language === 'en' ? language : 'uz'];
