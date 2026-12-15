@@ -178,7 +178,7 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     const filters=page.getByRole('dialog',{name:'Filters'});
     await filters.locator('[name=code]').fill('missing-code');
     await filters.getByRole('button',{name:'Apply'}).click();
-    await page.locator('.catalog-edit').waitFor({state:'hidden'});
+    await page.locator('.inventory-card .catalog-edit').waitFor({state:'hidden'});
     await page.getByRole('button',{name:'Filters · 1'}).click();
     await filters.getByRole('button',{name:'Reset'}).click();
     const productEditor = page.locator('.catalog-edit');
