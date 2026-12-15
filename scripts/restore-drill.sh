@@ -22,9 +22,10 @@ docker run --detach --rm --network none --name "$container" \
   --mount type=tmpfs,dst=/var/lib/postgresql/data,tmpfs-size=268435456 \
   -e POSTGRES_PASSWORD=disposable-restore-only postgres:17-alpine >/dev/null
 
+# The image starts a socket-only bootstrap server and then restarts. Wait for the final listener.
 ready=0
 for _ in {1..60}; do
-  if docker exec -u postgres "$container" pg_isready -U postgres >/dev/null 2>&1; then ready=1; break; fi
+  if docker exec -u postgres "$container" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then ready=1; break; fi
   sleep 0.5
 done
 [[ $ready -eq 1 ]] || { echo 'Disposable PostgreSQL did not start' >&2; exit 1; }
