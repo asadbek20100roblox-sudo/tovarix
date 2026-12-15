@@ -221,7 +221,7 @@ export function CustomerDebts({ client, business, store, user, lang }: { client:
           panel.name+' · '+l[7]+': '+money(panel.balance)+' · '+t[10]+': '+panel.due_on
         ).then(()=>setNotice(l[16])).catch(()=>setPanelError(t[21]))}>{l[14]}</button>}
         {overview?.smart && kind==='customer' && !panel.cancelled_at && panel.balance>=2 &&
-          <Instalments key={panel.id} balance={panel.balance} due={panel.due_on} lang={lang}/>}
+          <Instalments key={panel.id} client={client} business={business} debt={panel.id} choose={setAmount} balance={panel.balance} due={panel.due_on} lang={lang}/>}
         {overview?.smart&&panel.samples!==null&&panel.late!==null&&<p className="section-caption">
           {panel.late*2>=panel.samples
             ? ({uz:'Kechikish xavfi: yuqoriroq',ru:'Риск просрочки: повышенный',en:'Late payment risk: elevated'})[lang]

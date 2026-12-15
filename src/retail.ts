@@ -13,3 +13,12 @@ export function instalments(balance: number, count: number, start: string, due: 
     date: new Date(first + Math.floor(days * i / (count - 1)) * 86400000).toISOString().slice(0,10),
   }));
 }
+
+export function outstandingSchedule(plan:{balance:number;count:number;start:string;due:string}, remaining:number) {
+  let covered=plan.balance-remaining;
+  return instalments(plan.balance,plan.count,plan.start,plan.due).map(row=>{
+    const applied=Math.min(row.amount,Math.max(0,covered));
+    covered-=applied;
+    return {...row,outstanding:row.amount-applied};
+  });
+}

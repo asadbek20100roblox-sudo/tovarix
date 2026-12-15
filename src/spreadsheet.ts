@@ -1,4 +1,4 @@
-import { Workbook } from 'exceljs';
+import ExcelJS from 'exceljs';
 
 type ProductRow = { name: string; barcode: string; price: number; cost: number };
 const columns = [
@@ -7,7 +7,7 @@ const columns = [
 ];
 
 export async function exportCatalog(products: (Omit<ProductRow, 'cost'> & { cost: number | null; attributes?:Record<string,string> })[]) {
-  const book = new Workbook();
+  const book = new ExcelJS.Workbook();
   const sheet = book.addWorksheet('Catalog');
   sheet.columns = [...columns,{header:'category',key:'category',width:24}];
   sheet.addRows(products.map(({ name, barcode, price, cost, attributes }) => ({ name, barcode, price, cost, category:attributes?.category })));
@@ -21,7 +21,7 @@ export async function exportCatalog(products: (Omit<ProductRow, 'cost'> & { cost
 }
 
 export async function readSpreadsheetRows(file: File): Promise<unknown[][]> {
-  const book = new Workbook();
+  const book = new ExcelJS.Workbook();
   await book.xlsx.load(await file.arrayBuffer());
   const sheet = book.worksheets[0];
   if (!sheet || sheet.rowCount > 501 || sheet.columnCount > 60) throw new Error('Invalid workbook dimensions');
@@ -39,7 +39,7 @@ export async function exportReport(rows: (string|number|null)[][], format: 'csv'
     };
     blob=new Blob(['\uFEFF',rows.map(row=>row.map(field).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
   } else {
-    const book=new Workbook();
+    const book=new ExcelJS.Workbook();
     book.addWorksheet('Report').addRows(rows);
     blob=new Blob([await book.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
   }
