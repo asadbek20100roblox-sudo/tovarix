@@ -34,7 +34,7 @@ test('generated PWA worker accepts explicit updates and never intercepts private
   new Function('self','caches','location','fetch',source)(worker, {}, { origin:'https://example.test' }, () => {});
   handlers.get('message')({data:{type:'SKIP_WAITING'}});
   assert.equal(skipped,1);
-  for (const path of ['/auth/v1/user','/rest/v1/sales','/functions/v1/tovarix-ai']) {
+  for (const path of ['/tovarix-config.json?token=synthetic','/manifest.webmanifest?code=synthetic','/auth/v1/user','/rest/v1/sales','/functions/v1/tovarix-ai']) {
     let intercepted = false;
     handlers.get('fetch')({request:new Request('https://example.test'+path),respondWith(){intercepted=true;}});
     assert.equal(intercepted,false,path);
@@ -45,4 +45,20 @@ test('generated PWA worker accepts explicit updates and never intercepts private
   }),respondWith(){intercepted=true;}});
   assert.equal(intercepted,false);
   assert.equal(readFileSync('public/manifest.webmanifest','utf8').includes('"display": "standalone"'),true);
+});
+
+test('CONTROL never intercepts private routes and offline fallback contains no account data',async()=>{
+  const events=new Map();
+  const worker={location:{origin:'https://admin.test'},addEventListener:(key,fn)=>events.set(key,fn)};
+  new Function('self','fetch',readFileSync('control-public/control-sw.js','utf8'))(worker,async()=>{throw Error('offline')});
+  const navigate=async path=>{
+    let result;
+    events.get('fetch')({request:{method:'GET',mode:'navigate',url:worker.location.origin+path,headers:new Headers()},respondWith:r=>{result=r;}});
+    return result;
+  };
+  for(const path of ['/api/control-device','/auth/v1/user','/rest/v1/stores'])assert.equal(await navigate(path),undefined);
+  const fallback=await navigate('/?code=synthetic');
+  assert.equal(fallback.status,503);
+  assert.equal(fallback.headers.get('cache-control'),'no-store');
+  assert.doesNotMatch(await fallback.text(),/synthetic/);
 });

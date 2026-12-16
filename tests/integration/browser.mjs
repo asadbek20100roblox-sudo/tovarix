@@ -49,6 +49,18 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
       await page.setViewportSize({width:390,height:844});
     };
     await noOverflow('overview');
+    for(const [width,height] of [[360,800],[384,832],[390,844],[412,915],[768,1024]]){
+      await page.setViewportSize({width,height});
+      await page.locator('.app-bar .menu-button').click();
+      const drawer=page.locator('.menu-drawer[open]');
+      const sizes=await drawer.locator('.drawer-links button').evaluateAll(rows=>rows.map(row=>row.offsetHeight));
+      assert.equal(sizes.length,8);
+      assert.ok(sizes.every(h=>h>=44&&h<=60),String(sizes));
+      assert.ok(await drawer.evaluate(d=>d.scrollWidth<=d.clientWidth&&document.documentElement.scrollWidth<=innerWidth));
+      await page.keyboard.press('Escape');
+      await drawer.waitFor({state:'hidden'});
+    }
+    await page.setViewportSize({width:390,height:844});
     await page.locator('.bottom-navigation').getByRole('button',{name:'More',exact:true}).click();
     await page.getByRole('dialog',{name:'All tools'}).getByRole('button',{name:'My business',exact:true}).click();
     const picker=page.getByRole('dialog',{name:'My business'});
