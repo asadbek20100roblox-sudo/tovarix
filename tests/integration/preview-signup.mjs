@@ -31,7 +31,17 @@ test('isolated Auth starts a session immediately and provisions one FREE shop', 
     const response=await signup;
     assert.equal(response.ok(),true);
     assert.ok(typeof (await response.json()).access_token==='string','Initial session is issued without opening email');
-    await page.getByRole('combobox',{name:'Business',exact:true}).getByRole('option',{name,exact:true}).waitFor({state:'attached'});
+    async function checkSelectedShop() {
+      await page.locator('.bottom-navigation').getByRole('button',{name:'More',exact:true}).click();
+      await page.getByRole('dialog',{name:'All tools'}).getByRole('button',{name:'My business',exact:true}).click();
+      const picker=page.getByRole('dialog',{name:'My business'});
+      assert.equal(await picker.locator('select').first().locator('option:checked').innerText(),name);
+      await picker.getByRole('button',{name:'Close',exact:true}).click();
+    }
+    await checkSelectedShop();
+    await page.reload();
+    await page.getByLabel('Language').selectOption('en');
+    await checkSelectedShop();
     assert.ifError((await client.auth.signInWithPassword({email,password})).error);
     const duplicate=await createClient(base,key,{auth:{persistSession:false}}).auth.signUp({email,password,options:{data:{
       preview_shop:name,given_name:'Synthetic',family_name:'Owner',contact_phone:'+998901234567',language:'en',terms_revision:'pilot-v0.4',
