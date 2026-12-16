@@ -13,6 +13,12 @@ export function Filters({kind,value,apply,lang,categories=[],balances=false}:{
 }) {
   const dialog=useRef<HTMLDialogElement>(null);
   const t=copy[lang];
+  const sortLabels={
+    uz:['Saralash','Standart','Nomi A–Z','Nomi Z–A','Narx ↑','Narx ↓','Qoldiq ↑','Qoldiq ↓','Avval eskilari','Summa ↑','Summa ↓'],
+    ru:['Сортировка','По умолчанию','Название А–Я','Название Я–А','Цена ↑','Цена ↓','Остаток ↑','Остаток ↓','Сначала старые','Сумма ↑','Сумма ↓'],
+    en:['Sort','Default','Name A–Z','Name Z–A','Price ↑','Price ↓','Stock ↑','Stock ↓','Oldest first','Amount ↑','Amount ↓'],
+  }[lang];
+  const sorts=kind==='sales'?[8,9,10]:kind==='products'?[2,3,4,5,6,7]:[2,3];
   const count=Object.keys(value).length;
   const options=(name:keyof Criteria,title:string,list:string[],first?:number)=><label>{title}
     <select name={name} defaultValue={value[name]??''}><option value="">{t[23]}</option>
@@ -51,6 +57,10 @@ export function Filters({kind,value,apply,lang,categories=[],balances=false}:{
           {options('status',t[14],['sold','partial','returned'],15)}
           {options('method',t[18],['cash','card','mixed','credit'],19)}
         </>}
+        <label>{sortLabels[0]}<select name="sort" defaultValue={value.sort??''}>
+          <option value="">{sortLabels[1]}</option>
+          {sorts.map(i=><option key={i} value={['','','az','za','priceUp','priceDown','stockUp','stockDown','old','amountUp','amountDown'][i]}>{sortLabels[i]}</option>)}
+        </select></label>
         <div className="controls"><button type="button" onClick={()=>{apply({});dialog.current?.close();}}>{t[1]}</button>
           <button className="primary-button">{t[2]}</button></div>
       </form>

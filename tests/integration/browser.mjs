@@ -176,6 +176,11 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     await page.getByText('Tea', { exact: true }).filter({visible:true}).waitFor();
     await page.getByRole('button',{name:'Filters',exact:true}).click();
     const filters=page.getByRole('dialog',{name:'Filters'});
+    await filters.getByLabel('Sort').selectOption('priceDown');
+    await filters.getByRole('button',{name:'Apply'}).click();
+    await page.getByRole('button',{name:'Filters · 1'}).click();
+    assert.equal(await filters.getByLabel('Sort').inputValue(),'priceDown');
+    await filters.getByLabel('Sort').selectOption('');
     await filters.locator('[name=code]').fill('missing-code');
     await filters.getByRole('button',{name:'Apply'}).click();
     await page.locator('.inventory-card .catalog-edit').waitFor({state:'hidden'});

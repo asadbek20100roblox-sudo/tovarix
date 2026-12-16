@@ -1,4 +1,4 @@
-export type Criteria = Partial<Record<'name'|'code'|'category'|'min'|'max'|'stockMin'|'stockMax'|'availability'|'debt'|'from'|'to'|'method'|'status',string>>;
+export type Criteria = Partial<Record<'sort'|'name'|'code'|'category'|'min'|'max'|'stockMin'|'stockMax'|'availability'|'debt'|'from'|'to'|'method'|'status',string>>;
 export function range(value:number,min?:string,max?:string) {
   return (!min||value>=Number(min))&&(!max||value<=Number(max));
 }

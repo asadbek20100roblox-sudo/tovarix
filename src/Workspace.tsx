@@ -242,11 +242,14 @@ function BusinessPicker({ client, user, lang, profile }: { client: SupabaseClien
       else {
         setBusinesses(result.data);
         try { localStorage.setItem('tovarix.cache.' + user + '.businesses', JSON.stringify(result.data)); } catch { /* Storage quota. */ }
-        setBusiness(old => result.data.some(b => b.id === old) ? old : result.data[0]?.id ?? '');
+        if (!result.data.some(b => b.id === business)) {
+          setStore(''); setStores([]); setMembership(null);
+          setBusiness(result.data[0]?.id ?? '');
+        }
       }
     });
     return () => { active = false; };
-  }, [client, revision, user]);
+  }, [business, client, revision, user]);
 
   useEffect(() => {
     if (!business) return;
@@ -415,7 +418,7 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
   const [filteredSales,setFilteredSales]=useState<Sale[]>();
   const [saleLimit,setSaleLimit]=useState(50);
   const [balances,setBalances]=useState<Record<string,string>>();
-  const salesActive=Object.keys(saleFilters).length>0;
+  const salesActive=Object.keys(saleFilters).length>0 || snapshot.sales.length>=250;
   useEffect(()=>{
     if(tab!==14||!salesActive)return;
     const abort=new AbortController();
@@ -433,7 +436,11 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
     },row=>row.id,abort.signal).then(rows=>{
       if(!abort.signal.aborted)setFilteredSales(rows.filter(row=>saleMatch(row,saleFilters))
         .map(row=>({...row,sale_returns:Array.isArray(row.sale_returns)?row.sale_returns[0]??null:row.sale_returns}))
-        .sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)));
+        .sort((a,b)=>{
+          const order=saleFilters.sort;
+          if(order==='amountUp'||order==='amountDown')return (a.total-b.total)*(order==='amountUp'?1:-1);
+          return (Date.parse(b.created_at)-Date.parse(a.created_at))*(order==='old'?-1:1);
+        }));
     }).catch(err=>{if(!abort.signal.aborted)setError(explain(err));});
     return ()=>abort.abort();
   },[salesActive,saleFilters,business,client,store,revision,tab]);
@@ -501,6 +508,8 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
   const bc=barcodeCopy[lang];
   const canEdit=owner||Boolean(member?.permissions.includes('catalog'));
   const batch=useMemo(()=>snapshot.products.filter(p=>picked.includes(p.id)),[picked,snapshot.products]);
+  const [loadingCustomers,setLoadingCustomers]=useState(true);
+  const [customerLimit,setCustomerLimit]=useState(50);
   const [customers,setCustomers]=useState<Contact[]>([]);
   const [suppliers,setSuppliers]=useState<Contact[]>([]);
   const [checkoutCustomers,setCheckoutCustomers]=useState<Contact[]>([]);
@@ -598,14 +607,25 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
 
   useEffect(() => {
     let active = true;
-    if(tab===6){
-      void collectByKey<Contact>(after=>{
+    if(tab!==6)return;
+    const abort=new AbortController();
+    setLoadingCustomers(true);
+    setCustomers([]);
+    void collectByKey<Contact>(after=>{
         let request=client.from('contacts').select('id,name,phone').eq('business_id',business).eq('kind','customer').order('id').limit(500);
+        const term=customerFilters.name?.trim();
+        if(term&&!/[%_*\\]/.test(term))request=request.ilike('name','%'+term+'%');
         if(after) request=request.gt('id',after);
-        return request;
-      },row=>row.id).then(rows=>{if(active)setCustomers(rows.sort((a,b)=>a.name.localeCompare(b.name)));})
-        .catch(err=>{if(active)setError(explain(err));});
-    }
+        return request.abortSignal(abort.signal);
+      },row=>row.id,abort.signal).then(rows=>{if(active)setCustomers(rows.sort((a,b)=>a.name.localeCompare(b.name,lang)*(customerFilters.sort==='za'?-1:1)));})
+        .catch(err=>{if(active)setError(explain(err));})
+        .finally(()=>{if(active)setLoadingCustomers(false);});
+    return ()=>{active=false;abort.abort();};
+  },[tab,client,business,revision,customerFilters,lang]);
+  const visibleCustomers=tab===6?customers.filter(customerMatches):[];
+
+  useEffect(()=>{
+    let active=true;
     if (tab === 1 || tab === 7 || tab === 10) {
       void client.from('contacts').select('id,name,phone').eq('business_id', business).eq('kind', tab === 1 ? 'customer' : 'supplier').order('name')
         .then(result => { if (active) { (tab===1?setCheckoutCustomers:setSuppliers)(result.data ?? []); if (result.error) setError(result.error.message); } });
@@ -696,6 +716,14 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
     (p.name + ' ' + p.barcode+' '+(p.alias??'')).toLowerCase().includes(term)
     && (tab !== 1 || !favoritesOnly || favorites.includes(p.id))
     && (!activeCategory || p.attributes?.category === activeCategory));
+  if(tab===2&&productFilters.sort){
+    const order=productFilters.sort;
+    matchingProducts.sort((a,b)=>{
+      if(order==='az'||order==='za')return a.name.localeCompare(b.name,lang)*(order==='az'?1:-1);
+      const diff=order.startsWith('price')?a.price-b.price:quantity(a.id)-quantity(b.id);
+      return order.endsWith('Up')?diff:-diff;
+    });
+  }
   const lastCatalogPage = Math.max(0, Math.ceil(matchingProducts.length / 30) - 1);
   const shownCatalogPage = Math.min(catalogPage, lastCatalogPage);
   const selected = snapshot.products.filter(p => cart[p.id] > 0);
@@ -1056,7 +1084,7 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
         </details>}
       </article>)}
       {salesActive&&filteredSales&&filteredSales.length>saleLimit&&<button onClick={()=>setSaleLimit(n=>n+50)}>{saleLimit} / {filteredSales.length} · +50</button>}
-      {salesActive&&filteredSales?.length===0&&<p className="empty-state">{{uz:'Savdo topilmadi',ru:'Продажи не найдены',en:'No sales found'}[lang]}</p>}
+      {(salesActive?filteredSales?.length===0:!snapshot.sales.length)&&<p className="empty-state">{{uz:'Savdo topilmadi',ru:'Продажи не найдены',en:'No sales found'}[lang]}</p>}
     </div>}
     {(tab === 1 || tab === 2 || tab === 3) && <>
       {tab === 1 && <form onSubmit={e => void mutate(e, data => client.rpc('change_shift', {
@@ -1356,7 +1384,7 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
         <input name="phone" type="tel" maxLength={50} placeholder={x[3]} aria-label={x[3]} />
         <button>{t[12]}</button>
       </form>
-      {tab===6&&<Filters kind="customers" lang={lang} value={customerFilters} apply={setCustomerFilters} balances={allowBalances&&!!balances}/>}
+      {tab===6&&<Filters kind="customers" lang={lang} value={customerFilters} apply={f=>{setCustomerFilters(f);setCustomerLimit(50);}} balances={allowBalances&&!!balances}/>}
       {tab===6 && <button onClick={async()=>{
         try {
           const rows=await collectByKey<Contact>(after=>{
@@ -1367,7 +1395,10 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
           await exportRows([[x[0],x[3]],...rows.filter(customerMatches).map(row=>[row.name,row.phone])]);
         } catch(err) { setError(explain(err)); }
       }}>XLSX · {x[0]}</button>}
-      {(tab===6?customers.filter(customerMatches):suppliers).map(c => <article key={c.id}><strong>{c.name}</strong>{c.phone && <small>{c.phone}</small>}{tab===6&&allowBalances&&balances&&<small>{debtTitle[lang]} · {balances[c.id]??0} UZS</small>}{tab===6&&extendedRetail&&<CustomerProfile {...{client,business,owner,lang}} customer={c.id}/>}</article>)}
+      {tab===6&&loadingCustomers&&<div className="loading-skeleton"/>}
+      {tab===6&&!loadingCustomers&&!visibleCustomers.length&&!error&&<p className="empty-state">{{uz:'Mijoz topilmadi',ru:'Клиенты не найдены',en:'No customers found'}[lang]}</p>}
+      {(tab===6?visibleCustomers.slice(0,customerLimit):suppliers).map(c => <article key={c.id}><strong>{c.name}</strong>{c.phone && <small>{c.phone}</small>}{tab===6&&allowBalances&&balances&&<small>{debtTitle[lang]} · {balances[c.id]??0} UZS</small>}{tab===6&&extendedRetail&&<CustomerProfile {...{client,business,owner,lang}} customer={c.id}/>}</article>)}
+      {tab===6&&visibleCustomers.length>customerLimit&&<button onClick={()=>setCustomerLimit(n=>n+50)}>{customerLimit} / {visibleCustomers.length} · +50</button>}
     </>}
     {tab === 8 && <>
       <form onSubmit={e => {
