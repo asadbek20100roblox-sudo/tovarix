@@ -16,3 +16,6 @@ Automate production source inventory comparison and physical Android upgrade mat
 - 1.0.5 Public storefront, QR and online orders.
 - 1.0.6 Payroll, KPIs and seller analytics.
 - 1.0.7 Advanced analytics and business automation.
+
+## Owner priority adjustment
+1.0.2 Balance & Subscriptions supersedes the previous 1.0.2 loyalty proposal. CONTROL redesign is deferred to 1.0.2.1. Other proposals remain unstarted.

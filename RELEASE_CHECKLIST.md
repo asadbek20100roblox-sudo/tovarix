@@ -13,3 +13,6 @@
 - Match both release.json files, internal package version and increasing Android versionCode. Retain old PWA identity. Verify an offline pending record across service worker replacement.
 - Run the filled-database upgrade suite and authenticate synthetic users only. Keep migration 73 and Telegram deployment separate from frontend releases.
 - Verify both source inventories against the selected commit and app-specific routing. Confirm manifest, PNG dimensions, MIME, installability and cache policy on both production domains.
+
+## Balance gate
+Verify docs/BALANCE_102.md before financial launch. Preserve the default disabled flag on unupgraded hosts. Verify wallet functions are absent from compatible bundles. Confirm UTC/Tashkent boundaries, independent renewal opt-in, ledger reconciliation, replays, reversal and refund rules before activating any scheduler.

@@ -26,3 +26,6 @@
 - Measured POS dialog, kg tare presets, amount targeting, cash tender, change and shortfall. Optional EAN-13 scale mask with checksum and explicit confirmation. Preview accounts for cumulative line rounding.
 - CONTROL version in diagnostics. Authentication and PWA identity unchanged.
 - Local only, pending review and approval — migration 73 for additional fractional units, private price rules, unit snapshots, price audit and Telegram authorization. Telegram Edge retry requires that RPC. No automatic campaign activation.
+
+## 1.0.2 · build 18
+Compatible Client subscription summary and application review. CONTROL displays business IDs, confirms financial changes with more context and prevents accidental paid term shortening in the legacy grant form. Client and CONTROL retain original PWA identities. Isolated migration and gated interfaces cover paid and bonus funds, adjustments, top-up inbox, self-service purchases, consent, plan conversion, suspension, gifts, Trial and refunds.

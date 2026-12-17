@@ -13,3 +13,6 @@ See LEGAL_AUDIT.md for unresolved legal sign-off and retention decisions.
 - UI gaps include custom units, server-synced shop presets, product photos, pack and campaign editors, label templates, extended role limits, branch popularity and historical price views. Quick actions navigate to existing sections. Local scale settings currently support one internal EAN-13 mask per operator and branch.
 - Telegram monthly/custom schedules, manual commands, separate link confirmation, richer reports and CONTROL delivery analytics remain incomplete. No real sends. Validate physical Android, scanner, printer and scales separately.
 - Five moderate npm findings via exceljs / glob. The suggested forced change breaks dependency compatibility. Replace or upgrade the export chain after workbook regression tests.
+
+## Balance stage 1
+Production wallet launch blocked pending verified encrypted restore, migration reconciliation and separate approval. No scheduler installed. Confirm the proration, legacy conversion and refund rules in docs/BALANCE_102.md before activation. Verify direct PostgREST and full CONTROL on the restored model. Existing legacy cross-plan activations still risk loss of time in production until SQL is approved. Use the same plan for active manual renewals. Wallet audit history is protected by DB permissions and triggers, not externally notarized.
