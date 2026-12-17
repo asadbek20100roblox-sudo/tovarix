@@ -1,0 +1,2 @@
+# Motion System 1.0
+Use transform and opacity. Press 80–120 ms at scale .95–.98, micro 100–200 ms, standard 200–350 ms, complex 350–500 ms. Ease cubic-bezier(.22,1,.36,1). Interrupt on repeat input. Support touch, focus-visible, keyboard and reduced motion. Use tab indicators, counters, expanding cards, icon changes, directional slides, sorting, drag and undo where useful. Magnetic, spotlight and expanding buttons optional. Never delay POS totals or actions.

@@ -1,0 +1,2 @@
+# TOVARIX
+At the start of each task read PROJECT_CONTEXT.md, PROJECT_STATUS.md, KNOWN_ISSUES.md and applicable protocols in docs/PROTOCOL_76.md and docs/PROTOCOL_77.md. Check git, production sources and deployment aliases before picking a base. Preserve user work. Update status, changes and blockers after substantial stages. Never store credentials, recovery links or customer records in docs, tests or logs.

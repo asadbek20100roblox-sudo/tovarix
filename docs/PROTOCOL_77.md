@@ -1,0 +1,2 @@
+# Legal, Privacy & Security 1.0
+Follow SECURITY.md and LEGAL_AUDIT.md. Require server authorization, RLS, minimum privileges, tenant tests, AAL2 administration, validation, rate limits, replay protection and critical action audit. Minimize data in notifications and exports. Reject formula injection, never log secrets, avoid personal data in URLs. Check third-party transfers, dependencies, consent versions, deletion and retention with counsel before making claims. No legal compliance certification. Ensure accessible failure and recovery flows.

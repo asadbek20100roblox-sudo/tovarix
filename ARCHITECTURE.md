@@ -1,0 +1,3 @@
+# Runtime
+Vite + React + TypeScript. index.html → main.tsx → Workspace (cloud), DemoWorkspace (isolated demo) or LegacyApp. TOVARIX.html is the standalone entry. Capacitor wraps the Android build. Supabase Auth → Postgres RPC/RLS, Edge Functions for Gemini, Telegram, payments and CONTROL. Offline intents use IndexedDB and stable request IDs scoped by user/business/store. Reconcile on reconnect.
+control.html → control.tsx → ControlConsole. Separate origin, AAL2 and trusted device broker in api/control-device.mjs. CONTROL builds dist-control with root rewrite to control.html and private no-store. Client builds dist. brand-assets.ts versions both icon sets. Never share caches across apps.
