@@ -7,3 +7,9 @@ See LEGAL_AUDIT.md for unresolved legal sign-off and retention decisions.
 - P1 Planning extension gated. Sales totals use original sale dates net of returns. Verify missing cost and full partial-return semantics before rollout. No inventory availability timeline, automatic supplier matching, cash balance forecast or plan-to-payment posting.
 - P2 Notification status and hidden history are local. Debt, AI and subscription events depend on loaded views and permissions. Historical items no longer in the source list have no payload to display. No server-side read receipts.
 - P2 CONTROL supports a single in-memory announcement draft, account count and archive. Targeting, scheduled delivery, translations and a standalone release editor remain pending. AI branch selection, live Gemini validation and provider-level telemetry remain pending.
+
+## Retail 1.0.1
+- Production has no retail rules or Telegram tables. Keep pricing and extended units disabled. Before activation verify the upgrade of restored Tvx data and the full payment/return matrix including mixed discounts, loyalty, supplier packs and rejected offline price changes.
+- UI gaps include custom units, server-synced shop presets, product photos, pack and campaign editors, label templates, extended role limits, branch popularity and historical price views. Quick actions navigate to existing sections. Local scale settings currently support one internal EAN-13 mask per operator and branch.
+- Telegram monthly/custom schedules, manual commands, separate link confirmation, richer reports and CONTROL delivery analytics remain incomplete. No real sends. Validate physical Android, scanner, printer and scales separately.
+- Five moderate npm findings via exceljs / glob. The suggested forced change breaks dependency compatibility. Replace or upgrade the export chain after workbook regression tests.

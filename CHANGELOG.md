@@ -19,3 +19,10 @@
 - Prepares `20261212100000_privacy_account.sql`. Production rollout remains gated by verified working-database restoration and owner sign-off.
 
 [Release operations](docs/V1.0.0-RELEASE.md) · [Compliance coverage](docs/COMPLIANCE_MATRIX.md)
+
+## 1.0.1 · Retail & Automation · build 17
+- Single internal toolbar, device appearance, language and settings sections, pending operation logout confirmation, role-aware shortcuts and release history.
+- Unit selection, SKU, localized product matching, duplication without unique codes, markup and margin, price per unit on labels. Local shop presets suggest units and label sizes. Additional shop types use the existing server category "other".
+- Measured POS dialog, kg tare presets, amount targeting, cash tender, change and shortfall. Optional EAN-13 scale mask with checksum and explicit confirmation. Preview accounts for cumulative line rounding.
+- CONTROL version in diagnostics. Authentication and PWA identity unchanged.
+- Local only, pending review and approval — migration 73 for additional fractional units, private price rules, unit snapshots, price audit and Telegram authorization. Telegram Edge retry requires that RPC. No automatic campaign activation.
