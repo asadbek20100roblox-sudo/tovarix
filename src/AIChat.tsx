@@ -13,7 +13,7 @@ import { reportPeriod, tashkentDate } from './report-period';
 const copy = {
   uz: {
     intro: 'Biznesingizni birgalikda rivojlantiramiz.', new: 'Yangi chat', history: 'Suhbatlar tarixi', search: 'Suhbatlarni qidirish', legacy: 'Avvalgi xabarlar',
-    questions: ['Bugungi savdolarni tahlil qil','Foydani hisobla','Qarzdorlarni ko‘rsat','Kam qolgan mahsulotlarni top','Xarid bo‘yicha tavsiya ber','Haftalik hisobot tayyorla','Eng ko‘p sotilgan mahsulotlar','Shu oy tushumi','Savdolar qanday o‘zgardi?'],
+    questions: ['Bugun qancha foyda qildim?','Eng ko‘p sotilgan mahsulotlar qaysilar?','Qarzdorlik holatini ko‘rsat.','Qaysi mahsulotlar kamaymoqda?','Ertaga nima sotib olishim kerak?','Xarajatlarimni tahlil qil.','Savdoni qanday oshirish mumkin?','O‘tgan oy bilan solishtir.'],
     input: 'Savolingizni yozing', attach: 'Rasm yoki PDF biriktirish', send: 'Yuborish', stop: 'To‘xtatish', wait: 'Javob tayyorlanmoqda',
     rename: 'Nomini o‘zgartirish', remove: 'Suhbatni o‘chirish', remaining: 'Bugun qolgan so‘rovlar', disabled: 'AI hozircha o‘chiq',
     failure: 'Amal bajarilmadi. Ulanish va ruxsatlaringizni tekshiring.', size: '1,4 MB gacha JPEG, PNG, WebP yoki PDF tanlang.',
@@ -205,6 +205,12 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated }: {s
       if (response.error || !response.data?.body) {
         const status = (response.error?.context as Response | undefined)?.status;
         failure = status===401 ? message.auth : status===403 ? message.forbidden : status===429 ? message.quota : message.retry;
+        if(status===503){
+          const code=(await (response.error?.context as Response).json().catch(()=>null))?.error;
+          failure=code==='AI provider not configured'?{uz:'AI provayderi sozlanmagan',ru:'Провайдер AI не настроен',en:'AI provider is not configured'}[lang]:
+            code==='provider_throttled'?{uz:'AI provayderi band',ru:'Лимит провайдера AI',en:'AI provider rate limit'}[lang]:
+            {uz:'AI vaqtincha mavjud emas',ru:'AI временно недоступен',en:'AI temporarily unavailable'}[lang];
+        }
         if (status === 429) {
           const detail = await (response.error?.context as Response).json().catch(() => null);
           if (detail?.error === 'user_throttled') failure = periodText[9];

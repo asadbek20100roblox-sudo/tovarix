@@ -1,5 +1,6 @@
+import {NoticeCenter,type Notice} from './NoticeCenter';
 import { useRef, useState } from 'react';
-import { Bell, Menu, Plus, Store, X } from 'lucide-react';
+import { Menu, Plus, Store, X } from 'lucide-react';
 import type { Language } from './labels';
 import { FeatureHub } from './FeatureHub';
 import { groups, icons, languageIndex, settingsTab } from './navigation';
@@ -16,12 +17,12 @@ export function Brand() {
   return <span className="wordmark"><span className="brand-mark"><Store size={19} strokeWidth={2.15} /></span><span>TOVARIX<small>PIXELFORGE UZ</small></span></span>;
 }
 
-export function AppNavigation({ showBusiness, pages, tab, go, lang, profile, role, online, alerts, showStatus = true, desktop = false, account, access = () => 'open', canUpgrade = false }: {
+export function AppNavigation({ showBusiness, pages, tab, go, lang, profile, role, online, noticeScope, alerts, showStatus = true, desktop = false, account, access = () => 'open', canUpgrade = false }: {
   showBusiness?:()=>void; pages: string[]; tab: number; go: (tab: number) => void; lang: Language;
-  profile?: string; role?: string; online: boolean; alerts: string[]; showStatus?: boolean; desktop?: boolean; account?: string; access?: (id:number)=>Access; canUpgrade?: boolean;
+  profile?: string; role?: string; online: boolean; noticeScope:string; alerts: Notice[]; showStatus?: boolean; desktop?: boolean; account?: string; access?: (id:number)=>Access; canUpgrade?: boolean;
 }) {
   const drawer = useRef<HTMLDialogElement>(null);
-  const notifications = useRef<HTMLDialogElement>(null);
+
   const t = navigationCopy[lang];
   const SettingsIcon=icons[settingsTab];
   const hub=useRef<HTMLDialogElement>(null);
@@ -70,9 +71,7 @@ export function AppNavigation({ showBusiness, pages, tab, go, lang, profile, rol
       </div>
       <div className="app-bar-actions">
         {showStatus && <span className={'network-pill ' + (online ? 'is-online' : 'is-offline')}><span />{t[online ? 4 : 5]}</span>}
-        <button type="button" className="icon-button bell-button" aria-label={t[1]} onClick={() => notifications.current?.showModal()}>
-          <Bell size={19} />{alerts.length > 0 && <i />}
-        </button>
+        <NoticeCenter key={noticeScope} scope={noticeScope} items={alerts} {...{online,lang}}/>
         {access(2)==='open'&&<button type="button" className="icon-button quick-add" aria-label={t[2]} onClick={() => route(2)}><Plus size={20} /></button>}
         {profile && <span className="profile-chip"><span className="avatar">{profile.slice(0, 1).toUpperCase()}</span>
           <span><strong title={profile}>{profile}</strong><small>{role || t[7]}</small></span></span>}
@@ -88,10 +87,6 @@ export function AppNavigation({ showBusiness, pages, tab, go, lang, profile, rol
           </button>
         </nav>
       </div>
-    </dialog>
-    <dialog className="notice-dialog" ref={notifications} aria-label={t[1]}>
-      <div className="notice-title"><h2>{t[1]}</h2><button className="icon-button" aria-label={t[3]} onClick={() => notifications.current?.close()}><X size={20} /></button></div>
-      {alerts.length ? <ul>{alerts.map((alert, index) => <li key={index}>{alert}</li>)}</ul> : <p>{t[8]}</p>}
     </dialog>
     <dialog ref={hub} className="feature-hub" aria-labelledby="feature-hub-title">
       <header className="notice-title"><h2 id="feature-hub-title">{hubTitle}</h2>

@@ -1,0 +1,20 @@
+import {useEffect,useState} from 'react';
+import type {Language} from './labels';
+const copy={
+ uz:['Yangi imkoniyatlar!','Yangiliklarni ko‘rish','Boshlash','Keyinroq','Yangilanishlar tarixi','Bildirishnomalar · filtrlar, tarix va mahsulotga o‘tish','Tariflarni solishtirish va AI savollari','Savdo vaqtida yangilashdan himoya','Ikki alohida PWA va yangi ikonalar','Ixcham mobil menyu'],
+ ru:['Новые возможности!','Что изменилось','Начать','Позже','История обновлений','Уведомления · фильтры, история и переход к товару','Сравнение тарифов и вопросы AI','Защита от обновления во время продажи','Два приложения со своими иконками','Компактное мобильное меню'],
+ en:['New features!','See changes','Start','Later','Release history','Notifications · filters, history and product links','Plan comparison and AI prompts','Update protection during checkout','Separate PWA icons','Compact mobile menu']
+};
+export function ReleaseNews({lang,user,history=false}:{lang:Language;user:string;history?:boolean}){
+ const t=copy[lang],key='tovarix.news.1.3.0.'+user;
+ const [visible,show]=useState(false);
+ useEffect(()=>{try{if(!history&&!localStorage.getItem(key)&&!sessionStorage.getItem(key)&&!document.querySelector('dialog[open]'))show(true)}catch{/* optional */}},[history,key]);
+ function dismiss(later:boolean){try{(later?sessionStorage:localStorage).setItem(key,'1')}catch{/* optional */}show(false)}
+ if(!history&&!visible)return null;
+ return <aside className="smart-news">
+ <small>TOVARIX 1.3.0 · 17.12.2026</small>
+ {!history&&<h2>{t[0]}</h2>}
+ <details><summary>{t[history?4:1]}</summary><ul>{t.slice(5,8).map(item=><li key={item}>{item}</li>)}</ul>
+ <p>1.2.2 · {t[8]}</p><p>1.2.1 · {t[9]}</p></details>
+ {!history&&<div className="controls"><button className="primary-button" onClick={()=>dismiss(false)}>{t[2]}</button><button onClick={()=>dismiss(true)}>{t[3]}</button></div>}</aside>
+}

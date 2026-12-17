@@ -1,3 +1,5 @@
+import {ReleaseNews} from './ReleaseNews';
+import {stockNotice} from './NoticeCenter';
 import { Activity } from './Activity';
 import { stockFloor } from './retail';
 import { cacheCatalog, readCatalog, forgetCatalog } from './catalog-cache';
@@ -522,7 +524,7 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [shiftSummary, setShiftSummary] = useState<ShiftSummary | null>(null);
   const [billing, setBilling] = useState<Billing | null>(null);
-  const [announcements,setAnnouncements]=useState<{id:string;title:string;message:string}[]>([]);
+  const [announcements,setAnnouncements]=useState<{id:string;title:string;message:string;created_at:string;kind:string}[]>([]);
   useEffect(()=>{
     let active=true;
     void client.rpc('platform_announcements').then(result=>{if(active&&!result.error)setAnnouncements(result.data??[]);});
@@ -745,7 +747,7 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
     total: s.total - (s.partial_returns ?? []).reduce((sum, returned) => sum + returned.total, 0),
   }));
   const branchName = stores.find(item => item.id === store)?.name ?? t[7];
-  const critical = snapshot.products.filter(p => quantity(p.id) <= stockFloor(p.attributes?.minimum)).map(p => ({ id: p.id, name: p.name, quantity: quantity(p.id) }));
+  const critical = snapshot.products.filter(p => quantity(p.id) <= stockFloor(p.attributes?.minimum)).map(p => ({ id: p.id, name: p.name, barcode:p.barcode, unit:p.attributes?.unit, quantity: quantity(p.id) }));
   const endOfToday = Date.parse(tashkentDate()+'T00:00:00+05:00')+86400000;
   const periodSales = sales.filter(s => Date.parse(s.created_at) >= endOfToday-period*86400000 && Date.parse(s.created_at)<endOfToday);
   const chartDays = period === 1 ? 7 : period;
@@ -1002,6 +1004,8 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
     setScanInfo(undefined); setLabel(null); setTab(page); setCategory(''); setCatalogPage(0); setScanning(false); setError('');
     window.scrollTo(0, 0);
   }
+  const unsafeUpdate=busy||!!receipt||!!selected.length||syncState==='syncing'||!!pending.length||!queueReady;
+  const expiry=billing?.paid_until||billing?.trial_until;
   const activeTab=access(tab)==='hidden'?0:tab;
   const posText = {
     uz: ['Sevimlilar', 'Sevimli mahsulot', 'Mahsulot topilmadi', 'Savdo serverda tasdiqlandi', 'Barcha toifalar', 'Mahsulotni tahrirlash', 'Mahsulot o‘zgargan. Yangilab, qayta urinib ko‘ring.'],
@@ -1014,6 +1018,7 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
   }
   function renderPage(tab:number) {
     return <>
+    {tab===0&&activeTab===0&&!unsafeUpdate&&snapshot!==empty&&<ReleaseNews {...{lang,user}}/>}
     {tab===0&&owner&&extendedRetail&&<OnboardingProgress {...{client,business,store,revision,lang}} go={change}/>}
     {tab === 0 && <Dashboard lang={lang} days={period} setDays={setPeriod} storeName={branchName} money={money} go={change}
       canSell={access(1) === 'open'} canReview={access(14) === 'open'} limited={true} data={{
@@ -1352,6 +1357,7 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
       <input name="name" required maxLength={200} placeholder={t[7]} aria-label={t[7]} /><button>{t[12]}</button>
     </form>}
     {tab === 5 && <>
+      <ReleaseNews history {...{lang,user}}/>
       <ManualSubscriptions key={business} {...{ client, lang, business }} showPlans={activeTab === 5} activePlan={billing?.plan} trial={Boolean(billing?.trial_until && Date.parse(billing.trial_until) > Date.now())}/>
       <nav className="toolbar">
         <a href={`/settings/privacy?lang=${lang}`}>{lang === 'uz' ? 'Maxfiylik sozlamalari' : lang === 'ru' ? 'Настройки конфиденциальности' : 'Privacy settings'}</a>
@@ -1603,14 +1609,20 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
     </>;
   }
   return <>
+    <span hidden data-update-blocked={unsafeUpdate||activeTab===1}/>
     <AppNavigation showBusiness={showBusiness} desktop account={user} canUpgrade={owner} access={access} tab={activeTab} {...{ pages, lang, profile, role, online }} go={change}
-      alerts={[...announcements.map(notice=>notice.title+' · '+notice.message),...critical.map(p => p.name + ' · ' + p.quantity)].slice(0, 20)} />
+      noticeScope={scope} alerts={[
+        ...announcements.map(n=>({...n,created:Date.parse(n.created_at),important:n.kind==='maintenance',id:'sys:'+n.id,body:n.message,kind:3 as const})),
+        ...(syncState==='error'?[{id:'sync:'+pending.length,kind:3 as const,important:true,title:queueText[0],body:{uz:'Sinxronlash xatosi',ru:'Ошибка синхронизации',en:'Sync failed'}[lang],action:()=>{const el=document.querySelector<HTMLDetailsElement>('#sale-queue');if(el){el.open=true;el.scrollIntoView()}}}]:[]),
+        ...(owner&&expiry&&Date.parse(expiry)>Date.now()&&Date.parse(expiry)-Date.now()<=7*86400000?[{id:'end:'+expiry,kind:5 as const,important:true,title:{uz:'Obuna tugash sanasi',ru:'Окончание подписки',en:'Subscription ends'}[lang],body:new Date(expiry).toLocaleDateString(lang,{timeZone:'Asia/Tashkent'}),action:()=>change(5),label:pages[5]}]:[]),
+        ...critical.map(p=>stockNotice(lang,p,()=>{change(3);setLowOnly(false);setQuery(p.barcode||p.name)}))
+      ]} />
     {activeTab !== 0 && <div className="page-heading page-enter"><div><p className="section-caption">{branchName}</p><h1>{pages[activeTab]}</h1></div></div>}
     {error && <p role="alert">{error}</p>}
     <div className="sale-announcer no-print" role="status" aria-atomic="true">{confirmedSale &&
       <span key={confirmedSale.id} className="sale-toast"><CheckCircle2 size={19} aria-hidden="true" /><span>{posText[3]}</span><strong>{money(confirmedSale.amount)}</strong></span>}</div>
     {pending.length > 0 && <p role="status">{t[19]} ({pending.length}) · {syncState === 'syncing' ? queueText[6] : syncState === 'error' ? queueText[7] : online ? queueText[3] : queueText[4]} <button disabled={busy || !online} onClick={() => void synchronize()}>{t[20]}</button></p>}
-    {(pending.length > 0 || history.length > 0) && <details><summary>{queueText[0]}</summary>
+    {(pending.length > 0 || history.length > 0) && <details id="sale-queue"><summary>{queueText[0]}</summary>
       {[...pending,...history].map(entry => <article key={entry.request.p_request}>
         <strong>{queueText[entry.status === 'pending' ? 5 : entry.status === 'confirmed' ? 1 : 2]}</strong>
         <small>{entry.request.p_request} · {money(entry.request.p_expected)}</small>

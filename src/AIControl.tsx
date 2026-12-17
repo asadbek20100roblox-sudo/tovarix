@@ -34,7 +34,8 @@ export function AIControl({ client,lang }: { client: SupabaseClient; lang: Langu
   return <section className="page-enter" aria-busy={busy}>
     <h2>{t[0]}</h2>
     <p>{data.enabled?t[1]:t[2]}</p>
-    <p>{t[13]}: {data.requests}</p>
+    <p>{t[13]}: {data.requests} / {data.request_cap}</p>
+    {data.request_cap>0&&<progress aria-label={t[13]} max={data.request_cap} value={data.requests}/>}
     <p>{t[14]}: {data.input_tokens} / {data.output_tokens}</p>
     <p>{t[15]}: ${(data.reserved/1e6).toFixed(4)} / ${(data.estimated/1e6).toFixed(4)}</p>
     <div className="controls">

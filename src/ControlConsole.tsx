@@ -76,6 +76,14 @@ export function ControlConsole({client,lang,passwordChanged}:{client:SupabaseCli
     });
     return ()=>{active=false;};
   },[client,section]);
+  const [draft,setDraft]=useState({title:'',message:'',kind:'update'});
+  const [audience,count]=useState<number>();
+  const [preview,review]=useState(false);
+  const noticeText={
+    uz:['Ko‘rib chiqish','Barcha akkauntlar','Tasdiqlash','Tahrirlash','Qoralamani tozalash','Tizim holati','Auditoriya aniqlanmadi'],
+    ru:['Предпросмотр','Все аккаунты','Подтвердить','Изменить','Очистить черновик','Состояние системы','Аудитория неизвестна'],
+    en:['Preview','All accounts','Confirm','Edit','Clear draft','System health','Audience unavailable']
+  }[lang];
   const [error,setError]=useState(false);
   const hasRpc=section!=='payments'&&section!=='settings'&&section!=='support'&&section!=='ai'&&section!=='shops'&&section!=='privacy';
 
@@ -97,7 +105,7 @@ export function ControlConsole({client,lang,passwordChanged}:{client:SupabaseCli
     setBusy(true);setError(false);
     try {
       const response=await client.rpc('control_platform',{p_area:section,p_search:search,p_offset:offset,p_command:command,p_payload:payload});
-      if(response.error) setError(true);else setResult(response.data);
+      if(response.error) setError(true);else {setResult(response.data);if(command==='publish')setDraft({title:'',message:'',kind:'update'});}
     } catch {setError(true);}
     finally{setBusy(false);}
   }
@@ -111,7 +119,7 @@ export function ControlConsole({client,lang,passwordChanged}:{client:SupabaseCli
     } catch {setError(true);}
     finally{setBusy(false);}
   }
-  function go(next:Section) {setSection(next);setOffset(0);setSearch('');setResult(undefined);setError(false);}
+  function go(next:Section) {review(false);setSection(next);setOffset(0);setSearch('');setResult(undefined);setError(false);}
   const records=Array.isArray(result)?result as RecordRow[]:[];
   const object=(result??{}) as Record<string,number|string|Record<string,number>>;
   const amounts=object.plan_distribution as Record<string,number>|undefined;
@@ -148,6 +156,10 @@ export function ControlConsole({client,lang,passwordChanged}:{client:SupabaseCli
       {section==='shops'&&<ControlShops client={client} lang={lang}/>}
       {section==='privacy'&&<ControlPrivacy client={client} lang={lang}/>}
       {section==='dashboard'&&result!=null&&<>
+        <details><summary>{noticeText[5]} · CONTROL 1.3.0</summary>
+          <p>Supabase RPC · {health?dateTime.format(new Date(health.observed_at)):healthText[3]}</p>
+          <p>Service Worker · {navigator.serviceWorker?.controller?'✓':'—'}</p>
+        </details>
         <div className="grid control-metrics">{metricKeys.map((key,i)=><article key={key}><span>{metrics[i]}</span><strong>{String(object[key]??'—')}</strong></article>)}</div>
         {health?<div className="grid control-metrics">
           {health.sales_from && health.sales_count !== undefined && health.gross_sales_uzs !== undefined && <>
@@ -168,14 +180,30 @@ export function ControlConsole({client,lang,passwordChanged}:{client:SupabaseCli
       </dl>}
       {['users','businesses','subscriptions'].includes(section)&&
         <input type="search" aria-label={t[0]} placeholder={t[0]} value={search} disabled={busy} onChange={e=>{setSearch(e.target.value);setOffset(0);}}/>}
-      {section==='notifications'&&<form onSubmit={e=>{
-        e.preventDefault();const values=new FormData(e.currentTarget);
-        void change('publish',{title:values.get('title'),message:values.get('message'),kind:values.get('kind')});
+      {section==='notifications'&&<form onSubmit={async e=>{
+        e.preventDefault();
+        if(busy)return;
+        if(preview){
+          if(audience && window.confirm(noticeText[2]+' · '+noticeText[1]+' ('+audience+')?')){
+            review(false);await change('publish',draft);
+          }
+          return;
+        }
+        setBusy(true);count(undefined);
+        try{
+          const response=await client.rpc('control_platform',{p_area:'dashboard',p_search:'',p_offset:0});
+          if(!response.error&&Number.isSafeInteger(response.data?.users))count(response.data.users);
+          review(true);
+        }finally{setBusy(false)}
       }}>
-        <label>{t[13]}<input name="title" maxLength={120} required/></label>
-        <label>{t[14]}<textarea name="message" maxLength={2000} required/></label>
-        <select name="kind" aria-label={nav[selected]}>{['update','maintenance','subscription'].map((kind,i)=><option key={kind} value={kind}>{t[17+i]}</option>)}</select>
-        <button disabled={busy}>{t[15]}</button>
+        {preview?<article style={{overflowWrap:'anywhere'}}><strong>{draft.title}</strong><p>{draft.message}</p>
+          <small>{t[17+['update','maintenance','subscription'].indexOf(draft.kind)]} · {audience===undefined?noticeText[6]:noticeText[1]+' · '+audience}</small>
+          <button type="button" disabled={busy} onClick={()=>review(false)}>{noticeText[3]}</button></article>:<>
+        <label>{t[13]}<input value={draft.title} disabled={busy} onChange={e=>setDraft({...draft,title:e.target.value})} name="title" maxLength={120} required/></label>
+        <label>{t[14]}<textarea value={draft.message} disabled={busy} onChange={e=>setDraft({...draft,message:e.target.value})} name="message" maxLength={2000} required/></label>
+        <select value={draft.kind} disabled={busy} onChange={e=>setDraft({...draft,kind:e.target.value})} name="kind" aria-label={nav[selected]}>{['update','maintenance','subscription'].map((kind,i)=><option key={kind} value={kind}>{t[17+i]}</option>)}</select>
+        <button type="button" disabled={busy} onClick={()=>setDraft({title:'',message:'',kind:'update'})}>{noticeText[4]}</button></>}
+        <button disabled={busy||(preview&&!audience)}>{preview?t[15]:noticeText[0]}</button>
       </form>}
       {section==='promos'&&<form onSubmit={event=>{
         event.preventDefault();

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 
+const blocked=()=>!!document.querySelector('[data-update-blocked="true"],dialog[open],form[aria-busy="true"]');
 const copy = {
   uz: ['TOVARIX yangilanishi tayyor. Ishingizni saqlab, ilovani yangilang.', 'Yangilash'],
   ru: ['Обновление TOVARIX готово. Сохраните работу и обновите приложение.', 'Обновить'],
@@ -27,7 +28,7 @@ export function PWAUpdate({worker='/sw.js'}:{worker?:string}) {
       installing?.addEventListener('statechange', stateChanged);
     };
     const check = () => { if (document.visibilityState === 'visible') void registration?.update().catch(() => {}); };
-    const changed = () => { if (requested.current) location.reload(); };
+    const changed = () => { if (requested.current && !blocked()) location.reload(); else {setApplying(false);setWaiting(null);} };
     void navigator.serviceWorker.register(worker,{updateViaCache:'none'}).then(value => {
       if (!active) return;
       registration = value;
@@ -50,9 +51,11 @@ export function PWAUpdate({worker='/sw.js'}:{worker?:string}) {
   const text = copy[language === 'ru' || language === 'en' ? language : 'uz'];
   return <aside className="pwa-update" role="status"><span>{text[0]}</span>
     <button disabled={applying} onClick={() => {
+      if(blocked()){setWaiting(null);return;}
       requested.current = true;
       setApplying(true);
       waiting.postMessage({ type: 'SKIP_WAITING' });
     }}>{text[1]}</button>
+    <button disabled={applying} onClick={()=>setWaiting(null)}>{{uz:'Keyinroq',ru:'Позже',en:'Later'}[language]??'Later'}</button>
   </aside>;
 }

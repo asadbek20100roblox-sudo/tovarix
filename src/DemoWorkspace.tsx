@@ -1,3 +1,4 @@
+import {stockNotice} from './NoticeCenter';
 import { CartJump } from './CartJump';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { Barcode, ChevronRight, CircleAlert, CreditCard, Download, Moon, Package, Plus, ReceiptText, Search, ShoppingCart, Sun, Wallet } from 'lucide-react';
@@ -207,7 +208,7 @@ export function DemoWorkspace({ standalone = false,Studio }: {
       </select>
       <button type="button" className="icon-button" aria-label={t[25]} aria-pressed={dark} onClick={() => setDark(!dark)}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
     </div></div>
-    <AppNavigation desktop account="demo" pages={pages} tab={tab} go={change} lang={lang} online={false} profile="Aziza" role={t[19]} alerts={critical.map(p => p.name + ' · ' + p.quantity)} />
+    <AppNavigation desktop account="demo" pages={pages} tab={tab} go={change} lang={lang} online={false} profile="Aziza" role={t[19]} noticeScope="demo" alerts={critical.map(p=>stockNotice(lang,p,()=>{change(3);setQuery(p.name)}))} />
     <div className="demo-banner"><CircleAlert size={16} /><strong>{t[0]}</strong><span>{t[1]}</span></div>
     {status && <p className="success-note" role="status">{status}</p>}
     {error && <p role="alert">{error}</p>}

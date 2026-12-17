@@ -1,0 +1,52 @@
+:root{--tv-fast:100ms;--tv-micro:160ms;--tv-slide:280ms;--tv-long:420ms;--tv-ease:cubic-bezier(.22,1,.36,1);--tv-pad:16px;--tv-radius:18px;--tv-shadow:0 12px 40px #06173129;--tv-action:#1259bc;--tv-type:.875rem;--tv-layer:45}
+.dark{--tv-action:#8cc3ff}
+.bell-button b{position:absolute;right:-3px;top:-3px;padding:2px 5px;background:#ba3821;color:white;border-radius:20px;font-size:11px}
+dialog.smart-sheet{padding:0;border:0;position:fixed;inset:auto 0 0;margin:0;width:100%;max-width:100%;height:88dvh;max-height:88dvh;border-radius:22px 22px 0 0;background:var(--card,#fff);color:var(--text,#14243a);box-shadow:var(--tv-shadow);overflow:hidden;text-align:left;white-space:normal}
+.smart-sheet::backdrop{background:#08162c88}
+body:has(.smart-sheet[open]){overflow:hidden}
+.smart-panel{display:flex;flex-direction:column;height:100%;box-sizing:border-box;padding-bottom:env(safe-area-inset-bottom);font-size:var(--tv-type)}
+.smart-panel header,.smart-tabs,.smart-tools{display:flex;align-items:center;padding:0 12px;gap:4px;flex-wrap:wrap}
+.smart-panel header{touch-action:none;padding-top:15px;position:relative}
+.smart-panel header:before{content:'';position:absolute;top:7px;left:calc(50% - 18px);width:36px;height:4px;border-radius:4px;background:#93a4ba}
+.smart-panel h2{margin:0 auto 0 0;font-size:1.13rem;color:inherit}
+.smart-panel button{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:44px;min-width:36px;padding:4px 7px;border:0;background:none;color:inherit;font-size:.8rem;box-shadow:none}
+.smart-panel button[aria-pressed=true],.smart-panel button.smart-undo{background:var(--tv-action);color:var(--card,#fff);border-radius:12px}
+.smart-tabs button{flex:auto;min-height:38px}
+.smart-tools{justify-content:space-between;color:var(--tv-action)}
+.smart-list{flex:1;overflow:auto;overscroll-behavior:contain;background:var(--surface);padding:0 12px 20px}
+.smart-list h3{font-size:.8rem;margin:16px 4px 8px}
+.smart-list label{display:flex;gap:10px;align-items:center;min-height:48px}
+.smart-list input{width:20px}
+.smart-event{display:grid;grid-template-columns:22px minmax(0,1fr) 36px;align-items:start;gap:8px;padding:14px 6px 2px 12px;background:var(--card,#fff);margin-bottom:8px;border-radius:var(--tv-radius);line-height:1.5;overflow-wrap:anywhere}
+.smart-event[data-new=true]{box-shadow:inset 3px 0 var(--tv-action)}
+.smart-event small,.smart-event span,.smart-event strong{display:block;color:inherit}
+.smart-event small{opacity:.8;font-size:.73rem}
+.smart-event strong{margin-top:5px}
+.smart-event svg,.smart-event div button{color:var(--tv-action)}
+.smart-undo{margin:6px 12px}
+.smart-news,.smart-card{border-radius:var(--tv-radius);padding:var(--tv-pad);background:var(--card,#fff);margin-block:12px;box-shadow:var(--tv-shadow);overflow-wrap:anywhere}
+.smart-news summary,.smart-card summary{cursor:pointer;font-weight:650;padding-block:8px}
+.smart-card progress{width:100%;accent-color:var(--tv-action)}
+.smart-card input,.smart-card select{max-width:100%;min-width:0}
+.smart-card label{display:grid;gap:4px;margin-block:8px}
+.smart-card form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:8px;align-items:end}
+.smart-panel button:focus-visible,.smart-news button:focus-visible,.plan-track:focus-visible{outline:3px solid var(--tv-action);outline-offset:-3px}
+@keyframes tv-slide{from{transform:translateY(28px);opacity:0}}
+@keyframes tv-right{from{transform:translateX(56px);opacity:0}}
+@media(min-width:768px){
+ dialog.smart-sheet{width:440px;inset:0 0 0 auto;height:100dvh;max-height:100dvh;border-radius:20px 0 0 20px}
+ .smart-panel header:before{display:none}
+}
+@media(min-width:1100px){
+ .plan-carousel .plan-track{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible}
+ .plan-carousel .plan-track:before,.plan-carousel .plan-track:after,.plan-carousel .plan-controls{display:none}
+ .plan-track dl>div{flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:no-preference){
+ .smart-sheet[open],.smart-undo,.smart-news[open]>*:not(summary){animation:tv-slide var(--tv-slide) var(--tv-ease)}
+ @media(min-width:768px){.smart-sheet[open]{animation-name:tv-right}}
+ .smart-panel button,.plan-carousel button,.smart-card button,.smart-tabs button{transition:transform var(--tv-fast) var(--tv-ease),background-color var(--tv-micro)}
+ .smart-panel button:active,.smart-card button:active,.plan-carousel button:active{transform:scale(.97)}
+ .plan-track>article{transition:box-shadow var(--tv-slide),opacity var(--tv-slide)}
+ .smart-card progress::-webkit-progress-value{transition:width var(--tv-slide) var(--tv-ease)}
+}
