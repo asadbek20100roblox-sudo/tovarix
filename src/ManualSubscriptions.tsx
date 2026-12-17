@@ -77,6 +77,7 @@ export function ManualSubscriptions({ client, lang, business, activePlan, trial,
     const plan = String(fields.get('plan'));
     const months = Number(fields.get('months'));
     const code = String(fields.get('promo') ?? '').trim().toUpperCase();
+    if(!window.confirm([t.create,plan,months+' '+t.month].join(' · ')))return;
     if (pending.current?.plan !== plan || pending.current.months !== months || pending.current.code !== code) {
       pending.current = { plan, months, code, key: crypto.randomUUID() };
     }
@@ -122,6 +123,7 @@ export function ManualSubscriptions({ client, lang, business, activePlan, trial,
         {!business && index < 4 && <form onSubmit={event => {
           event.preventDefault();
           const detail = new FormData(event.currentTarget).get('reference');
+          if(!window.confirm([t.actions[index+1],row.business_id,row.plan,row.amount_uzs+' UZS'].join(' · ')))return;
           void call({ p_action: next, p_id: row.id, ...(detail ? { p_detail: String(detail) } : {}) });
         }}>
           {next === 'PAYMENT_VERIFIED' && <label>{t.ref}<input name="reference" required minLength={4} maxLength={120} /></label>}

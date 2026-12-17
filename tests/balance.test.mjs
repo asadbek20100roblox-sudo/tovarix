@@ -55,7 +55,16 @@ test('wallet upgrade, receipt replay, plan credit, refund, consent and tenant is
  await run('change',{plan:'PRO'});assert.equal((await run('cancel')).cash,refund.cash);
  await run('bonus',{amount:20000});
  await as(1);await run('request',{amount:25000});
- const annual=await buy('START');const bought=await call(annual);
+ await assert.rejects(one('select public.balance_requests()'),/permission denied/);
+ await as(2);
+ const inbox=async()=>(await one('select public.balance_requests() r')).r;
+ const topup=(await inbox())[0].request;
+ await assert.rejects(run('credit',{amount:2,reference:'ref-02',topup}),/invalid topup/);
+ const paid=await intent('credit',{amount:25000,reference:'ref-02',topup});
+ await call(paid);assert.equal((await inbox()).length,0);
+ await run('reverse',{original:paid.request});
+ await as(1);
+ const bought=await call(await buy('START'));
  assert.equal(bought.bonus,0);assert.equal(bought.cash,refund.cash-19000);
  await run('auto_on',{amount:39000});await run('auto_off');
  assert.equal((await call()).renew,null);

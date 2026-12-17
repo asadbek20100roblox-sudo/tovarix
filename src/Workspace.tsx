@@ -1,3 +1,4 @@
+import {Balance,walletEnabled} from './Balance';
 import {ShopPreset,readPreset,rememberPreset,serverType,presetUnits} from './ShopPreset';
 import {Markup,QuantityDialog,Tender} from './RetailPOS';
 import {fractionalUnits} from './capabilities';
@@ -1042,7 +1043,9 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
     window.scrollTo(0, 0);
   }
   const unsafeUpdate=busy||!!receipt||!!selected.length||syncState==='syncing'||!!pending.length||!queueReady;
-  const expiry=billing?.paid_until||billing?.trial_until;
+  const paidActive=Boolean(billing?.paid_until&&Date.parse(billing.paid_until)>Date.now());
+  const trialActive=Boolean(billing?.trial_until&&Date.parse(billing.trial_until)>Date.now());
+  const expiry=paidActive?billing?.paid_until:billing?.trial_until;
   const activeTab=access(tab)==='hidden'?0:tab;
   const posText = {
     uz: ['Sevimlilar', 'Sevimli mahsulot', 'Mahsulot topilmadi', 'Savdo serverda tasdiqlandi', 'Barcha toifalar', 'Mahsulotni tahrirlash', 'Mahsulot o‘zgargan. Yangilab, qayta urinib ko‘ring.'],
@@ -1443,11 +1446,17 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
         11:owner&&extendedRetail&&<TelegramSettings {...{client,lang,business}}/>,
         13:<><ReleaseNews history {...{lang,user}}/><button onClick={()=>change(13)}>{pages[13]}</button></>
       }}>
-      <ManualSubscriptions key={business} {...{ client, lang, business }} showPlans={activeTab === 5} activePlan={billing?.plan} trial={Boolean(billing?.trial_until && Date.parse(billing.trial_until) > Date.now())}/>
-      {billing && <section>
+      {owner&&walletEnabled&&<Balance key={'wallet'+business} client={client} lang={lang} business={business} refresh={()=>reload(n=>n+1)}/>}
+      {owner&&billing&&<section className="balance-panel">
+        <small>{{uz:'Joriy tarif',ru:'Текущий тариф',en:'Current plan'}[lang]}</small>
         <h2>{billing.plan}</h2>
-        {billing.paid_until && <p>{new Date(billing.paid_until).toLocaleDateString(lang)}</p>}
-        {billing.trial_started_at && billing.trial_until && <p>
+        {billing.paid_until&&<p>{{uz:'To‘langan muddat',ru:'Оплачено до',en:'Paid until'}[lang]} · {new Date(billing.paid_until).toLocaleString(lang,{timeZone:'Asia/Tashkent'})}</p>}
+        {trialActive&&billing.trial_until&&<p>Trial · {new Date(billing.trial_until).toLocaleString(lang,{timeZone:'Asia/Tashkent'})}</p>}
+        {!walletEnabled&&<small>{{uz:'Balans hozircha mavjud emas. Tarif uchun ariza yuboring.',ru:'Баланс пока недоступен. Для подключения тарифа отправьте заявку.',en:'Balance is unavailable. Submit a plan request below.'}[lang]}</small>}
+      </section>}
+      <ManualSubscriptions key={business} {...{ client, lang, business }} showPlans={activeTab === 5} activePlan={billing?.plan} trial={trialActive&&!paidActive}/>
+      {billing && <section>
+        {trialActive && billing.trial_started_at && billing.trial_until && <p>
           {new Date(billing.trial_started_at).toLocaleDateString(lang)} → {new Date(billing.trial_until).toLocaleDateString(lang)}
           {' · '}{Math.max(0,Math.ceil((new Date(billing.trial_until).getTime()-Date.now())/86400000))}
           {' '}{lang === 'ru' ? 'дней trial осталось' : lang === 'uz' ? 'sinov kuni qoldi' : 'trial days remaining'}

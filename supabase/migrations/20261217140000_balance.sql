@@ -49,8 +49,16 @@ begin
      or (w.frozen is not null and new.trial_until>now()) then raise exception 'managed subscription'; end if;
  elsif old.paid_until>now() and old.plan<>'FREE' and new.paid_until>now() and
    (new.plan<>old.plan or new.paid_until<old.paid_until) then
-   raise exception 'use balance plan change';
+   if old.plan=new.plan then
+     new.paid_until:=old.paid_until;
+   elsif new.plan<>'FREE' then
+     -- Legacy manual activation supplies a fresh end date, not the old credit.
+     new.paid_until:=(case when new.paid_until=old.paid_until then now() else new.paid_until end)
+       + (old.paid_until-now())*(select a.monthly_uzs::numeric/n.monthly_uzs
+          from public.plan_catalog a,public.plan_catalog n where a.id=old.plan and n.id=new.plan);
+   end if;
  end if;
+ if new.paid_until>now() and new.plan<>'FREE' then new.trial_until:=null;end if;
  return new;
 end $$;
 create trigger protect_subscription before update of plan,paid_until,trial_until on public.subscriptions
@@ -103,7 +111,7 @@ begin
  end if;
  if op<>'quote' then
    req:=(d->>'request')::uuid;
-   if req is null or d->'confirmed' is distinct from 'true'::jsonb then raise exception 'confirmation required';end if;
+   if req is null or (d->'confirmed' is distinct from 'true'::jsonb and d->'preview' is distinct from 'true'::jsonb) then raise exception 'confirmation required';end if;
    select * into prior from commerce_private.wallet_log where business_id=b and request=req;
    if found then
      if prior.actor<>who or prior.payload<>d then raise exception 'request mismatch';end if;
@@ -118,6 +126,11 @@ begin
  if op='buy' then
    at_time:=(d->'offer'->>'at')::timestamptz;
    if at_time is null or at_time not between stamp-interval '60 seconds' and stamp then raise exception 'expired quote';end if;
+ end if;
+ if op in ('cancel','change','freeze','resume','grant','gift','extend','trial','end_trial') and d?'asOf' then
+   at_time:=(d->>'asOf')::timestamptz;
+   if at_time is null or at_time not between stamp-interval '60 seconds' and stamp then raise exception 'expired quote';end if;
+   stamp:=at_time;
  end if;
  if op='renew' then
    if w.consent is distinct from own or w.renew_plan is distinct from s.plan or w.frozen is not null
@@ -143,7 +156,7 @@ begin
    -- Preserve non-wallet entitlements as time, never convert a gift to cash.
    if active and target=s.plan then
      credit_cash:=0;credit_bonus:=0;
-   elsif active and w.paid_cash+w.paid_bonus=0 then
+   elsif active and (fraction is null or w.paid_cash+w.paid_bonus=0) then
      remaining:=remaining*(select old.monthly_uzs::numeric/n.monthly_uzs from public.plan_catalog old,public.plan_catalog n where old.id=s.plan and n.id=target);
    else remaining:=interval '0';end if;
    use_bonus:=least(w.bonus+credit_bonus,cost);
@@ -154,7 +167,7 @@ begin
    if op='quote' then return offer;end if;
    if op='buy' and d->'offer' is distinct from offer then raise exception 'stale quote';end if;
    -- Blended residual value for a same-plan extension. Gifts have zero basis.
-   if active and target=s.plan and w.paid_cash+w.paid_bonus>0 and fraction is not null then
+   if active and target=s.plan and fraction is not null then
      w.paid_cash:=floor(w.paid_cash*fraction)+cost-use_bonus;
      w.paid_bonus:=floor(w.paid_bonus*fraction)+use_bonus;
    else w.paid_cash:=cost-use_bonus;w.paid_bonus:=use_bonus;end if;
@@ -165,6 +178,9 @@ begin
    if amount not between 1 and 1000000000000 then raise exception 'invalid amount';end if;
    if op='credit' then
      if length(btrim(coalesce(d->>'reference',''))) not between 4 and 80 then raise exception 'reference required';end if;
+     if d->>'topup' is not null and not exists(select from commerce_private.wallet_log l where
+       l.business_id=b and l.kind='request' and l.request::text=d->>'topup' and (l.payload->>'amount')::bigint=amount)
+       then raise exception 'invalid topup request';end if;
      delta:=amount;
    elsif op='bonus' then extra:=amount;
    elsif exists(select from commerce_private.wallet_log where business_id=b and kind='request' and posted>stamp-interval '1 minute') then raise exception 'rate limit';end if;
@@ -280,3 +296,20 @@ begin
     limit 26 offset greatest(0,least(coalesce(p_offset,0),10000))
   ) q),'[]'::jsonb);
 end $$;
+
+create unique index wallet_request_settled on commerce_private.wallet_log(business_id,(payload->>'topup'))
+ where kind='credit' and payload->>'topup' is not null;
+create function public.balance_requests(p_before bigint default null) returns jsonb
+language plpgsql security definer set search_path='' as $$
+begin
+ if not commerce_private.is_super_admin() then raise exception 'permission denied' using errcode='42501';end if;
+ return coalesce((select jsonb_agg(to_jsonb(x) order by x.id desc) from (
+   select l.id,l.business_id,b.name,l.request,l.posted,l.payload->>'amount' as amount
+   from commerce_private.wallet_log l join public.businesses b on b.id=l.business_id
+   where l.kind='request' and (p_before is null or l.id<p_before)
+    and not exists(select from commerce_private.wallet_log c where c.business_id=l.business_id
+      and c.kind='credit' and c.payload->>'topup'=l.request::text)
+   order by l.id desc limit 25) x),'[]'::jsonb);
+end $$;
+revoke all on function public.balance_requests(bigint) from public,anon,authenticated;
+grant execute on function public.balance_requests(bigint) to authenticated;

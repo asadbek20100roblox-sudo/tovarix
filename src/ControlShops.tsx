@@ -1,3 +1,4 @@
+import {Balance,walletEnabled} from './Balance';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -9,7 +10,7 @@ const messages = {
   en: { add: '+ New shop', close: 'Close', name: 'Shop name', owner: 'Owner name', phone: 'Phone', email: 'Email', address: 'Address (optional)', plan: 'Plan', trial: '30-day trial', create: 'Save and invite', search: 'Shop, owner, phone or email', all: 'All statuses', pending: 'Invitation pending', expired: 'Invitation expired', setup: 'Password setup pending', active: 'Active', sent: 'Invitation sent', existing: 'Previously connected', failed: 'Email not sent', sending: 'Sending', details: 'Shop details', resend: 'Resend invitation', date: 'Connection date', ends: 'Trial ends', prev: 'Previous', next: 'Next', empty: 'No shops found', phoneHelp: 'Invitations go by email. The phone is for contact.', unavailable: 'The operation did not complete. Check the status and retry.', duplicate: 'That phone number or email is already in use.', retry: 'Resend is limited. Wait at least one minute.', fields: 'Check the fields, including the +998 phone number.', access: 'An administrator session is required.', delivery: 'Email was not sent. The shop request was saved.' },
 } as const;
 type Shop = {
-  id: string; name: string; owner_name: string | null; phone: string | null; email: string; address: string | null;
+  business_id?:string; id: string; name: string; owner_name: string | null; phone: string | null; email: string; address: string | null;
   status: 'pending' | 'expired' | 'setup' | 'active'; delivery: 'sending' | 'sent' | 'failed' | 'existing'; trial: boolean;
   plan: string; created_at: string | null; activated_at: string | null; trial_until: string | null; expires_at: string | null;
 };
@@ -85,7 +86,7 @@ export function ControlShops({client,lang}:{client:SupabaseClient;lang:Language}
     {error&&<p role="alert">{t[error]}</p>}
     {notice&&<p role="status">{t[notice]}</p>}
     <div className="shop-fields">
-      <input type="search" aria-label={t.search} placeholder={t.search} maxLength={100} value={search}
+      <input type="search" aria-label={t.search} placeholder={walletEnabled?'ID · '+t.search:t.search} maxLength={100} value={search}
         onChange={event=>{setSearch(event.target.value);setOffset(0);}}/>
       <select aria-label={t.all} value={status} onChange={event=>{setStatus(event.target.value as typeof status);setOffset(0);}}>
         {filters.map(value=><option value={value} key={value}>{t[value]}</option>)}
@@ -97,6 +98,8 @@ export function ControlShops({client,lang}:{client:SupabaseClient;lang:Language}
         <small>{t[shop.status]} · {t[shop.delivery]}</small>
         <small>{shop.owner_name} · {shop.phone??'—'}</small>
         <button aria-expanded={details===shop.id} onClick={()=>setDetails(value=>value===shop.id?undefined:shop.id)}>{t.details}</button>
+        {details===shop.id&&shop.business_id&&<><small>ID · {shop.business_id}</small>
+          {walletEnabled&&<Balance key={shop.business_id} business={shop.business_id} admin client={client} lang={lang} refresh={refresh}/>}</>}
         {details===shop.id&&<dl><dt>{t.email}</dt><dd>{shop.email}</dd><dt>{t.address}</dt><dd>{shop.address??'—'}</dd>
           <dt>{t.date}</dt><dd>{date(shop.activated_at ?? (shop.status==='active'?shop.created_at:null))}</dd>
           {shop.trial_until&&<><dt>{t.ends}</dt><dd>{date(shop.trial_until)}</dd></>}

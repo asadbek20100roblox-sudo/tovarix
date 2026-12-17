@@ -1,0 +1,13 @@
+.balance-panel{min-width:0;max-width:100%;overflow-wrap:anywhere;padding:14px;border:1px solid var(--border,#899ab955);border-radius:16px;margin-block:12px}
+.balance-panel :is(fieldset,form,label,.balance-entry,.balance-review){display:grid;gap:10px;min-width:0;grid-template-columns:minmax(0,1fr);border:0;padding:6px 0}
+.balance-panel :is(input:not([type=checkbox]),select,button){max-width:100%;min-width:0;min-height:44px;white-space:normal}
+.balance-panel small{display:block}
+.balance-grid{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));margin-block:12px}
+.balance-grid div,.balance-panel .balance-review{background:#3882eb16;padding:12px;border-radius:12px}
+.balance-grid strong{display:block;margin-top:6px;font-variant-numeric:tabular-nums}
+.balance-panel .balance-entry{border-top:1px solid #8291ad55;padding-block:12px}
+@media(prefers-reduced-motion:no-preference){
+.balance-panel button{transition:transform var(--tv-micro,120ms) var(--tv-ease,ease)}
+.balance-panel button:active{transform:scale(.98)}
+.balance-review{animation:tv-slide var(--tv-slide,240ms) var(--tv-ease,ease)}
+}

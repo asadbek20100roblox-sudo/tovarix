@@ -1,3 +1,4 @@
+import {Balance,TopupInbox,walletEnabled} from './Balance';
 import { useEffect, useRef, useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -149,6 +150,7 @@ export function ControlConsole({client,lang,passwordChanged}:{client:SupabaseCli
       <h2>{nav[selected]}</h2>
       {error&&<p role="alert">{t[5]}</p>}
       {hasRpc&&result===undefined&&!error&&<div className="loading-skeleton" role="status" aria-label={t[4]}/>}
+      {section==='payments'&&walletEnabled&&<TopupInbox client={client} lang={lang}/>}
       {(section==='payments'||section==='settings')&&<ManualSubscriptions client={client} lang={lang}/>}
       {section==='settings'&&<ControlPassword client={client} lang={lang} changed={passwordChanged}/>}
       {section==='support'&&<SupportDesk client={client} lang={lang}/>}
@@ -156,7 +158,7 @@ export function ControlConsole({client,lang,passwordChanged}:{client:SupabaseCli
       {section==='shops'&&<ControlShops client={client} lang={lang}/>}
       {section==='privacy'&&<ControlPrivacy client={client} lang={lang}/>}
       {section==='dashboard'&&result!=null&&<>
-        <details><summary>{noticeText[5]} · CONTROL 1.0.1 · #17</summary>
+        <details><summary>{noticeText[5]} · CONTROL 1.0.2 · #18</summary>
           <p>Supabase RPC · {health?dateTime.format(new Date(health.observed_at)):healthText[3]}</p>
           <p>Service Worker · {navigator.serviceWorker?.controller?'✓':'—'}</p>
         </details>
@@ -237,11 +239,19 @@ export function ControlConsole({client,lang,passwordChanged}:{client:SupabaseCli
           <small>{row.business_type} · {row.id}</small>
           <small>{t[20]} {row.branches} · {t[21]} {row.employees} · {t[22]} {row.products}</small>
           {row.paid_until&&<time>{new Date(String(row.paid_until)).toLocaleDateString(lang)}</time>}
-          {section==='subscriptions'&&<form onSubmit={e=>{
+          {section==='subscriptions'&&walletEnabled&&<details><summary>{{uz:'Balans va obuna',ru:'Баланс и подписка',en:'Balance and subscription'}[lang]}</summary>
+            <Balance admin business={String(row.id)} client={client} lang={lang}/></details>}
+          {section==='subscriptions'&&!walletEnabled&&<form onSubmit={e=>{
             e.preventDefault();const values=new FormData(e.currentTarget);
             const action=(e.nativeEvent as SubmitEvent).submitter?.getAttribute('value')??'grant-plan';
             const until=String(values.get('until')||'');
-            if(window.confirm(row.name+'?'))void change(action,{id:row.id,reason:values.get('reason'),plan:values.get('plan'),until:until?until+'T23:59:00+05:00':null});
+            if(action==='grant-plan'&&(!until||Date.parse(until+'T23:59:00+05:00')<=Date.now())){setError(true);return}
+            if(action==='grant-plan'&&row.paid_until&&Date.parse(String(row.paid_until))>Date.now()&&
+             (row.plan!==values.get('plan')||Date.parse(until+'T23:59:00+05:00')<Date.parse(String(row.paid_until)))){
+              window.alert({uz:'To‘langan muddatni qisqartirib bo‘lmaydi',ru:'Нельзя сокращать оплаченный срок или менять активный тариф без перерасчёта',en:'Cannot shorten a paid term or change an active plan without proration'}[lang]);return;
+            }
+            const label=action==='grant-plan'?t[10]+' · '+values.get('plan')+' · '+until:action==='cancel-plan'?t[11]:t[12];
+            if(window.confirm([row.name,row.id,label,values.get('reason')].join('\n')))void change(action,{id:row.id,reason:values.get('reason'),plan:values.get('plan'),until:until?until+'T23:59:00+05:00':null});
           }}>
             <label>{t[6]}<input name="reason" minLength={4} maxLength={300} required/></label>
             <select name="plan" aria-label={nav[selected]}>{plans.filter(plan=>plan.id!=='FREE').map(plan=><option key={plan.id}>{plan.id}</option>)}</select>
