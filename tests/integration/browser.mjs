@@ -49,6 +49,8 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
       await page.setViewportSize({width:390,height:844});
     };
     await noOverflow('overview');
+    assert.equal(await page.locator('.brand-strip').count(),0);
+    assert.equal(await page.locator('.app-bar').count(),1);
     for(const [width,height] of [[320,390],[360,800],[384,832],[390,844],[412,915],[768,1024]]){
       await page.setViewportSize({width,height});
       await page.locator('.app-bar .menu-button').click();
@@ -170,9 +172,12 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     await page.getByRole('heading', {name:'Let’s grow your business together.'}).waitFor();
     await menuTab('Settings');
     await noOverflow('settings');
+    await page.locator('[data-setting="10"]').click();
     await page.locator('summary').filter({hasText:'Hardware'}).click();
     await page.getByRole('combobox',{name:'mm',exact:true}).selectOption('58');
     assert.equal(await page.getByRole('combobox',{name:'mm',exact:true}).inputValue(),'58');
+    await page.locator('.settings-back').click();
+    await page.locator('[data-setting="5"]').click();
     const subscriptions = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Subscription requests' }) });
     await subscriptions.getByRole('button', { name: 'Submit request' }).click();
     await subscriptions.getByText(/UZS · Pending/).waitFor();
@@ -445,11 +450,15 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Overflow at '+width);
     }
     assert.deepEqual(exceptions,[],'No uncaught browser exceptions');
+    await page.locator('.desktop-navigation .navigation-settings').click();
+    await page.locator('[data-setting="3"]').click();
     for(const lang of ['uz','ru','en']) {
       await page.getByRole('combobox',{name:'Language'}).selectOption(lang);
       assert.equal(await page.locator('html').getAttribute('lang'),lang);
     }
     await screenshot('beta-shift-reconciled');
+    await page.locator('.settings-back').click();
+    await page.locator('[data-setting="2"]').click();
     await page.getByRole('button',{name:'Dark theme',exact:true}).click();
     await page.locator('.workspace.dark').waitFor();
     for(const width of [320,390,768,1440]) {
@@ -457,9 +466,10 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Dark overflow at '+width);
     }
     await screenshot('beta-shift-dark');
-    await page.getByRole('button',{name:'Dark theme',exact:true}).click();
+    await page.getByRole('button',{name:'Light theme',exact:true}).click();
     await page.locator('.workspace.light').waitFor();
-    await page.locator('.desktop-navigation .navigation-settings').click();
+    await page.locator('.settings-back').click();
+    await page.locator('[data-setting="5"]').click();
     const carousel = page.getByRole('region', {name:'Plans', exact:true});
     const track = carousel.locator('.plan-track');
     const current = carousel.locator('.plan-dot[aria-current]');

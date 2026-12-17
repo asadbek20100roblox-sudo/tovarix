@@ -42,6 +42,8 @@ test('real local Auth requires email confirmation, refreshes sessions, recovers 
   const updated=page.waitForResponse(response=>response.url().endsWith('/auth/v1/user')&&response.request().method()==='PUT');
   await page.getByRole('button',{name:'Save new password',exact:true}).click();
   assert.equal((await updated).status(),200);
+  await page.locator('.menu-button').click();
+  await page.locator('.menu-drawer .navigation-settings').click();
   await page.getByRole('button',{name:'Sign out',exact:true}).waitFor();
   await client.auth.signOut();
   assert.ok((await client.auth.signInWithPassword({email,password})).error);

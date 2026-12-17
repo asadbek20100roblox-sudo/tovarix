@@ -1,3 +1,8 @@
+import {Markup,QuantityDialog,Tender} from './RetailPOS';
+import {fractionalUnits} from './capabilities';
+import {units} from './units';
+import {SettingsHub,useAppearance,type Preferences} from './SettingsHub';
+import {unitName,searchKey} from './units';
 import {smartPlanning} from './capabilities';
 import {SmartPlanning,type DraftLine} from './SmartPlanning';
 import type {Notice} from './NoticeCenter';
@@ -119,6 +124,7 @@ export function Workspace({ client }: { client: SupabaseClient }) {
     return value === 'ru' || value === 'en' ? value : 'uz';
   });
   const [dark, setDark] = useState(() => localStorage.getItem('tovarix.theme') === 'dark');
+  useAppearance(setDark);
   const [status, setStatus] = useState('');
   const [setup, setSetup] = useState<{ uid:string; failed:boolean }>();
   const [setupRetry,setSetupRetry]=useState(0);
@@ -164,8 +170,7 @@ export function Workspace({ client }: { client: SupabaseClient }) {
     localStorage.setItem('tovarix.theme', dark ? 'dark' : 'light');
   }, [lang, dark]);
 
-  return <main className={'workspace ' + (dark ? 'dark' : 'light')}>
-    <header className="brand-strip"><Brand />
+  const strip=<header className="brand-strip"><Brand />
       <div className="controls">
         <select aria-label="Language" value={lang} onChange={e => setLang(e.target.value as Language)}>
           {Object.entries(languageNames).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
@@ -176,7 +181,12 @@ export function Workspace({ client }: { client: SupabaseClient }) {
           if (error) setStatus(error.message);
         }}><LogOut size={17} /></button>}
       </div>
-    </header>
+    </header>;
+  const prefs:Preferences={dark,theme:setDark,language:setLang,email:session?.user.email,phone:session?.user.phone,logout:async()=>{
+    const {error}=await client.auth.signOut({scope:'local'});if(error)setStatus(error.message);
+  }};
+  return <main className={'workspace ' + (dark ? 'dark' : 'light')}>
+    {(!session||recovering||new URLSearchParams(location.search).get('mode')==='platform')&&strip}
     {status && <p role="status">{status}</p>}
     {session === undefined && <div className="loading-skeleton" aria-busy="true" /> }
     {session === null && !recovering && <>
@@ -190,11 +200,11 @@ export function Workspace({ client }: { client: SupabaseClient }) {
         ? setup?.uid===uid && setup?.failed
           ? <button onClick={()=>{setSetup(undefined);setSetupRetry(value=>value+1);}}>{resumeSetup}</button>
           : <div className="loading-skeleton" aria-busy="true"/>
-        : <BusinessPicker key={session.user.id} client={client} user={session.user.id} profile={typeof session.user.user_metadata.full_name === 'string' && session.user.user_metadata.full_name.trim() || session.user.email || session.user.id} lang={lang} />)}
+        : <BusinessPicker prefs={prefs} strip={strip} key={session.user.id} client={client} user={session.user.id} profile={typeof session.user.user_metadata.full_name === 'string' && session.user.user_metadata.full_name.trim() || session.user.email || session.user.id} lang={lang} />)}
   </main>;
 }
 
-function BusinessPicker({ client, user, lang, profile }: { client: SupabaseClient; user: string; lang: Language; profile: string }) {
+function BusinessPicker({ client, user, lang, profile,prefs,strip }: {prefs:Preferences;strip:React.ReactNode; client: SupabaseClient; user: string; lang: Language; profile: string }) {
   const picker=useRef<HTMLDialogElement>(null);
   const creating = useRef(false);
   const [createBusy, setCreateBusy] = useState(false);
@@ -335,19 +345,19 @@ function BusinessPicker({ client, user, lang, profile }: { client: SupabaseClien
       <button disabled={createBusy} aria-busy={createBusy}>{t[27]}</button>
     </form></details>
   </>;
-  if(!business||!store) return choices;
+  if(!business||!store) return <>{strip}{choices}</>;
   return <>
     <dialog className="notice-dialog business-dialog" ref={picker} aria-label={businessLabel[lang]}>
       <header className="notice-title"><h2>{businessLabel[lang]}</h2>
         <button className="icon-button" onClick={()=>picker.current?.close()} aria-label={lang==='uz'?'Yopish':lang==='ru'?'Закрыть':'Close'}>×</button></header>
       {choices}
     </dialog>
-    {business && store && <Operations showBusiness={()=>picker.current?.showModal()} key={business + store} {...{ client, user, business, store, stores, lang, refresh, businessName: businesses.find(item=>item.id===business)?.name ?? '', profile: membership?.business === business && membership.name || profile, role, owner }} member={membership?.business===business ? membership : null} />}
+    {business && store && <Operations prefs={prefs} showBusiness={()=>picker.current?.showModal()} key={business + store} {...{ client, user, business, store, stores, lang, refresh, businessName: businesses.find(item=>item.id===business)?.name ?? '', profile: membership?.business === business && membership.name || profile, role, owner }} member={membership?.business===business ? membership : null} />}
   </>;
 }
 
-function Operations({ showBusiness, client, user, business, store, stores, lang, refresh, businessName, profile, role, owner, member }: {
-  showBusiness:()=>void; client: SupabaseClient; user: string; business: string; store: string; stores: Named[];
+function Operations({ prefs, showBusiness, client, user, business, store, stores, lang, refresh, businessName, profile, role, owner, member }: {
+  prefs:Preferences;showBusiness:()=>void; client: SupabaseClient; user: string; business: string; store: string; stores: Named[];
   businessName: string; profile: string; role?: string; owner: boolean; member: {permissions:string[];scoped:boolean}|null;
   lang: Language; refresh: (update: (n: number) => number) => void;
 }) {
@@ -466,6 +476,10 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
   },[business,client,revision,tab,allowBalances]);
   const customerMatches=(c:Contact)=>customerMatch(c.name,allowBalances&&balances?balances[c.id]??'0':undefined,customerFilters);
   const [catalogPage, setCatalogPage] = useState(0);
+  const [productDraft,draftProduct]=useState({name:'',unit:'dona',price:'',cost:''});
+  const productForm=useRef<HTMLFormElement>(null);
+  const [weigh,measure]=useState<Product>();
+  const [tender,receive]=useState('');
   const [barcode, setBarcode] = useState('');
   const [cart, setCart] = useState<Record<string, number>>({});
   const heldKey = 'tovarix.cache.' + scope + '.held-cart';
@@ -718,11 +732,11 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
   const categories = [...new Set(snapshot.products.map(p => p.attributes?.category)
     .filter((value): value is string => typeof value === 'string' && Boolean(value)))].sort((a, b) => a.localeCompare(b, lang));
   const activeCategory = categories.includes(category) ? category : '';
-  const term = query.trim().toLowerCase();
+  const term = searchKey(query.trim());
   const canAudit=owner || Boolean(member?.permissions.includes('audit') && !member.scoped);
   const minimumLabel={uz:'Minimal qoldiq',ru:'Минимальный остаток',en:'Minimum stock'}[lang];
   const matchingProducts = snapshot.products.filter(p => (tab!==2||productMatch(p,quantity(p.id),productFilters)) && (tab !== 3 || !lowOnly || quantity(p.id) <= stockFloor(p.attributes?.minimum)) &&
-    (p.name + ' ' + p.barcode+' '+(p.alias??'')).toLowerCase().includes(term)
+    searchKey([p.name,p.barcode,p.alias,p.attributes?.category,p.attributes?.sku].join(' ')).includes(term)
     && (tab !== 1 || !favoritesOnly || favorites.includes(p.id))
     && (!activeCategory || p.attributes?.category === activeCategory));
   if(tab===2&&productFilters.sort){
@@ -764,10 +778,12 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
     return { date: day, value: sales.filter(s => new Date(s.created_at) >= day && new Date(s.created_at) < end).reduce((sum, s) => sum + s.total, 0) };
   });
 
-  const isWeighted = (p: Product) => p.attributes?.unit?.trim().toLowerCase() === 'kg';
+  const isWeighted=(p:Product)=>unitName(p.attributes?.unit)==='kg'||(fractionalUnits&&units.some(u=>u.digits&&u.id===unitName(p.attributes?.unit)));
+  const shortPaid=!!tender&&total!==null&&Number(tender)<total-card-(onAccount?creditTender:0);
   function add(id: string) {
     const product = snapshot.products.find(p => p.id === id);
     if (!product) return;
+    if(isWeighted(product)&&product.price>0){setScanning(false);measure(product);return}
     const limit = isWeighted(product) ? quantity(id) : Math.floor(quantity(id));
     setCart(old => ({ ...old, [id]: Math.min(limit, Math.round(((old[id] || 0) + 1) * 1000) / 1000) }));
   }
@@ -956,7 +972,7 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
   }
 
   function clearCart() {
-    setCart({}); setDiscount(0); setCard(0); setOnAccount(false); setDebtor(''); setDue(''); setCreditTender(0);
+    receive('');setCart({}); setDiscount(0); setCard(0); setOnAccount(false); setDebtor(''); setDue(''); setCreditTender(0);
     setLoyaltyCustomer(''); setPoints(0); setCorrecting(undefined);
   }
 
@@ -983,7 +999,7 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
   }
 
   async function submit() {
-    if (checkoutSubmitting.current || busy || !queueReady || !loyaltyReady || !lines.length || total === null || !Number.isSafeInteger(card) || card < 0 || card > total || (onAccount && (!debtor || !due || !total || !Number.isSafeInteger(creditTender) || creditTender<=0 || creditTender+card>total))) return;
+    if (shortPaid || checkoutSubmitting.current || busy || !queueReady || !loyaltyReady || !lines.length || total === null || !Number.isSafeInteger(card) || card < 0 || card > total || (onAccount && (!debtor || !due || !total || !Number.isSafeInteger(creditTender) || creditTender<=0 || creditTender+card>total))) return;
     checkoutSubmitting.current = true;
     setBusy(true);
     setError('');
@@ -1131,7 +1147,7 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
         {extendedRetail && finance.cost && (owner || member?.permissions.includes('catalog')) && <CatalogImport {...{ client, business, user, store, lang }} done={()=>reload(n=>n+1)} />}
       </div>}
       {tab === 2 && !extendedRetail && finance.cost && <small>{{uz:'Excel importi uchun server yangilanishi kerak',ru:'Импорт Excel требует обновления сервера',en:'Excel import requires a server update'}[lang]}</small>}
-      {tab === 2 && canEdit && <form className="create-product" onSubmit={e => {
+      {tab === 2 && canEdit && <form ref={productForm} className="create-product" onSubmit={e => {
         const code=barcode.trim();
         const match=findCode(code);
         if(!validCode(code,format) || match.product || match.ambiguous) {
@@ -1140,9 +1156,9 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
         void mutate(e, data => client.from('products').insert({
         business_id: business, name: String(data.get('name')).trim(), barcode: barcode.trim(),
         price: Number(data.get('price')), cost: Number(data.get('cost')),
-        attributes: Object.fromEntries(attributeKeys.map(key => [key, String(data.get(key) ?? '').trim()]).filter(([, value]) => value)),
-      }).then(result => { if (!result.error) {setBarcode('');setFormat('code128');setScanInfo(undefined);} return result; }));}}>
-        <input name="name" required maxLength={200} placeholder={t[8]} aria-label={t[8]} />
+        attributes: Object.fromEntries([...attributeKeys,'sku','minimum','description'].map(key => [key, String(data.get(key) ?? '').trim()]).filter(([, value]) => value)),
+      }).then(result => { if (!result.error) {draftProduct({name:'',unit:'dona',price:'',cost:''});setBarcode('');setFormat('code128');setScanInfo(undefined);} return result; }));}}>
+        <input value={productDraft.name} onChange={e=>draftProduct({...productDraft,name:e.target.value})} name="name" required maxLength={200} placeholder={t[8]} aria-label={t[8]} />
         <input name="barcode" required maxLength={128} placeholder={t[9]} aria-label={t[9]} value={barcode} onChange={e => setBarcode(e.target.value)} />
         <select aria-label={bc[20]} value={format} onChange={e=>setFormat(e.target.value as Format)}>
           {formats.map(f=><option key={f} value={f}>{formatNames[f]}</option>)}
@@ -1152,9 +1168,15 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
           if(findCode(code).product) {setError(bc[9]);return;}
           setBarcode(code);setScanInfo({text:bc[4]+' · '+code,at:performance.now()});
         }}>{t[39]}</button>:<small>{bc[29]}</small>}
-        <input name="price" type="number" min="0" max="1000000000000" required placeholder={t[10]} aria-label={t[10]} />
-        <input name="cost" type="number" min="0" max="1000000000000" required placeholder={t[11]} aria-label={t[11]} />
-        <details><summary>{t[8]} · +</summary><div className="controls">{attributeKeys.map((key, i) =>
+        <label>{attributeNames[lang][6]}<select name="unit" value={productDraft.unit} onChange={e=>draftProduct({...productDraft,unit:e.target.value})}>{units.map(u=><option key={u.id}>{u.id}</option>)}</select></label>
+        {!fractionalUnits&&productDraft.unit!=='kg'&&units.some(u=>u.id===productDraft.unit&&u.digits)&&<small>{{uz:'Faqat butun miqdor',ru:'Пока только целое количество',en:'Whole quantities only'}[lang]}</small>}
+        <label>{t[10]} / {productDraft.unit}<input value={productDraft.price} onChange={e=>draftProduct({...productDraft,price:e.target.value})} name="price" type="number" min="0" max="1000000000000" required placeholder={t[10]} aria-label={t[10]} /></label>
+        <input value={productDraft.cost} onChange={e=>draftProduct({...productDraft,cost:e.target.value})} name="cost" type="number" min="0" max="1000000000000" required placeholder={t[11]} aria-label={t[11]} />
+        <Markup price={Number(productDraft.price)} cost={Number(productDraft.cost)} lang={lang} apply={price=>draftProduct({...productDraft,price:String(price)})}/>
+        {productDraft.name&&<output>{productDraft.name} · {money(Number(productDraft.price))} / {productDraft.unit}</output>}
+        <details><summary>{t[8]} · +</summary><div className="controls"><label>SKU<input name="sku" maxLength={64}/></label><label>{minimumLabel}<input name="minimum" type="number" min="0" max="999999999" step="0.001"/></label>
+        <label>{{uz:'Tavsif',ru:'Описание',en:'Description'}[lang]}<textarea name="description" maxLength={300}/></label>
+        {attributeKeys.map((key, i) =>key==='unit'?null:
           <label key={key}>{attributeNames[lang][i]} <input name={key} maxLength={120} type={key === 'expiry' ? 'date' : 'text'} /></label>
         )}</div></details>
         <button>{t[12]}</button>
@@ -1212,7 +1234,7 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
         {matchingProducts.length === 0 && <p className="pos-empty">{posText[2]}</p>}
         {matchingProducts.slice(shownCatalogPage * 30, (shownCatalogPage + 1) * 30).map(p => <article className={tab === 1 ? 'product-row' : 'inventory-card'} key={p.id}>
           <span className="product-icon blue"><Package size={20} /></span>
-          <div className="product-name"><b>{p.name}</b>{tab === 2 && <small>{attributeKeys.map((key, i) => p.attributes?.[key] ? attributeNames[lang][i] + ': ' + p.attributes[key] : '').filter(Boolean).join(' · ')}</small>}<small>{p.barcode} · <span className={quantity(p.id) <= stockFloor(p.attributes?.minimum) ? "stock-low" : "stock-ok"}>{t[13]} {quantity(p.id)}</span>{tab === 3 && quantity(p.id) <= stockFloor(p.attributes?.minimum) && ' · ' + lifecycle[5]}</small></div><strong>{money(p.price)}</strong>
+          <div className="product-name"><b>{p.name}</b>{tab === 2 && <small>{attributeKeys.map((key, i) => p.attributes?.[key] ? attributeNames[lang][i] + ': ' + p.attributes[key] : '').filter(Boolean).join(' · ')}</small>}<small>{p.barcode} · <span className={quantity(p.id) <= stockFloor(p.attributes?.minimum) ? "stock-low" : "stock-ok"}>{t[13]} {quantity(p.id)}</span>{tab === 3 && quantity(p.id) <= stockFloor(p.attributes?.minimum) && ' · ' + lifecycle[5]}</small></div><strong>{money(p.price)}<small> / {unitName(p.attributes?.unit)}</small></strong>
           {tab === 1 && <div className="pos-item-actions"><button type="button" className="icon-button" aria-label={posText[1] + ': ' + p.name}
             aria-pressed={favorites.includes(p.id)} onClick={() => toggleFavorite(p.id)}><Star size={17} /></button>
             <button type="button" className="icon-button add-product" aria-label={'+' + p.name} disabled={(cart[p.id] || 0) >= (isWeighted(p) ? quantity(p.id) : Math.floor(quantity(p.id)))} onClick={() => add(p.id)}><Plus size={17} /></button></div>}
@@ -1226,6 +1248,17 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
               {generating?bc[30]:p.alias?bc[23]:t[39]+' · Code 128'}
             </button>}
           </>}
+          {tab===2&&canEdit&&<button type="button" onClick={()=>{
+            if((productDraft.name||barcode)&&!confirm({uz:'Qoralamani almashtirish?',ru:'Заменить черновик?',en:'Replace draft?'}[lang]))return;
+            productForm.current?.reset();setBarcode('');setFormat('code128');
+            const u=unitName(p.attributes?.unit);
+            draftProduct({name:p.name,unit:units.some(v=>v.id===u)?u:'dona',price:String(p.price),cost:p.cost==null?'':String(p.cost)});
+            for(const field of ['category','size','color','minimum','description']){
+              const el=productForm.current?.elements.namedItem(field);
+              if(el instanceof HTMLInputElement||el instanceof HTMLTextAreaElement)el.value=p.attributes?.[field]??'';
+            }
+            productForm.current?.scrollIntoView({block:'center'});
+          }}>{{uz:'Nusxa yaratish',ru:'Создать копию',en:'Duplicate'}[lang]}</button>}
           {tab === 2 && (owner || member?.permissions.includes('catalog')) && <details className="catalog-edit">
             <summary>{posText[5]}</summary>
             <form key={JSON.stringify([p.name, p.barcode, p.price, p.attributes?.category])} onSubmit={e => void mutate(e, async data => {
@@ -1248,7 +1281,7 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
             })}>
               <label>{t[8]}<input name="name" defaultValue={p.name} maxLength={200} required /></label>
               <label>{t[9]}<input name="barcode" defaultValue={p.barcode} maxLength={128} required /></label>
-              <label>{t[10]}<input name="price" type="number" defaultValue={p.price} min="0" max="1000000000000" step="1" required /></label>
+              <small>{attributeNames[lang][6]} · {unitName(p.attributes?.unit)} · {{uz:"O‘zgarmaydi",ru:"Изменение заблокировано",en:"Locked"}[lang]}</small><label>{t[10]}<input name="price" type="number" defaultValue={p.price} min="0" max="1000000000000" step="1" required /></label>
               <label>{minimumLabel}<input name="minimum" type="number" min="0" max="999999999" step="0.001" required defaultValue={stockFloor(p.attributes?.minimum)} /></label>
               <label>{attributeNames[lang][7]}<input name="category" defaultValue={p.attributes?.category ?? ''} maxLength={120} /></label>
               <button>{t[12]}</button>
@@ -1310,13 +1343,15 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
       </div>
       {tab === 1 && <section className="cart-panel" ref={cartPanel} tabIndex={-1}><div className="panel-heading"><div><span className="panel-icon blue"><ShoppingCart size={17} /></span><h2>{t[14]}</h2></div></div>
         {!selected.length && <p className="empty-state">{{uz:'Savat bo‘sh',ru:'Корзина пуста',en:'Cart is empty'}[lang]}</p>}
-        {selected.map(p => <div className="cart-line" key={p.id}><span key={cart[p.id]}>{p.name}</span>
+        {selected.map(p => <div className="cart-line" key={p.id}><span key={cart[p.id]}>{p.name} · {money(p.price)} / {unitName(p.attributes?.unit)}</span>
+          <div className="count-controls"><button type="button" aria-label={'− '+p.name} onClick={()=>setCart(old=>({...old,[p.id]:isWeighted(p)?0:Math.max(0,old[p.id]-1)}))}>{isWeighted(p)?'×':'−'}</button>
           <input aria-label={p.name + ' · ' + x[5]} type="number" min="0" max={quantity(p.id)} step={isWeighted(p) ? '0.001' : '1'}
             value={cart[p.id]} onChange={e => {
               const requested = Number(e.target.value);
-              const value = isWeighted(p) ? Math.round(requested * 1000) / 1000 : Math.trunc(requested);
+              const value = isWeighted(p) ? Math.round(requested * 1000) / 1000 : requested;
+              if(!Number.isFinite(value)||(!isWeighted(p)&&!Number.isInteger(value)))return;
               setCart(old => ({ ...old, [p.id]: Math.max(0, Math.min(isWeighted(p) ? quantity(p.id) : Math.floor(quantity(p.id)), value)) }));
-            }} /></div>)}
+            }} /><button type="button" aria-label={'＋ '+p.name} disabled={cart[p.id]>=(isWeighted(p)?quantity(p.id):Math.floor(quantity(p.id)))} onClick={()=>add(p.id)}>+</button></div></div>)}
         <div className="controls">
           {Object.keys(heldCart).length ? <>
             <button type="button" disabled={busy || !!correcting || !!selected.length} onClick={() => changeHeldCart('restore')}>{draftText[1]}</button>
@@ -1350,9 +1385,10 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
         <label>{t[15]} <input type="number" min="0" value={discount} onChange={e => setDiscount(Number(e.target.value))} /></label>
         {<label>{t[17]} <input type="number" min="0" value={card} onChange={e => setCard(Number(e.target.value))} /></label>}
         {total !== null && card+(onAccount?creditTender:0)<=total && <p>{t[16]} · {money(total-card-(onAccount?creditTender:0))}</p>}
+        {total!==null&&total>card+(onAccount?creditTender:0)&&<Tender lang={lang} value={tender} set={receive} due={total-card-(onAccount?creditTender:0)}/>}
         {total !== null && <h2 key={total}>{money(total)}</h2>}
         {correcting && <button type="button" onClick={clearCart}>{corrections[3]}</button>}
-        <button disabled={busy || !queueReady || !loyaltyReady || !lines.length || total === null || !Number.isSafeInteger(card) || card < 0 || card > total || (onAccount&&(!debtor||!due||!total||!Number.isSafeInteger(creditTender)||creditTender<=0||creditTender+card>total))}
+        <button disabled={shortPaid || busy || !queueReady || !loyaltyReady || !lines.length || total === null || !Number.isSafeInteger(card) || card < 0 || card > total || (onAccount&&(!debtor||!due||!total||!Number.isSafeInteger(creditTender)||creditTender<=0||creditTender+card>total))}
           className="primary-button block" onClick={() => void submit()}>{t[18]}</button>
       </section>}</div>
       {tab === 1 && selected.length > 0 &&
@@ -1365,17 +1401,24 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
     })}>
       <input name="name" required maxLength={200} placeholder={t[7]} aria-label={t[7]} /><button>{t[12]}</button>
     </form>}
-    {tab === 5 && <>
-      <ReleaseNews history {...{lang,user}}/>
-      <ManualSubscriptions key={business} {...{ client, lang, business }} showPlans={activeTab === 5} activePlan={billing?.plan} trial={Boolean(billing?.trial_until && Date.parse(billing.trial_until) > Date.now())}/>
-      <nav className="toolbar">
+    {tab===5&&activeTab===5&&<SettingsHub {...{lang,prefs,profile,role}} shop={businessName+' · '+branchName}
+      plan={billing?.plan} unsynced={!queueReady||queue.some(q=>q.status!=='confirmed')}
+      actions={{4:()=>window.dispatchEvent(new Event('tv-notice-settings')),
+        ...(access(9)==='open'?{9:()=>change(9)}:{}),12:()=>change(2)}}
+      sections={{
+        1:<><button onClick={showBusiness}>{businessLabel[lang]}</button>
+          {[4,8].filter(n=>access(n)==='open').map(n=><button key={n} onClick={()=>change(n)}>{pages[n]}</button>)}</>,
+        6:<><nav className="toolbar">
         <a href={`/settings/privacy?lang=${lang}`}>{lang === 'uz' ? 'Maxfiylik sozlamalari' : lang === 'ru' ? 'Настройки конфиденциальности' : 'Privacy settings'}</a>
         {' · '}
         <a href={`/legal#${lang}`}>{lang === 'uz' ? 'Huquqiy markaz' : lang === 'ru' ? 'Правовой центр' : 'Legal center'}</a>
-      </nav>
-      {owner && extendedRetail && <LoyaltySettings {...{ client, lang, business }} />}
-      {owner && <TelegramSettings {...{ client, lang, business }} />}
-      <HardwareDiagnostics lang={lang} />
+      </nav></>,
+        7:<><p>{online?'Online':'Offline'} · {pending.length}</p>{queue.length>0&&<button onClick={()=>{const el=document.querySelector<HTMLDetailsElement>('#sale-queue');if(el){el.open=true;el.scrollIntoView()}}}>{queueText[0]}</button>}</>,
+        10:<HardwareDiagnostics lang={lang}/>,
+        11:owner&&extendedRetail&&<TelegramSettings {...{client,lang,business}}/>,
+        13:<><ReleaseNews history {...{lang,user}}/><button onClick={()=>change(13)}>{pages[13]}</button></>
+      }}>
+      <ManualSubscriptions key={business} {...{ client, lang, business }} showPlans={activeTab === 5} activePlan={billing?.plan} trial={Boolean(billing?.trial_until && Date.parse(billing.trial_until) > Date.now())}/>
       {billing && <section>
         <h2>{billing.plan}</h2>
         {billing.paid_until && <p>{new Date(billing.paid_until).toLocaleDateString(lang)}</p>}
@@ -1389,7 +1432,8 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
           {new Date(payment.captured_at).toLocaleString(lang)} · {payment.plan} · {payment.provider} · {money(payment.amount_uzs)}
         </p>)}
       </section>}
-    </>}
+{owner&&extendedRetail&&<LoyaltySettings {...{client,lang,business}}/>}
+    </SettingsHub>}
     {(tab === 6 || tab === 7) && <>
       <form onSubmit={e => void mutate(e, data => client.from('contacts').insert({
         business_id: business, kind: tab === 6 ? 'customer' : 'supplier',
@@ -1618,8 +1662,9 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
     </>;
   }
   return <>
+    {weigh&&<QuantityDialog item={weigh} available={Math.round((quantity(weigh.id)-(cart[weigh.id]||0))*1000)/1000} scope={scope} lang={lang} close={()=>measure(undefined)} save={q=>setCart(old=>({...old,[weigh.id]:Math.round(((old[weigh.id]||0)+q)*1000)/1000}))}/>}
     <span hidden data-update-blocked={unsafeUpdate||activeTab===1}/>
-    <AppNavigation showBusiness={showBusiness} desktop account={user} canUpgrade={owner} access={access} tab={activeTab} {...{ pages, lang, profile, role, online }} go={change}
+    <AppNavigation quick={[1,...canEdit?[2]:[],6,...features?.expenses?[12]:[],15,...features?.purchases?[10]:[]]} scan={()=>{change(1);setScanning(true)}} showBusiness={showBusiness} desktop account={user} canUpgrade={owner} access={access} tab={activeTab} {...{ pages, lang, profile, role, online }} go={change}
       noticeScope={scope} alerts={[
         ...(smartPlanning&&owner&&online?planNotices.map(n=>({...n,action:()=>{change(0);requestAnimationFrame(()=>n.action?.())}})):[]),
         ...(access(15)==='open'?dueNotices.map(n=>({...n,action:()=>{change(15);requestAnimationFrame(()=>n.action?.())}})):[]),
@@ -1629,7 +1674,7 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
         ...(owner&&expiry&&Date.parse(expiry)>Date.now()&&Date.parse(expiry)-Date.now()<=7*86400000?[{id:'end:'+expiry,kind:5 as const,important:true,title:{uz:'Obuna tugash sanasi',ru:'Окончание подписки',en:'Subscription ends'}[lang],body:new Date(expiry).toLocaleDateString(lang,{timeZone:'Asia/Tashkent'}),action:()=>change(5),label:pages[5]}]:[]),
         ...critical.map(p=>stockNotice(lang,p,()=>{change(3);setLowOnly(false);setQuery(p.barcode||p.name)}))
       ]} />
-    {activeTab !== 0 && <div className="page-heading page-enter"><div><p className="section-caption">{branchName}</p><h1>{pages[activeTab]}</h1></div></div>}
+
     {error && <p role="alert">{error}</p>}
     <div className="sale-announcer no-print" role="status" aria-atomic="true">{confirmedSale &&
       <span key={confirmedSale.id} className="sale-toast"><CheckCircle2 size={19} aria-hidden="true" /><span>{posText[3]}</span><strong>{money(confirmedSale.amount)}</strong></span>}</div>

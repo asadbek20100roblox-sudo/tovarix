@@ -19,3 +19,5 @@ Both applications report 1.3.0. Release source 5384676cd100fbca55115cbe6aca1bf03
 
 ## Retail & Automation
 Branch codex/v1.0.1-retail-automation based on 063f459 with production code 5384676. Public 1.0.1, internal 1.3.1, Android build 17 follows 16. Verified live checkout_with_debt allows only kg fractional quantities. Telegram tables absent. No production migrations authorized.
+
+Retail checkpoint. Compact authenticated header, settings sections, logout warning, action menu, unit selector, product preview, markup, copies, multilingual search, label units, weight and cash calculators implemented. Local TypeScript, lint and web build passed. CI must verify navigation and sales flows. Fractional units other than kg remain disabled on hosted builds.

@@ -1,0 +1,54 @@
+import {useEffect,useRef,useState} from 'react';
+import {X} from 'lucide-react';
+import {margin,milli,quote,unitName} from './units';
+import type {Language} from './labels';
+
+const copy={
+ uz:['Miqdor bo‘yicha','Summa bo‘yicha','Umumiy vazn','Tara','Sof vazn','Jami','Farq','Savatga qo‘shish','Yopish','Qoldiq','Saqlash','Qabul qilindi','Qaytim','Yetishmaydi','Aniq summa','To‘lov','Ustama','Marja','Yalpi foyda','Narxni hisoblash','Miqdor'],
+ ru:['Количество','По сумме','Общий вес','Тара','Чистый вес','Итого','Разница','В корзину','Закрыть','Остаток','Сохранить','Получено','Сдача','Не хватает','Точная сумма','К оплате','Наценка','Маржа','Валовая прибыль','Рассчитать цену','Количество'],
+ en:['By quantity','By amount','Gross weight','Tare','Net weight','Total','Difference','Add to cart','Close','Stock','Save preset','Received','Change','Shortfall','Exact amount','Due','Markup','Margin','Gross profit','Calculate price','Quantity']
+};
+export function QuantityDialog({item,available,scope,close,save,lang,initial=''}:{
+ item:{name:string;price:number;attributes?:Record<string,string>};available:number;scope:string;close:()=>void;save:(q:number)=>void;lang:Language;initial?:string
+}){
+ const unit=unitName(item.attributes?.unit),weight=unit==='kg',t=copy[lang];
+ const ref=useRef<HTMLDialogElement>(null),sent=useRef(false);
+ const [money,mode]=useState(false),[raw,input]=useState(initial),[tare,box]=useState('');
+ const key='tovarix.tare.'+scope;
+ const [presets,set]=useState<string[]>(()=>{try{const a=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(a)?a.filter(v=>typeof v==='string'&&milli(v)).slice(0,6):[]}catch{return []}});
+ useEffect(()=>{ref.current?.showModal()},[]);
+ const result=quote(item.price,raw,money?'':tare,money,true);
+ const ok=result&&result.quantity<=available;
+ const options=weight?['0.1','0.25','0.5','1','2','5']:['0.25','0.5','1','1.5','2','3','5'];
+ return <dialog ref={ref} className="retail-dialog" onClose={close} aria-label={item.name}>
+ <header><strong>{item.name}</strong><button aria-label={t[8]} onClick={close}><X size={18}/></button></header>
+ <p>{item.price.toLocaleString(lang)} UZS / {unit} · {t[9]} {available}</p>
+ <div className="controls">{[false,true].map((v,i)=><button key={i} aria-pressed={money===v} onClick={()=>{mode(v);input('');box('')}}>{t[i]}</button>)}</div>
+ <label>{money?'UZS':t[weight?2:20]+' · '+unit}<input autoFocus inputMode={money?'numeric':'decimal'} maxLength={16} value={raw} onChange={e=>input(e.target.value)}/></label>
+ {!money&&<div className="controls">{options.map(v=><button key={v} onClick={()=>input(v)}>{+v<1&&['kg','litr'].includes(unit)?String(+v*1000)+(weight?' g':' ml'):v+' '+unit}</button>)}</div>}
+ {weight&&!money&&<><label>{t[3]} · kg<input inputMode="decimal" value={tare} placeholder="0.000" onChange={e=>box(e.target.value)}/></label>
+ <div className="controls">{presets.map(v=><button key={v} onClick={()=>box(v)}>{v} kg</button>)}<button disabled={!milli(tare)} onClick={()=>{const a=[...new Set([tare,...presets])].slice(0,6);set(a);try{localStorage.setItem(key,JSON.stringify(a))}catch{/* memory only */}}}>{t[10]}</button></div></>}
+ <p aria-live="polite">{t[weight?4:20]} · {result?.quantity.toFixed(3)??'—'} {unit} · {t[5]} {result?.total.toLocaleString(lang)??'—'} UZS</p>
+ {!!result?.difference&&<p>{t[6]} {result.difference} UZS</p>}
+ <button className="block primary-button" disabled={!ok} onClick={()=>{if(ok&&!sent.current){sent.current=true;save(result.quantity);close()}}}>{t[7]}</button>
+ </dialog>
+}
+
+export function Tender({due,value,set,lang}:{due:number;value:string;set:(v:string)=>void;lang:Language}){
+ const t=copy[lang],delta=Number(value)-due;
+ return <div className="tender"><label>{t[11]}<input inputMode="numeric" placeholder="UZS" value={value} onChange={e=>{if(/^\d{0,15}$/.test(e.target.value))set(e.target.value)}}/></label>
+ <div className="controls">{[1,2,5,10,20,50,100,200].map(n=><button type="button" key={n} onClick={()=>set(String(n*1000))}>{(n*1000).toLocaleString(lang)}</button>)}
+ <button type="button" onClick={()=>set(String(due))}>{t[14]}</button></div>
+ <p role="status">{t[15]} {due.toLocaleString(lang)} · {t[delta<0?13:12]} {value?Math.abs(delta).toLocaleString(lang):'—'} UZS</p></div>
+}
+
+export function Markup({price,cost,lang,apply}:{price:number;cost:number;lang:Language;apply:(n:number)=>void}){
+ const t=copy[lang],[raw,set]=useState('');
+ const data=margin(price,cost),rate=milli(raw);
+ const next=rate===null||!data?null:Number((BigInt(cost)*(100000n+rate)+50000n)/100000n);
+ return <details><summary>{t[16]} · {data?.markup??'—'}%</summary>
+ <p>{t[17]} {data?.margin??'—'}% · {t[18]} {data?.gain??'—'} UZS</p>
+ <label>{t[16]} %<input value={raw} inputMode="decimal" onChange={e=>set(e.target.value)}/></label>
+ <button type="button" disabled={!cost||next===null||next>1e12} onClick={()=>{if(next!==null)apply(next)}}>{t[19]} · {next??'—'}</button>
+ </details>
+}

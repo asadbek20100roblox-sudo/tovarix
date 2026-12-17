@@ -9,3 +9,4 @@ export const barcodeRegistry = local || import.meta.env.VITE_BARCODE_REGISTRY_70
 export const catalogTools = local || import.meta.env.VITE_CATALOG_TOOLS_71 === '1';
 // Requires the planning RPC and a separately approved database rollout.
 export const smartPlanning = import.meta.env.VITE_SMART_PLANNING_72 === '1';
+export const fractionalUnits = import.meta.env.VITE_FRACTIONAL_UNITS_73 === '1';

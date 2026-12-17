@@ -1,3 +1,4 @@
+import {unitName} from './units';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, Download, Printer, X } from 'lucide-react';
 import { renderBarcode } from './barcode-label';
@@ -76,7 +77,7 @@ export default function LabelStudio({items,shop,lang,close}:{
         <div key={item.id+'-'+n} className="price-tag" style={{width:w+'mm',height:h+'mm',padding:padding+'mm',fontSize:h===20?'6pt':'8pt'}}>
           <small>{shop} · {single&&sku||item.attributes?.sku||item.id.slice(0,8)}</small>
           <b>{item.name}</b>
-          <strong>{item.price.toLocaleString(lang)} UZS</strong>
+          <strong>{item.price.toLocaleString(lang)} UZS / {unitName(item.attributes?.unit)}</strong>
           <img src={image!.url} alt={code} style={{width:width+'mm'}}/>
           <span style={{fontSize:Math.min(h===20?6:8,(w-2*padding)*4.5/code.length)+'pt'}}>{code}</span>
         </div>))}

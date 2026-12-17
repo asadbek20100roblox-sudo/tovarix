@@ -40,7 +40,8 @@ test('isolated Auth starts a session immediately and provisions one FREE shop', 
     }
     await checkSelectedShop();
     await page.reload();
-    await page.getByLabel('Language').selectOption('en');
+    await page.locator('.app-bar').waitFor();
+    assert.equal(await page.locator('html').getAttribute('lang'),'en');
     await checkSelectedShop();
     assert.ifError((await client.auth.signInWithPassword({email,password})).error);
     const duplicate=await createClient(base,key,{auth:{persistSession:false}}).auth.signUp({email,password,options:{data:{
@@ -62,6 +63,8 @@ test('isolated Auth starts a session immediately and provisions one FREE shop', 
     assert.equal(plan.data.plan,'FREE');
     assert.equal((await client.rpc('control_eligible')).data,false);
     assert.equal((await client.rpc('control_shop_list')).error?.code,'42501');
+    await page.locator('.menu-button').click();
+    await page.locator('.menu-drawer .navigation-settings').click();
     await page.getByRole('button',{name:'Sign out',exact:true}).click();
     await page.getByRole('button',{name:'Reset password',exact:true}).click();
     await page.getByRole('textbox',{name:'Email',exact:true}).fill(email);

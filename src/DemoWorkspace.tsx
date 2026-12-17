@@ -1,10 +1,11 @@
+import {SettingsHub,useAppearance} from './SettingsHub';
 import {stockNotice} from './NoticeCenter';
 import { CartJump } from './CartJump';
 import { Suspense, useEffect, useRef, useState } from 'react';
-import { Barcode, ChevronRight, CircleAlert, CreditCard, Download, Moon, Package, Plus, ReceiptText, Search, ShoppingCart, Sun, Wallet } from 'lucide-react';
-import { AppNavigation, Brand } from './AppNavigation';
+import { Barcode, ChevronRight, CircleAlert, CreditCard, Download, Package, Plus, ReceiptText, Search, ShoppingCart, Wallet } from 'lucide-react';
+import { AppNavigation } from './AppNavigation';
 import { Dashboard, dashboardCopy } from './Dashboard';
-import { labels, languageNames } from './labels';
+import { labels } from './labels';
 import type { Language } from './labels';
 import { internalBarcode,saleTotal } from './commerce';
 import { PlanCarousel } from './PlanCarousel';
@@ -67,6 +68,7 @@ export function DemoWorkspace({ standalone = false,Studio }: {
     return value === 'en' || value === 'ru' ? value : 'uz';
   });
   const [dark, setDark] = useState(() => readPreference('tovarix.theme') === 'dark');
+  useAppearance(setDark);
   const [query, setQuery] = useState('');
   const cartPanel = useRef<HTMLElement>(null);
   const [cart, setCart] = useState<Record<string, number>>({});
@@ -193,21 +195,15 @@ export function DemoWorkspace({ standalone = false,Studio }: {
         <details><summary>{t[23]}<ChevronRight size={16} /></summary><p>{t[24]}</p></details>
       </article>)}</div>
     </div>}
-    {tab === 5 && <div className="page-enter"><h1>{t[4]}</h1>
+    {tab===5&&pageVisible&&<SettingsHub lang={lang} prefs={{dark,theme:setDark,language:setLang}} shop={t[2]} profile="Aziza" role={t[19]} actions={{4:()=>window.dispatchEvent(new Event('tv-notice-settings'))}}>
       {!standalone && <a className="download-link" href="/downloads/TOVARIX.html" download><Download size={17} />{t[26]}</a>}
-      {pageVisible && <PlanCarousel lang={lang}/>}
-    </div>}
+      <PlanCarousel lang={lang}/>
+    </SettingsHub>}
     {tab === 14 && <div className="page-enter"><h1>{t[7]}</h1>{[...state.sales].reverse().slice(0, 24).map(s => <article className="activity-row" key={s.id}><span className="panel-icon green"><ReceiptText size={17} /></span><div><strong>{t[33]}</strong><small>{new Date(s.date).toLocaleString(lang)}</small></div><strong>{money(s.total)}</strong></article>)}</div>}
     {[4, 6, 7, 9, 10, 12, 13].includes(tab) && <div className="page-enter"><h1>{pages[tab]}</h1><p className="empty-state">{t[24]}</p></div>}
     </>;
   }
   return <main className={'workspace demo-workspace ' + (dark ? 'dark' : 'light')}>
-    <div className="brand-strip"><Brand /><div className="controls">
-      <select aria-label="Language" value={lang} onChange={e => setLang(e.target.value as Language)}>
-        {Object.entries(languageNames).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-      </select>
-      <button type="button" className="icon-button" aria-label={t[25]} aria-pressed={dark} onClick={() => setDark(!dark)}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
-    </div></div>
     <AppNavigation desktop account="demo" pages={pages} tab={tab} go={change} lang={lang} online={false} profile="Aziza" role={t[19]} noticeScope="demo" alerts={critical.map(p=>stockNotice(lang,p,()=>{change(3);setQuery(p.name)}))} />
     <div className="demo-banner"><CircleAlert size={16} /><strong>{t[0]}</strong><span>{t[1]}</span></div>
     {status && <p className="success-note" role="status">{status}</p>}

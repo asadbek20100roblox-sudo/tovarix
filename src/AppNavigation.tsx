@@ -17,10 +17,14 @@ export function Brand() {
   return <span className="wordmark"><span className="brand-mark"><Store size={19} strokeWidth={2.15} /></span><span>TOVARIX<small>PIXELFORGE UZ</small></span></span>;
 }
 
-export function AppNavigation({ showBusiness, pages, tab, go, lang, profile, role, online, noticeScope, alerts, showStatus = true, desktop = false, account, access = () => 'open', canUpgrade = false }: {
-  showBusiness?:()=>void; pages: string[]; tab: number; go: (tab: number) => void; lang: Language;
+export function AppNavigation({ quick=[1,2],scan,showBusiness, pages, tab, go, lang, profile, role, online, noticeScope, alerts, showStatus = true, desktop = false, account, access = () => 'open', canUpgrade = false }: {
+  quick?:number[];scan?:()=>void;showBusiness?:()=>void; pages: string[]; tab: number; go: (tab: number) => void; lang: Language;
   profile?: string; role?: string; online: boolean; noticeScope:string; alerts: Notice[]; showStatus?: boolean; desktop?: boolean; account?: string; access?: (id:number)=>Access; canUpgrade?: boolean;
 }) {
+  const shortcutsPanel=useRef<HTMLDialogElement>(null);
+  const actions={uz:['Yangi savdo','Mahsulot qo‘shish','Mijoz qo‘shish','Xarajat qo‘shish','Qarz yozish','Tovar qabul qilish','Shtrix-kod skanerlash','Narxnoma yaratish'],
+    ru:['Новая продажа','Добавить товар','Добавить клиента','Добавить расход','Записать долг','Приёмка','Сканировать','Ценники'],
+    en:['New sale','Add product','Add customer','Add expense','New debt','Receive goods','Scan barcode','Price labels']}[lang];
   const drawer = useRef<HTMLDialogElement>(null);
 
   const t = navigationCopy[lang];
@@ -67,12 +71,20 @@ export function AppNavigation({ showBusiness, pages, tab, go, lang, profile, rol
     <header className="app-bar">
       <div className="app-bar-start">
         <button type="button" className="icon-button menu-button" aria-label={t[0]} onClick={() => drawer.current?.showModal()}><Menu size={21} /></button>
-        <span className="app-section-name">{active&&active.id!=='home'&&label(active)!==pages[tab]?label(active)+' / ':''}{pages[tab]}</span>
+        <span className="app-section-name">{pages[tab]}</span>
       </div>
       <div className="app-bar-actions">
-        {showStatus && <span className={'network-pill ' + (online ? 'is-online' : 'is-offline')}><span />{t[online ? 4 : 5]}</span>}
+        {showStatus && <span aria-label={t[online?4:5]} className={'network-pill ' + (online ? 'is-online' : 'is-offline')}><span />{t[online ? 4 : 5]}</span>}
         <NoticeCenter key={noticeScope} scope={noticeScope} items={alerts} {...{online,lang}}/>
-        {access(2)==='open'&&<button type="button" className="icon-button quick-add" aria-label={t[2]} onClick={() => route(2)}><Plus size={20} /></button>}
+        {quick.some(n=>access(n)==='open')&&<button type="button" className="icon-button quick-add" aria-label={t[2]} onClick={()=>shortcutsPanel.current?.showModal()}><Plus size={20}/></button>}
+        <dialog ref={shortcutsPanel} className="retail-dialog shortcuts" aria-label={t[2]}>
+          <header><strong>{t[2]}</strong><button className="icon-button" aria-label={t[3]} onClick={()=>shortcutsPanel.current?.close()}><X size={20}/></button></header>
+          <div className="unit-list">{[1,2,6,12,15,10,1,2].map((id,i)=>{
+            if(access(id)!=='open'||(i===6?!scan:i===7?!showBusiness:!quick.includes(id)))return null;
+            const Icon=icons[id];
+            return <button key={i} onClick={()=>{shortcutsPanel.current?.close();if(i===6)scan?.();else route(id)}}><Icon size={17}/>{actions[i]}</button>
+          })}</div>
+        </dialog>
         {profile && <span className="profile-chip"><span className="avatar">{profile.slice(0, 1).toUpperCase()}</span>
           <span><strong title={profile}>{profile}</strong><small>{role || t[7]}</small></span></span>}
       </div>

@@ -60,14 +60,32 @@ test('HTML opens offline from file with no adjacent assets', { timeout: 90000 },
     await menu.getByRole('button',{name:'Yopish',exact:true}).click();
     await page.getByRole('heading', { name: 'Xodimlar ro‘yxati' }).waitFor();
     await capture('employees');
+    async function settings(index) {
+      await page.locator('.menu-button').click();
+      await page.locator('.menu-drawer .navigation-settings').click();
+      await page.locator('[data-setting="'+index+'"]').click();
+    }
+    async function employees(){
+      await page.locator('.bottom-navigation button').last().click();
+      await page.locator('.feature-hub[open]').getByRole('button',{name:/^(Сотрудники|Employees)$/}).click();
+    }
+    assert.equal(await page.locator('.brand-strip').count(),0);
+    await settings(3);
     const language = page.getByRole('combobox', { name: 'Language' });
     await language.selectOption('ru');
+    await employees();
     await page.getByRole('heading', { name: 'Список сотрудников' }).waitFor();
-    await page.getByRole('button', { name: 'Тема' }).click();
+    await settings(2);
+    await page.getByRole('button', { name: 'Тёмная' }).click();
     await page.locator('main.dark').waitFor();
+    await page.locator('.settings-back').click();
+    await page.locator('[data-setting="3"]').click();
     await language.selectOption('en');
+    await employees();
     await page.getByRole('heading', { name: 'Employee directory' }).waitFor();
     await page.reload();
+    await page.locator('main.dark').waitFor();
+    assert.equal(await page.locator('html').getAttribute('lang'),'en');
     await nav.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('dialog',{name:'All tools'}).getByRole('button',{name:'Inventory',exact:true}).click();
     await page.getByText('Stock · 41').waitFor();
@@ -75,7 +93,11 @@ test('HTML opens offline from file with no adjacent assets', { timeout: 90000 },
       await page.setViewportSize({ width, height: 844 });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `Dark inventory overflow at ${width}px`);
     }
-    await page.getByRole('button', { name: 'Theme' }).click();
+    await page.setViewportSize({width:390,height:844});
+    await settings(2);
+    await page.getByRole('button', { name: 'Light theme' }).click();
+    await nav.getByRole('button',{name:'More',exact:true}).click();
+    await page.getByRole('dialog',{name:'All tools'}).getByRole('button',{name:'Inventory',exact:true}).click();
     await page.locator('main.light').waitFor();
     for (const width of [320, 360, 390, 430, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 844 });

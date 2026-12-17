@@ -1,0 +1,51 @@
+.workspace .app-bar{min-height:58px;padding-block:6px;gap:6px}
+.workspace .app-bar .icon-button{width:44px;height:44px;flex-basis:44px}
+.workspace .network-pill{font-size:0;gap:0;padding:6px}
+.workspace .network-pill span{width:9px;height:9px}
+.workspace .app-section-name{font-size:16px}
+.settings-hub{margin:12px auto;max-width:900px;overflow-wrap:anywhere}
+.retail-links{display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(min(100%,315px),1fr))}
+.retail-links button,.retail-profile{display:flex;gap:14px;align-items:center;justify-content:start;padding:13px 16px;border-radius:15px;background:var(--card);color:var(--text);text-align:left;min-height:56px;white-space:normal}
+.retail-links span,.retail-profile div{flex:1;min-width:0}
+.retail-links svg,.settings-back svg{color:var(--blue-text);flex:none}
+.retail-links small,.retail-profile small{display:block;font-weight:400;margin-top:3px;color:var(--muted)}
+.retail-profile{margin-bottom:14px;border:1px solid var(--border);padding:20px}
+.retail-profile>span{background:#165dc6;color:white;font-size:20px;display:grid;place-items:center;border-radius:50%;width:48px;height:48px}
+.settings-hub .retail-logout{color:#cd4444;margin:16px 0;width:100%;min-height:48px}
+.dark .retail-logout{color:#ffa5a5}
+.retail-page{padding:14px;background:var(--card);border-radius:var(--tv-radius)}
+.retail-page>label{display:flex;gap:10px;align-items:center}
+.retail-page input[type=checkbox]{width:18px}
+.retail-page>h2{margin:14px 0}
+.unit-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:8px}
+.unit-list span{background:var(--surface);padding:10px;border-radius:10px}
+.tv-reduce *,.tv-reduce *:before,.tv-reduce *:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+@media(prefers-reduced-motion:no-preference){
+ .retail-page,.retail-links,.retail-dialog[open]{animation:tv-slide var(--tv-slide) var(--tv-ease)}
+ .retail-links button,.quick-add svg,.retail-dialog button{transition:transform var(--tv-micro) var(--tv-ease)}
+ .retail-links button:active,.retail-dialog button:active{transform:scale(.97)}
+ .workspace{transition:background-color var(--tv-micro),color var(--tv-micro)}
+}
+.retail-dialog{width:min(440px,100vw);max-width:100vw;max-height:88dvh;padding:18px;border:0;border-radius:20px;background:var(--card);color:var(--text);overflow:auto}
+.retail-dialog::backdrop{background:#07193080}
+.retail-dialog header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.retail-dialog header strong{overflow-wrap:anywhere}
+.retail-dialog .controls{margin:10px 0}
+.retail-dialog button{min-height:44px}
+.retail-dialog input{width:100%;font-size:18px}
+.retail-dialog label{display:block;margin:10px 0}
+@media(max-width:767px){
+ .retail-dialog{inset:auto 0 0;margin:0 auto;border-radius:20px 20px 0 0;padding-bottom:calc(18px + env(safe-area-inset-bottom))}
+ .workspace .app-bar-actions{gap:4px}
+}
+@media(min-width:768px){.retail-dialog.shortcuts{margin:0;inset:72px 16px auto auto;width:320px}}
+.workspace .cart-line{flex-wrap:wrap}
+.cart-line>span{flex:1 0 100%;overflow-wrap:anywhere}
+.cart-line .count-controls{display:flex;align-items:center;gap:6px}
+.cart-line .count-controls button{min-width:44px;min-height:44px}
+.tender{padding:10px;background:var(--surface);border-radius:14px;margin-block:12px}
+.tender .controls button{font-size:13px;flex:1 0 65px;padding:6px}
+.tender input{max-width:100%;min-width:0}
+.retail-dialog.shortcuts button{display:flex;align-items:center;gap:6px;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.retail-dialog.shortcuts svg{flex:none}
+.app-bar:has(.shortcuts[open]) .quick-add svg{transform:rotate(45deg)}

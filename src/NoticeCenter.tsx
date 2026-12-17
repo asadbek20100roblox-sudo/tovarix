@@ -25,6 +25,11 @@ export function NoticeCenter({lang,scope,items,online}:{lang:Language;scope:stri
  const [back,setBack]=useState(0);
  const [view,select]=useState(1),[undo,setUndo]=useState('');
  useEffect(()=>{if(online&&!previous.current)setBack(Date.now());previous.current=online},[online]);
+ useEffect(()=>{
+   function settings(){select(12);setOpen(true);dialog.current?.showModal()}
+   window.addEventListener('tv-notice-settings',settings);
+   return ()=>window.removeEventListener('tv-notice-settings',settings);
+ },[]);
  const all=back?[{id:'net:'+back,kind:3 as const,title:w[26],body:w[27]},...items]:items;
  const ids=JSON.stringify(all.map(i=>i.id));
  useEffect(()=>{
