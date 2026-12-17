@@ -49,7 +49,7 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
       await page.setViewportSize({width:390,height:844});
     };
     await noOverflow('overview');
-    for(const [width,height] of [[360,800],[384,832],[390,844],[412,915],[768,1024]]){
+    for(const [width,height] of [[320,390],[360,800],[384,832],[390,844],[412,915],[768,1024]]){
       await page.setViewportSize({width,height});
       await page.locator('.app-bar .menu-button').click();
       const drawer=page.locator('.menu-drawer[open]');

@@ -1,6 +1,7 @@
 import { brandAssets } from './brand-assets.ts';
 import { defineConfig } from 'vite';
 
+const brand = brandAssets(false);
 export default defineConfig({
   plugins: [{
     name: 'tovarix-offline-shell',
@@ -12,8 +13,8 @@ export default defineConfig({
         fileName: 'sw.js',
         source: `
           const namespace = 'tovarix-shell-';
-          const cache = namespace + 'v3-' + ${JSON.stringify(version)};
-          const assets = ${JSON.stringify(['/', '/icon-192.png', '/icon-512.png', ...assets.map(name => '/' + name)])};
+          const cache = namespace + 'v4-${brand.revision}-' + ${JSON.stringify(version)};
+          const assets = ${JSON.stringify(['/', ...brand.urls, ...assets.map(name => '/' + name)])};
           self.addEventListener('install', event => event.waitUntil(caches.open(cache).then(store => store.addAll(assets))));
           self.addEventListener('message', event => {
             if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
@@ -39,12 +40,12 @@ export default defineConfig({
               }).catch(() => caches.open(cache).then(store => store.match(url.pathname, { ignoreVary: true }))));
             } else if (event.request.mode === 'navigate') {
               event.respondWith(fetch(event.request).catch(() => caches.open(cache).then(store => store.match('/', { ignoreVary: true }))));
-            } else if (assets.includes(url.pathname)) {
-              event.respondWith(caches.open(cache).then(store => store.match(url.pathname, { ignoreVary: true })).then(res => res || fetch(event.request)));
+            } else if (assets.includes(url.pathname + url.search)) {
+              event.respondWith(caches.open(cache).then(store => store.match(url.pathname + url.search, { ignoreVary: true })).then(res => res || fetch(event.request)));
             }
           });
         `,
       });
     },
-  },brandAssets(false)],
+  },brand.plugin],
 });

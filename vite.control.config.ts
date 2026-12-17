@@ -8,13 +8,14 @@ if (process.env.VERCEL_ENV === 'production' &&
   throw new Error('CONTROL production requires the Tvx URL and publishable key');
 }
 
+const brand = brandAssets(true);
 export default defineConfig({
   publicDir:'control-public',
-  plugins:[brandAssets(true),{
+  plugins:[brand.plugin,{
     name:'control-robots',
     generateBundle(_options,bundle) {
       // Force the worker update check to notice a new hashed entry point.
-      const source=readFileSync('control-public/control-sw.js','utf8')+'\n// '+Object.keys(bundle).join(',');
+      const source=readFileSync('control-public/control-sw.js','utf8')+'\n// '+brand.revision+' '+Object.keys(bundle).join(',');
       this.emitFile({type:'asset',fileName:'control-sw.js',source});
        this.emitFile({type:'asset',fileName:'robots.txt',source:'User-agent: *\nDisallow: /\n'}); },
   }],

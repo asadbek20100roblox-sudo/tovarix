@@ -19,6 +19,7 @@ trap cleanup EXIT
 unset VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY VITE_TOVARIX_AUTH_REDIRECT_URL
 npm run build
 npm run build:control
+node --test tests/integration/pwa.mjs
 cp dist-control/control.html dist/control.html
 cp -r dist-control/assets/. dist/assets/
 "${stack[@]}" up -d --wait postgres mail
