@@ -1,2 +1,9 @@
 # Legal, Privacy & Security 1.0
 Follow SECURITY.md and LEGAL_AUDIT.md. Require server authorization, RLS, minimum privileges, tenant tests, AAL2 administration, validation, rate limits, replay protection and critical action audit. Minimize data in notifications and exports. Reject formula injection, never log secrets, avoid personal data in URLs. Check third-party transfers, dependencies, consent versions, deletion and retention with counsel before making claims. No legal compliance certification. Ensure accessible failure and recovery flows.
+
+## 1.3.0 review
+- Existing legal audit and consent flows remain subject to review. Verify approved Uzbek, Russian and English policies, operator identity, processors, retention and deletion fulfillment before sign-off. The privacy migration is outside the current Tvx baseline. Do not infer production availability from UI source.
+- Notice read, hidden and mute state lives on the current device per user, store and business. IDs can contain quantities or dates. No customer names, debt amounts, announcement text or AI answers in this preference store. Inactive records older than 30 days are pruned on event-list refresh. Review shared device retention before enabling server history.
+- CONTROL publication uses the existing privileged RPC. The preview counts accounts at query time. This is not a delivery receipt. Drafts are memory-only. No outbound message tests against production.
+- Planning 72 is disabled. Private RLS tables deny direct authenticated access. RPC requires the business owner and a valid store. Append-only revisions record actor and request. Assess retention for notes, rate limits and performance on large tenants before enabling. CSV export uses existing spreadsheet formula protection.
+- npm audit reported five moderate findings. npm's proposed ExcelJS downgrade is incompatible. Track upstream glob fixes and re-test XLSX round trips before changing the dependency chain.

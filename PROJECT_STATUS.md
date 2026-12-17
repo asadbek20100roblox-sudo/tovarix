@@ -8,3 +8,11 @@ Planning RPC 72 staged locally. VITE_SMART_PLANNING_72 defaults off. Owner-only 
 First CI run 49988019211 exposed duplicate AI text in a closed sheet. Unmount closed content and test detachment. Calendar recurrence batches and revision history added. Isolated leap-day, request mismatch and replay tests pass.
 
 6ac84cc corrected the closed-panel regression. CI 50010475685 reached desktop plans and exposed the obsolete universal carousel expectation. Keep touch centering through 1024 and test all six cards in a 3×2 comparison at 1440 and 1920. Chromium v1.2.2 upgrade preserved the synthetic pending sales record, local storage and offline shell.
+
+## Published 2026-12-17 · partial Smart Business release
+Both applications report 1.3.0. Release source 5384676cd100fbca55115cbe6aca1bf03ffd2bfc on codex/v1.3.0-smart-business. GitHub Actions 50011164840 passed web, beta-flows, Android debug and synthetic restore. Local 83/83 tests passed plus recurrence, migration replay, PWA and notification checks. Earlier failing browser runs are superseded.
+- Client https://tovarix-cloud.vercel.app/ — dpl_8yE2UxqwF3CNsfx33qyCeFU5Z1Mn
+- CONTROL https://tovarix-cloud-control.vercel.app/ — dpl_aGYp3ru6esg2nF2VaeMej5tKK1qm
+- Demo https://tovarix-retail-demo.vercel.app/ unchanged. Previous v1.2.2 rollback IDs above.
+- Direct Vercel file uploads from committed sources using existing app-specific routing. Verified all upload hashes including Vercel configs. Public login screens, Tvx origin and release markers checked. No suspect key patterns in checked assets. Chromium installability and icon MIME/dimensions passed on both production domains. Client offline 200, CONTROL offline 503 with empty Cache Storage. Demo-mode bell opens on Client. No production login, payment, send, data or schema changes.
+- 72 repository migrations vs 52 normalized live, 20 pending. VITE_SMART_PLANNING_72 off on both deployments. No physical Android run, live Gemini generation or real encrypted restore. Next see KNOWN_ISSUES.md and ROADMAP.md. Verify production backup in isolation, reconcile migration gaps, get separate owner approval before any production schema change.
