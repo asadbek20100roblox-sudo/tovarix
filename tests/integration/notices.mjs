@@ -30,6 +30,7 @@ test('scoped notifications, undo, keyboard and responsive layout', async t=>{
  await sheet.locator('.smart-tools button').first().click();
  await page.keyboard.press('Escape');
  assert.equal(await sheet.isVisible(),false);
+ await sheet.locator(".smart-event").first().waitFor({state:"detached"});
  await page.reload();await bell.click();
  await sheet.locator('.smart-event').first().waitFor();
  assert.equal(await bell.locator('b').count(),0);

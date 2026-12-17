@@ -4,3 +4,5 @@ Branch codex/v1.3.0-smart-business from 191df7c1ec5c4f9c6a2f6ddd89ef8d215dde50b2
 Implemented local scoped notification history, update guards, release news, desktop plan comparison, AI error mapping, CONTROL announcement preview/confirmation and health readout. AI OPTIONS 204. No live generation. Pending checks and isolated planning extensions.
 
 Planning RPC 72 staged locally. VITE_SMART_PLANNING_72 defaults off. Owner-only dashboard uses full server sales, returns, calendar and velocity. Upgrade from 71, replay, stock math and isolation pass synthetic tests. No production migration. Notification layout tested with synthetic demo across ten light/dark sizes. AI enabled at read-only check, global daily request cap 1000, zero requests observed today. Shop access varies. No live generation.
+
+First CI run 49988019211 exposed duplicate AI text in a closed sheet. Unmount closed content and test detachment. Calendar recurrence batches and revision history added. Isolated leap-day, request mismatch and replay tests pass.

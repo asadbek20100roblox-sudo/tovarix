@@ -8,7 +8,7 @@ const copy={
 export function ReleaseNews({lang,user,history=false}:{lang:Language;user:string;history?:boolean}){
  const t=copy[lang],key='tovarix.news.1.3.0.'+user;
  const [visible,show]=useState(false);
- useEffect(()=>{try{if(!history&&!localStorage.getItem(key)&&!sessionStorage.getItem(key)&&!document.querySelector('dialog[open]'))show(true)}catch{/* optional */}},[history,key]);
+ useEffect(()=>{try{if(!history&&!localStorage.getItem(key)&&!sessionStorage.getItem(key)&&!document.querySelector('dialog[open]')){show(true);sessionStorage.setItem(key,'1')}}catch{/* optional */}},[history,key]);
  function dismiss(later:boolean){try{(later?sessionStorage:localStorage).setItem(key,'1')}catch{/* optional */}show(false)}
  if(!history&&!visible)return null;
  return <aside className="smart-news">

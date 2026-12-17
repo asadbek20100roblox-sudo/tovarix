@@ -286,10 +286,10 @@ video { display: block; width: min(100%,400px); border-radius: 12px; }
 }
 
 .pwa-update { position: fixed; z-index: 30; inset: auto 12px calc(82px + env(safe-area-inset-bottom)) auto;
-  width: min(390px, calc(100vw - 24px)); display: flex; align-items: center; gap: 10px;
+  width: min(390px, calc(100vw - 24px)); display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
   padding: 12px; border: 1px solid #b6c8e2; border-radius: 14px; background: #101d35; color: #fff;
   box-shadow: 0 8px 28px #101d3533; font: 13px system-ui; }
-.pwa-update span { flex: 1; }
+.pwa-update span { flex: 1 1 175px; }
 .pwa-update button { flex: none; border-color: #9ab9ea; background: #214b91; color: #fff; min-height: 44px; }
 @media (min-width: 701px) { .pwa-update { bottom: 20px; } }
 

@@ -21,6 +21,7 @@ export function NoticeCenter({lang,scope,items,online}:{lang:Language;scope:stri
  const w=words[lang], key='tovarix.notices.'+scope;
  const [prefs,set]=useState<Prefs>(()=>{try{const p=JSON.parse(localStorage.getItem(key)||'null');if(p?.events&&Array.isArray(p.muted))return p;}catch{/* storage disabled */}return {events:{},muted:[]}});
  const dialog=useRef<HTMLDialogElement>(null), start=useRef(0),previous=useRef(online);
+ const [open,setOpen]=useState(false);
  const [back,setBack]=useState(0);
  const [view,select]=useState(1),[undo,setUndo]=useState('');
  useEffect(()=>{if(online&&!previous.current)setBack(Date.now());previous.current=online},[online]);
@@ -45,9 +46,9 @@ export function NoticeCenter({lang,scope,items,online}:{lang:Language;scope:stri
  }
  const cats=[w[18],w[19],w[20],w[4],w[21],w[22]];
  const close=()=>dialog.current?.close();
- return <><button type="button" className="icon-button bell-button" aria-label={w[0]} onClick={()=>{select(1);dialog.current?.showModal()}}><Bell size={19}/>{!!unread.length&&<b>{unread.length>99?'99+':unread.length}</b>}</button>
- <dialog className="smart-sheet" ref={dialog} aria-label={w[0]} onClick={e=>{if(e.target===e.currentTarget)close()}}>
- <div className="smart-panel">
+ return <><button type="button" className="icon-button bell-button" aria-label={w[0]} onClick={()=>{select(1);setOpen(true);dialog.current?.showModal()}}><Bell size={19}/>{!!unread.length&&<b>{unread.length>99?'99+':unread.length}</b>}</button>
+ <dialog className="smart-sheet" onClose={()=>setOpen(false)} ref={dialog} aria-label={w[0]} onClick={e=>{if(e.target===e.currentTarget)close()}}>
+ {open&&<div className="smart-panel">
  <header onPointerDown={e=>{start.current=e.clientY;if(!(e.target as Element).closest("button"))e.currentTarget.setPointerCapture(e.pointerId)}} onPointerUp={e=>{if(e.clientY-start.current>66)close()}}>
  <h2>{w[0]}</h2><button aria-label={w[12]} onClick={()=>select(view===12?1:12)}><Settings2/></button><button aria-label={w[14]} onClick={close}><X/></button></header>
  <div className="smart-tabs">{[1,2,3,4].map(i=><button key={i} aria-pressed={view===i} onClick={()=>select(i)}>{w[i]}</button>)}</div>
@@ -64,5 +65,5 @@ export function NoticeCenter({lang,scope,items,online}:{lang:Language;scope:stri
  <button aria-label={w[n.hidden?10:9]} onClick={()=>{mark([n.id],{hidden:!n.hidden});setUndo(n.hidden?'':n.id)}}>{n.hidden?<Undo2 size={17}/>:<EyeOff size={17}/>}</button></div>
  })}</div>})}</section>
  {undo&&<button className="smart-undo" onClick={()=>{mark([undo],{hidden:false});setUndo('')}}><Undo2 size={18}/>{w[10]}</button>}
- </div></dialog></>
+ </div>}</dialog></>
 }

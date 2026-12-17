@@ -34,6 +34,14 @@ test('upgrade, goal net of returns, tenant isolation and calendar replay',async 
  await call(expense);
  assert.equal((await call(expense)).plans.length,2);
  await assert.rejects(call({...expense,request:crypto.randomUUID()}),/Refresh required/);
+ await assert.rejects(call({...expense,amount:9}),/Request mismatch/);
+ const monthly={...expense,entry:crypto.randomUUID(),request:crypto.randomUUID(),copies:3,cadence:'month',due:'2028-01-31'};
+ const series=await call(monthly);
+ assert.equal(series.plans.length,5);
+ assert.ok(series.plans.some(p=>p.due==='2028-02-29'));
+ assert.equal((await call(monthly)).plans.length,5);
+ const done=await call({...expense,request:crypto.randomUUID(),revision:2,state:'done'});
+ assert.equal(done.plans.find(p=>p.entry===expense.entry).history[0].state,'planned');
  await db.exec(login(2));
  await assert.rejects(call(),/Access denied/);
 });

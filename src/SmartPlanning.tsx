@@ -5,7 +5,7 @@ import {recommend,type Velocity} from './planning';
 import type {Notice} from './NoticeCenter';
 import {stockFloor} from './retail';
 
-type Plan={entry:string;revision:number;title:string;kind:'goal'|'expense'|'income';metric:'revenue'|'profit'|'sales'|'cash';amount:number;period:string;due:string;first_day:string;last_day:string;current_value:string|null;previous_value:string|null;state:string;store_id:string|null;notes:string;category:string};
+type Plan={history:{at:string;amount:number;state:string;due:string}[]|null;entry:string;revision:number;title:string;kind:'goal'|'expense'|'income';metric:'revenue'|'profit'|'sales'|'cash';amount:number;period:string;due:string;first_day:string;last_day:string;current_value:string|null;previous_value:string|null;state:string;store_id:string|null;notes:string;category:string};
 type Data={today:string;stock:Record<string,Velocity>;plans:Plan[]};
 const labels={
  uz:['Savdo maqsadlari','Moliyaviy taqvim','Aqlli xaridlar','Nomi','Miqdor','Sana','Filial','Butun biznes','Kun','Hafta','Oy','Tushum','Savdolar','Yalpi foyda','Kirim','Chiqim','Rejalashtirilgan','Bajarilgan','Bekor qilingan','Bugun','Kechiktirilgan','Kelgusi','Ro‘yxat','Saqlash','Izoh','Toifa','Oldingi','Qoldi','Taxmin','Ma’lumot yetarli emas','Yetkazish, kun','Zaxira, kun','Ombor','Buyurtmada','Xarid','Maqsad bajarildi','Xato. Yangilang.','To‘lov yaratilmaydi','Tarix','Tahrirlash','Buyurtma qoralamasi','Kuniga','Sana bo‘yicha','Jami'],
@@ -78,6 +78,8 @@ export function SmartPlanning({client,business,store,revision,lang,products,quan
    {goal?<><select aria-label={t[42]} name="period" defaultValue={p?.period}>{['day','week','month'].map((v,i)=><option key={v} value={v}>{t[8+i]}</option>)}</select>
    <select aria-label={t[0]} name="metric" defaultValue={p?.metric}>{['revenue','sales','profit'].map((v,i)=><option key={v} value={v}>{t[11+i]}</option>)}</select></>:<>
    <select aria-label={t[1]} name="kind" defaultValue={p?.kind}><option value="expense">{t[15]}</option><option value="income">{t[14]}</option></select>
+   {!p&&<><label>{{uz:'Takrorlash soni',ru:'Число событий',en:'Occurrences'}[lang]}<input name="copies" type="number" min={1} max={24} defaultValue={1} required/></label>
+   <select name="cadence" aria-label={t[42]}><option value="month">{t[10]}</option><option value="week">{t[9]}</option></select></>}
    <label>{t[25]}<input name="category" maxLength={60} defaultValue={p?.category}/></label>
    <label>{t[24]}<input name="notes" maxLength={500} defaultValue={p?.notes}/></label></>}
    <select aria-label={t[16]} name="state" defaultValue={p?.state}><option value="planned">{t[16]}</option>{!goal&&<option value="done">{t[17]}</option>}<option value="cancelled">{t[18]}</option></select>
@@ -102,13 +104,14 @@ export function SmartPlanning({client,business,store,revision,lang,products,quan
  <p>{t[11+['revenue','sales','profit'].indexOf(p.metric)]} · {current===null?t[29]:num(current)} / {num(target)} {p.metric!=='sales'&&'UZS'}</p>
  {current!==null&&<><progress aria-label={p.title} max={100} value={Math.max(0,percent)}/><p>{percent}% · {t[27]} {num(current<target?target-current:0n)} · {t[26]} {p.previous_value??'—'}</p>
  {elapsed>=3&&today<p.last_day&&<small>{t[28]} ≈ {num(Math.round(Number(current)*diff(p.last_day,p.first_day)/(elapsed+1)))}</small>}</>}
- <button disabled={busy} onClick={()=>edit(p)}>{t[39]}</button></article>})}
+ <button disabled={busy} onClick={()=>{edit(p);setIntent(crypto.randomUUID())}}>{t[39]}</button></article>})}
  {editor(true)}</details>
  <details className="smart-card"><summary>{t[1]}</summary>
  <div className="controls">{[10,9,22,19,21,20].map(i=><button key={i} aria-pressed={filter===i} onClick={()=>select(i)}>{t[i]}</button>)}
  {[9,10].includes(filter)&&<input aria-label={t[5]} type="date" value={date||today} onChange={e=>focus(e.target.value)}/>}</div>
  <p>{t[14]} +{sum('income')} UZS · {t[15]} −{sum('expense')} UZS</p>
- {events.map(p=><article id={p.entry} key={p.entry}><strong>{p.due} · {p.title}</strong><p>{p.kind==='income'?'+':'−'}{num(p.amount)} UZS · {t[p.state==='cancelled'?18:p.state==='done'?17:p.due===today?19:p.due<today?20:16]}</p><p>{p.category} {p.notes}</p><button disabled={busy} onClick={()=>edit(p)}>{t[39]}</button></article>)}
+ {events.map(p=><article id={p.entry} key={p.entry}><strong>{p.due} · {p.title}</strong><p>{p.kind==='income'?'+':'−'}{num(p.amount)} UZS · {t[p.state==='cancelled'?18:p.state==='done'?17:p.due===today?19:p.due<today?20:16]}</p><p>{p.category} {p.notes}</p>
+ {p.history&&<details><summary>{t[38]}</summary>{p.history.map(h=><p key={h.at}>{new Date(h.at).toLocaleString(lang,{timeZone:'Asia/Tashkent'})} · {h.due} · {num(h.amount)} UZS · {t[h.state==='done'?17:h.state==='cancelled'?18:16]}</p>)}</details>}<button disabled={busy} onClick={()=>{edit(p);setIntent(crypto.randomUUID())}}>{t[39]}</button></article>)}
  <small>{t[37]}</small>{editor(false)}</details>
  <details className="smart-card"><summary>{t[2]}</summary>
  <label>{t[30]}<input type="number" min={0} max={365} value={lead} onChange={e=>setLead(Math.max(0,Math.min(365,+e.target.value)))}/></label>

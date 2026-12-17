@@ -6,6 +6,7 @@ create table commerce_private.planning_revisions (
  entry uuid not null,
  revision integer not null check(revision>0),
  request_id uuid not null,
+ intent_hash text not null,
  kind text not null check(kind in ('goal','income','expense')),
  title text not null check(length(btrim(title)) between 1 and 100),
  amount bigint not null check(amount between 1 and 9007199254740991),
@@ -31,25 +32,32 @@ returns jsonb language plpgsql security definer set search_path='' as $$
 declare
  today date := (now() at time zone 'Asia/Tashkent')::date;
  result jsonb;
+ copies integer := coalesce((p_change->>'copies')::integer,1);
+ cadence text := coalesce(p_change->>'cadence','month');
 begin
  if not commerce_private.can_access(p_business,'analytics') or not exists(
    select 1 from public.businesses b join public.stores s on s.business_id=b.id
    where b.id=p_business and b.owner_id=auth.uid() and s.id=p_store)
  then raise exception 'Access denied' using errcode='42501'; end if;
  if p_change is not null then
-   if pg_column_size(p_change)>8192 then raise exception 'Invalid input'; end if;
+   if pg_column_size(p_change)>8192 or copies not between 1 and 24 or cadence not in ('month','week')
+     or (copies>1 and (p_change->>'revision'<>'1' or p_change->>'state'<>'planned' or p_change->>'kind'='goal')) then raise exception 'Invalid input'; end if;
    perform pg_advisory_xact_lock(hashtextextended(p_business::text,13));
+   if exists(select 1 from commerce_private.planning_revisions where business_id=p_business
+     and actor=auth.uid() and request_id=(p_change->>'request')::uuid and intent_hash<>md5(p_store::text||p_change::text))
+   then raise exception 'Request mismatch'; end if;
    if not exists(select 1 from commerce_private.planning_revisions
       where business_id=p_business and actor=auth.uid() and request_id=(p_change->>'request')::uuid) then
      if (p_change->>'revision')::integer<>1+coalesce((select max(revision) from commerce_private.planning_revisions
        where business_id=p_business and entry=(p_change->>'entry')::uuid),0)
      then raise exception 'Refresh required'; end if;
      insert into commerce_private.planning_revisions
-      (business_id,store_id,actor,entry,revision,request_id,kind,title,amount,due,period,metric,category,notes,state)
-     values(p_business,case when p_change->>'scope'='business' then null else p_store end,auth.uid(),
-       (p_change->>'entry')::uuid,(p_change->>'revision')::integer,(p_change->>'request')::uuid,
-       p_change->>'kind',btrim(p_change->>'title'),(p_change->>'amount')::bigint,(p_change->>'due')::date,
-       p_change->>'period',p_change->>'metric',coalesce(p_change->>'category',''),coalesce(p_change->>'notes',''),p_change->>'state');
+      (business_id,store_id,actor,entry,revision,request_id,intent_hash,kind,title,amount,due,period,metric,category,notes,state)
+     select p_business,case when p_change->>'scope'='business' then null else p_store end,auth.uid(),
+       case when i=0 then (p_change->>'entry')::uuid else gen_random_uuid() end,(p_change->>'revision')::integer,
+       case when i=0 then (p_change->>'request')::uuid else gen_random_uuid() end,md5(p_store::text||p_change::text),
+       p_change->>'kind',btrim(p_change->>'title'),(p_change->>'amount')::bigint,((p_change->>'due')::date+i*case cadence when 'week' then interval '7 days' else interval '1 month' end)::date,
+       p_change->>'period',p_change->>'metric',coalesce(p_change->>'category',''),coalesce(p_change->>'notes',''),p_change->>'state' from generate_series(0,copies-1) i;
    end if;
  end if;
  with latest as (
@@ -94,7 +102,9 @@ begin
    where o.business_id=p_business and o.store_id=p_store group by l.product_id
  )
  select jsonb_build_object('today',today,
- 'plans',coalesce((select jsonb_agg(to_jsonb(p)-'span'-'actor'-'request_id' order by due) from plans p),'[]'),
+ 'plans',coalesce((select jsonb_agg((to_jsonb(p)-'span'-'actor'-'request_id'-'intent_hash') || jsonb_build_object('history',
+     (select jsonb_agg(jsonb_build_object('at',h.recorded_at,'amount',h.amount,'state',h.state,'due',h.due) order by h.revision desc)
+      from commerce_private.planning_revisions h where h.business_id=p_business and h.entry=p.entry and h.revision<p.revision)) order by due) from plans p),'[]'),
  'stock',coalesce((select jsonb_object_agg(product_id,to_jsonb(v)) from
    (select * from velocity full join incoming using(product_id)) v),'{}')) into result;
  return result;

@@ -17,7 +17,7 @@ export function AIControl({ client,lang }: { client: SupabaseClient; lang: Langu
   const [error,setError] = useState(false);
   useEffect(() => {
     let active = true;
-    void client.rpc('control_ai').then(result => { if (active && !result.error) setData(result.data); });
+    void client.rpc('control_ai').then(result => { if(active){setError(!!result.error);if(!result.error)setData(result.data);} });
     return () => { active=false; };
   },[client]);
   async function apply(action: string, amount?: number, business?: string) {
@@ -30,7 +30,7 @@ export function AIControl({ client,lang }: { client: SupabaseClient; lang: Langu
     } catch { setError(true); }
     finally { setBusy(false); }
   }
-  if (!data) return null;
+  if (!data) return error?<p role="alert">{t[16]}</p>:<div className="loading-skeleton" aria-busy="true"/>;
   return <section className="page-enter" aria-busy={busy}>
     <h2>{t[0]}</h2>
     <p>{data.enabled?t[1]:t[2]}</p>
