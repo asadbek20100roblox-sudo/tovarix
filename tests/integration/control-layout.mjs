@@ -22,7 +22,7 @@ try {
     const context=await browser.newContext({...(mobile ? devices['Pixel 7'] : {}),viewport:{width,height:820},
       reducedMotion:'reduce',serviceWorkers:'block'});
     const unexpected=[];
-    let banned=false;
+    let banned=false,operations=0;
     await context.addInitScript(()=>localStorage.setItem('control.language','en'));
     await context.addInitScript(value=>sessionStorage.setItem('tovarix-control-tab-auth',JSON.stringify(value)),session);
     await context.route('**/*',async route=>{
@@ -48,19 +48,25 @@ try {
       if(path.pathname==='/rest/v1/rpc/control_legal_drafts')return route.fulfill({headers,json:[{
         id:1,body:long,created_at:'2026-12-11T00:00:00Z',
       }]});
+      const mocks={control_promos:[],control_ai:{enabled:false,requests:3,request_cap:10,budget:0,reserved:0,estimated:0,input_tokens:100,output_tokens:30},
+        platform_overview:{businesses:1,subscriptions:1,payments:0,ai_requests:1,tickets:[],audit:[]},
+        manage_manual_subscription:{handle:'synthetic',rows:[{id,business_id:id,plan:'START',months:1,amount_uzs:39000,status:'PENDING'}]}};
+      if(path.pathname.startsWith('/rest/v1/rpc/')&&mocks[path.pathname.split('/').at(-1)])return route.fulfill({headers,json:mocks[path.pathname.split('/').at(-1)]});
       if(path.pathname==='/rest/v1/rpc/control_shop_list')return route.fulfill({headers,json:[]});
       if(path.pathname==='/rest/v1/rpc/control_platform'){
         const cmd=request.postDataJSON().p_command;
+        if(cmd)operations++;
         if(cmd==='restore'||cmd==='suspend')banned=cmd==='suspend';
         const area=request.postDataJSON().p_area;
-        const data=area==='dashboard'?dashboard:area==='users'?[{id,banned,email:long+'@example.test'}]:
-          area==='security'?[{id,actor:id,action:long,detail:{description:long}}]:[];
+        const data=area==='dashboard'?dashboard:area==='users'?(request.postDataJSON().p_search==='no-match'?[]:[{id,banned,email:long+'@example.test'}]):
+          ['subscriptions','businesses'].includes(area)?[{id,name:'Synthetic',branches:1,employees:0,products:2,effective_plan:'FREE'}]:area==='flags'?{ai:false,registration_open:false}:area==='security'?[{id,actor:id,action:long,detail:{description:long}}]:[];
         return route.fulfill({headers,json:data});
       }
       unexpected.push(request.method()+' '+path.pathname);
       return route.abort();
     });
     const page=await context.newPage();
+    page.on('pageerror',error=>unexpected.push(error.name));
     assert.equal((await page.goto(url.href)).status(),200);
     page.setDefaultTimeout(6000);
     const shot=async n=>{if(process.env.TVX_SHOTS&&[390,1440].includes(width))await page.screenshot({path:process.env.TVX_SHOTS+'/'+n+'-'+width+'.png'})};
@@ -107,13 +113,33 @@ try {
     assert.equal(await nav.locator('[aria-current=page]').count(),1);
     assert.ok(await noOverflow(),width+' user record overflow');
     await shot('users');
+    if(width===390){
+      const search=page.locator('.cp-tools input');
+      await search.fill('no-match');
+      await page.getByText('No records',{exact:true}).waitFor();
+      await search.fill(id);
+      await profile.waitFor();
+      await search.fill('');
+      await profile.waitFor();
+      const filter=page.locator('.cp-tools select');
+      await filter.selectOption('2');
+      await page.getByText('No records',{exact:true}).waitFor();
+      await filter.selectOption('1');
+      await profile.waitFor();
+      await filter.selectOption('0');
+      await profile.waitFor();
+      await page.locator('.cp-person input').check();
+      await page.getByText('Selected · 1',{exact:true}).waitFor();
+    }
     for(const action of ['Suspend','Restore','Revoke sessions']){
       await profile.click();
       await page.getByRole('button',{name:action,exact:true}).click();
       await page.getByLabel('Reason',{exact:true}).fill('Synthetic');
-      await page.getByRole('button',{name:action,exact:true}).click();
+      const count=operations;
+      await page.getByRole('button',{name:action,exact:true}).evaluate(btn=>{btn.click();btn.click()});
       await page.locator('.cp-sheet').waitFor({state:'hidden'});
       await profile.waitFor();
+      assert.equal(operations,count+1);
       assert.equal(banned,action==='Suspend');
     }
     if(mobile)await toggle.click();
@@ -134,6 +160,24 @@ try {
     assert.equal(await page.locator('main').evaluate(node=>node.classList.contains('dark')),true);
     await nav.locator('[data-index="0"]').click();
     await metrics.locator('article').first().waitFor();await shot('dark');assert.ok(await noOverflow());
+    if(process.env.TVX_ALL){
+      for(const [i,g] of [[2,1],[3,1],[4,2],[5,2],[6,2],[7,2],[8,3],[11,3],[9,4],[10,4],[14,5],[0,0]]){
+        if(mobile)await toggle.click();
+        const group=nav.locator('.cp-group').nth(g).locator(':scope>button');
+        if(g&&await group.getAttribute('aria-expanded')!=='true')await group.click();
+        await nav.locator('[data-index="'+i+'"]').click();
+        await page.locator('.cp-bar').waitFor();
+        await page.waitForTimeout(220);
+        assert.ok(await noOverflow(),width+' overflow section '+i);
+        assert.equal(await nav.locator('[aria-current=page]').getAttribute('data-index'),String(i));
+        if(i===5){
+          await page.locator('.control-content article form button').first().click();
+          await page.locator('dialog.cp-sheet').waitFor();
+          await shot('payment');
+          await page.keyboard.press('Escape');
+        }
+      }
+    }
     if(width===390){
       await toggle.click();
       await nav.getByText('Settings',{exact:true}).click();

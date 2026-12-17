@@ -21,3 +21,6 @@ Production wallet launch blocked pending verified encrypted restore, migration r
 - Production has no wallet or retail-policy RPC. Legacy CONTROL lookup checks at most 500 entries. Its check before activation cannot serialize concurrent changes on the old server.
 - Custom integer unit preferences are device-local. Frequent products use the recent branch sample, not lifetime totals. New label formats identify the base product, without a separate scale or packaging barcode.
 - Policy pilot supports one pack definition, single-SKU discounted sales and 2+1 only. Multi-product promotions, receiving by pack, automatic offline repricing and full Telegram delivery are outside the published build. Test concurrent disable/recreate of a rule before enabling the editor.
+
+### CONTROL 1.0.2.1
+Hosted legacy directory sorts/filters within the page, limits exact ID scans to 500 users and resolves phone only through a unique active shop owner email. Shop details open from the user sheet. No activation of wallet, archive, test purge or the additional summary RPC on the 52-migration Tvx database. Health RPC unavailable there. Registration comparison uses the two server-provided seven-day windows. Production authenticated actions are not exercised. Video was absent from the attachment directory.

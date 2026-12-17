@@ -34,3 +34,8 @@ Compatible Client subscription summary and application review. CONTROL displays 
 - Fixed the unit settings shortcut. Added personal shop units, recent branch favorites by sales volume and three label templates.
 - CONTROL supports exact shop UUID lookup and checks the current term before manual verification and activation.
 - Isolated schema tests cover owner pricing, checkout snapshots, reversals and operator privacy. Wallet and retail policies remain disabled in hosted builds.
+
+### 1.0.2.1 · CONTROL only
+- Compact header and accordion sidebar with profile, preferences and logout. Dashboard plan distribution and weekly registration comparison.
+- Account sheet, ID copy, scoped selection, activity, filters, shop drilldown, independent suspension and session actions. Native dialog elements replace browser prompts in CONTROL workflows.
+- Gated directory and summary migration, isolated tests and synthetic screenshots. No billing, PWA identity or Client deployment changes.

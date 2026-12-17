@@ -32,7 +32,7 @@ export function ControlPeople({client,lang,t,manage}:{client:SupabaseClient;lang
     // Legacy RPC searches names and email. Resolve a phone through the shop directory.
     let text=term;
     const uuid=/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(term);
-    if(/^\+?[0-9 ()-]{7,}$/.test(term)){
+    if(!uuid&&/^\+?[0-9 ()-]{7,}$/.test(term)){
      const r=await client.rpc('control_shop_list',{p_search:term,p_status:'active',p_offset:0});
      if(r.error)throw r.error;
      const emails=[...new Set<string>(r.data.map((s:Shop)=>s.email).filter(Boolean))];
