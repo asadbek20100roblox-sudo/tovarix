@@ -29,3 +29,8 @@
 
 ## 1.0.2 · build 18
 Compatible Client subscription summary and application review. CONTROL displays business IDs, confirms financial changes with more context and prevents accidental paid term shortening in the legacy grant form. Client and CONTROL retain original PWA identities. Isolated migration and gated interfaces cover paid and bonus funds, adjustments, top-up inbox, self-service purchases, consent, plan conversion, suspension, gifts, Trial and refunds.
+
+### 1.0.2 · build 19
+- Fixed the unit settings shortcut. Added personal shop units, recent branch favorites by sales volume and three label templates.
+- CONTROL supports exact shop UUID lookup and checks the current term before manual verification and activation.
+- Isolated schema tests cover owner pricing, checkout snapshots, reversals and operator privacy. Wallet and retail policies remain disabled in hosted builds.

@@ -47,3 +47,13 @@ Client and CONTROL display 1.0.2, internal 1.3.2, Android code 18, balance-20261
 
 ### Retail and balance follow-up · build 19
 Continued from a5b8c0a. Production build 18 reconfirmed, 52 migrations, no wallet tables. Encrypted Tvx archive, approved backup connection and GPG recipient absent from this workspace. No production migrations. Added exact UUID lookup through the legacy subscription directory, manual verification guard, extra count units, branch popularity from recent net receipts, label templates and separate AI/unit routes. Pending CI and deployment.
+
+### Isolated verification · 7e9ed31
+75 migration files, Tvx still at 52 with no wallet or retail_policy and zero public ordinary tables missing RLS. No writes to Tvx. Preview Client dpl_BkzPkAG5xc7cptu4FcFarV2kHK8z (114 files) and CONTROL dpl_GvofswYdarzhg5hFZg1wKR3o1o2u (108 files). Both matched the upload and served different manifests, all icons, worker and build 19. Local upgrade from build 18 preserved pending IndexedDB entry and localStorage offline. Local SQL, browser wallet and owner pack editor passed using isolated PGlite. Synthetic 390px wallet screens in docs/screens/19. No physical Android or external Telegram delivery. Keep VITE_BALANCE_74, VITE_RETAIL_POLICY_75 and VITE_FRACTIONAL_UNITS_73 off until the migration and restore gates are met.
+
+### Published 2026-12-17 · 1.0.2 build 19, internal 1.3.3
+Release source 7e9ed31f8bd88df81cbc4b008bc0d064a2d6c449 on codex/v1.0.2-balance-subscriptions. CI https://github.com/asadbek20100roblox-sudo/tovarix/actions/runs/50075834526 passed all four jobs including 91 unit/SQL checks, PostgreSQL races, browser flows, Android debug and synthetic restore. Real backup recovery is unverified.
+- Client dpl_H1GDjybk2sZUCuC2qoW2KCNA6SN5 READY. Rollback dpl_4NZhgFimMUrMk2JQhe2yR5C4Y62Q.
+- CONTROL dpl_GWESRwU3TpNsNnwnwHh7kryoohhg READY. Rollback dpl_F2mL83ZQehdFaPTYmbhBTwEsHSii.
+- Both public aliases matched uploaded hashes, public entry screens, release metadata, PWA installability, icons and ten widths verified. Client offline 200. CONTROL Cache Storage empty at login and offline 503. Demo HTTP 200.
+- Next obtain an encrypted Tvx backup on the approved backup host and verify recovery in isolation. Follow docs/BALANCE_102.md before requesting separate migration approval. No production schema changes, wallet activation or automated charges.

@@ -16,3 +16,8 @@ See LEGAL_AUDIT.md for unresolved legal sign-off and retention decisions.
 
 ## Balance stage 1
 Production wallet launch blocked pending verified encrypted restore, migration reconciliation and separate approval. No scheduler installed. Confirm the proration, legacy conversion and refund rules in docs/BALANCE_102.md before activation. Verify direct PostgREST and full CONTROL on the restored model. Existing legacy cross-plan activations still risk loss of time in production until SQL is approved. Use the same plan for active manual renewals. Wallet audit history is protected by DB permissions and triggers, not externally notarized.
+
+### Build 19
+- Production has no wallet or retail-policy RPC. Legacy CONTROL lookup checks at most 500 entries. Its check before activation cannot serialize concurrent changes on the old server.
+- Custom integer unit preferences are device-local. Frequent products use the recent branch sample, not lifetime totals. New label formats identify the base product, without a separate scale or packaging barcode.
+- Policy pilot supports one pack definition, single-SKU discounted sales and 2+1 only. Multi-product promotions, receiving by pack, automatic offline repricing and full Telegram delivery are outside the published build. Test concurrent disable/recreate of a rule before enabling the editor.

@@ -15,3 +15,8 @@ Migration 20261217120000 is local. Do not enable VITE_FRACTIONAL_UNITS_73 until 
 
 ## Balance stage 1
 Migration 74 extends public.subscriptions and plan_catalog through a private wallet, append-only ledger, public.shop_balance, AAL2 public.balance_requests and service-only public.renew_balances. The React panel shares a server preview and submit flow across Client and CONTROL. See docs/BALANCE_102.md for credit buckets, proration and locking.
+
+### Retail quotes · build 19
+Migration 75 adds owner rule editing and seller quotes on the same private rules as migration 73. Price and revision are checked under the product lock. Quantities always express total base units including packs. One named pack price takes precedence, otherwise the highest qualifying wholesale threshold, otherwise the Tashkent 2+1 date window, otherwise catalog price. No stacking. SQL checks the floor and rounds in UZS. POS requires discount permission for savings. An automatically priced product must be sold separately from other SKUs to preserve the existing sale-wide refund allocation. Server checkout repeats pricing and verifies the offer snapshot before inserting. Receipt projection excludes costs. Earlier receipts remain unchanged.
+
+After a verified restore, separate approval and schema rehearsal, exercise VITE_RETAIL_POLICY_75=1 with the fractional-unit capability. Verify all terminals before assigning rules. Online quotes are required to submit a new cart in that mode. A queued checkout retains its snapshot for replay. Switching the flag off does not remove active rules. Disable rules through owner controls before a frontend rollback. Test with node --test tests/integration/retail-policy-ui.mjs using a Playwright Chromium installation.
