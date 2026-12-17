@@ -12,7 +12,7 @@ export function milli(text:string){
  const q=BigInt(m[1])*1000n+BigInt((m[2]??'').padEnd(3,'0'));
  return q<=1000000000n?q:null;
 }
-export function quote(price:number,raw:string,tare:string,byMoney:boolean,fractional:boolean){
+export function quote(price:number,raw:string,tare:string,byMoney:boolean,fractional:boolean,existing=0){
  if(!Number.isSafeInteger(price)||price<=0)return null;
  const p=BigInt(price);
  const amount=byMoney&&/^\d{1,16}$/.test(raw)?BigInt(raw):null;
@@ -21,7 +21,10 @@ export function quote(price:number,raw:string,tare:string,byMoney:boolean,fracti
  const gross=amount!==null?((amount*1000n+p*step/2n)/(p*step))*step:milli(raw);
  const box=milli(tare||'0');
  if(gross===null||box===null||gross<=box||gross>1000000000n||gross%step||box%step)return null;
- const q=gross-box,total=(q*p+500n)/1000n;
+ const prior=milli(String(existing));
+ if(prior===null||prior+gross-box>1000000000n)return null;
+ // Server rounds the merged product line once. Preview only its increase.
+ const q=gross-box,total=((prior+q)*p+500n)/1000n-(prior*p+500n)/1000n;
  if(total>BigInt(Number.MAX_SAFE_INTEGER)||!total)return null;
  return {quantity:Number(q)/1000,total:Number(total),difference:amount===null?0:Number(total-amount)};
 }

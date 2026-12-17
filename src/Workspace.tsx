@@ -1,3 +1,4 @@
+import {ShopPreset,readPreset,rememberPreset,serverType,presetUnits} from './ShopPreset';
 import {Markup,QuantityDialog,Tender} from './RetailPOS';
 import {fractionalUnits} from './capabilities';
 import {units} from './units';
@@ -282,6 +283,7 @@ function BusinessPicker({ client, user, lang, profile,prefs,strip }: {prefs:Pref
     return () => { active = false; };
   }, [business, client, revision, user]);
 
+  const [shopType,chooseType]=useState(onboardingDraft?.p_type??'other');
   async function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
@@ -291,20 +293,20 @@ function BusinessPicker({ client, user, lang, profile,prefs,strip }: {prefs:Pref
     creating.current = true; setCreateBusy(true); setError('');
     try {
       const payload = {
-        p_name: String(data.get('name')), p_store: String(data.get('store')), p_type: String(data.get('businessType')),
+        p_name: String(data.get('name')), p_store: String(data.get('store')), p_type: serverType(shopType),
         p_address: String(data.get('businessAddress')), p_unit: String(data.get('unit')), p_register: String(data.get('register')),
       };
       const request = operationIntent(onboardingKey,payload);
-      const { error } = await client.rpc('onboard_business', { ...payload, p_request: request });
+      const { data:created, error } = await client.rpc('onboard_business', { ...payload, p_request: request });
       resolveIntent(onboardingKey,error);
       if (error) throw error;
-      form.reset(); picker.current?.close(); refresh(n => n + 1);
+      if(created)rememberPreset(user,created,shopType);
+      chooseType("other");form.reset(); picker.current?.close(); refresh(n => n + 1);
     } catch {
       setError(({uz:'Korxona yaratilmadi yoki natija tasdiqlanmadi. Avvalgi ma’lumotlarni o‘zgartirmasdan qayta urinib ko‘ring.',ru:'Создание не подтверждено. Повторите запрос с прежними данными.',en:'Creation was not confirmed. Retry with the original details.'})[lang]);
     } finally { creating.current = false; setCreateBusy(false); }
   }
 
-  const businessTypes = ['supermarket','grocery','electronics','apparel','wholesale','construction','auto','cosmetics','pharmacy','other'];
   const orgCopy = {
     uz: ['Manzil','Biznes turi','O‘lchov birligi','Kassa nomi','Supermarket','Oziq-ovqat do‘koni','Elektronika','Kiyim va poyabzal','Ulgurji savdo','Qurilish mollari','Avto ehtiyot qismlar','Kosmetika','Dorixona','Boshqa','Dona','kg','l','m'],
     ru: ['Адрес','Тип бизнеса','Единица измерения','Название кассы','Супермаркет','Продуктовый магазин','Электроника','Одежда и обувь','Оптовая торговля','Стройматериалы','Автозапчасти','Косметика','Аптека','Другой','Штука','кг','л','м'],
@@ -336,9 +338,7 @@ function BusinessPicker({ client, user, lang, profile,prefs,strip }: {prefs:Pref
       <input name="name" defaultValue={onboardingDraft?.p_name} aria-label={t[6]} placeholder={t[6]} required maxLength={200} />
       <input name="store" defaultValue={onboardingDraft?.p_store} aria-label={t[7]} placeholder={t[7]} required maxLength={200} />
       <input name="businessAddress" defaultValue={onboardingDraft?.p_address} maxLength={250} aria-label={orgCopy[0]} placeholder={orgCopy[0]} />
-      <select name="businessType" aria-label={orgCopy[1]} defaultValue={onboardingDraft?.p_type ?? "other"}>
-        {businessTypes.map((type,index) => <option key={type} value={type}>{orgCopy[4 + index]}</option>)}
-      </select>
+      <ShopPreset lang={lang} value={shopType} change={chooseType}/>
       <select name="unit" aria-label={orgCopy[2]} defaultValue={onboardingDraft?.p_unit ?? "piece"}>
         {['piece','kg','l','m'].map((unit,index) => <option key={unit} value={unit}>{orgCopy[14 + index]}</option>)}
       </select>
@@ -477,6 +477,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
   },[business,client,revision,tab,allowBalances]);
   const customerMatches=(c:Contact)=>customerMatch(c.name,allowBalances&&balances?balances[c.id]??'0':undefined,customerFilters);
   const [catalogPage, setCatalogPage] = useState(0);
+  const [preset,setPreset]=useState(()=>readPreset(user,business));
   const [productDraft,draftProduct]=useState({name:'',unit:'dona',price:'',cost:''});
   const productForm=useRef<HTMLFormElement>(null);
   const [weigh,measure]=useState<Product>();
@@ -1182,6 +1183,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
           setBarcode(code);setScanInfo({text:bc[4]+' · '+code,at:performance.now()});
         }}>{t[39]}</button>:<small>{bc[29]}</small>}
         <label>{attributeNames[lang][6]}<select name="unit" value={productDraft.unit} onChange={e=>draftProduct({...productDraft,unit:e.target.value})}>{units.map(u=><option key={u.id}>{u.id}</option>)}</select></label>
+        {preset!=='other'&&<div className="controls">{presetUnits(preset).map(u=><button key={u} type="button" aria-pressed={u===productDraft.unit} onClick={()=>draftProduct({...productDraft,unit:u})}>{u}</button>)}</div>}
         {!fractionalUnits&&productDraft.unit!=='kg'&&units.some(u=>u.id===productDraft.unit&&u.digits)&&<small>{{uz:'Faqat butun miqdor',ru:'Пока только целое количество',en:'Whole quantities only'}[lang]}</small>}
         <label>{t[10]} / {productDraft.unit}<input value={productDraft.price} onChange={e=>draftProduct({...productDraft,price:e.target.value})} name="price" type="number" min="0" max="1000000000000" required placeholder={t[10]} aria-label={t[10]} /></label>
         <input value={productDraft.cost} onChange={e=>draftProduct({...productDraft,cost:e.target.value})} name="cost" type="number" min="0" max="1000000000000" required placeholder={t[11]} aria-label={t[11]} />
@@ -1278,6 +1280,8 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
               const attributes = { ...p.attributes };
               const value = String(data.get('category')).trim();
               attributes.minimum=String(data.get('minimum'));
+              const sku=String(data.get('sku')).trim();
+              if(sku)attributes.sku=sku;else delete attributes.sku;
               if (value) attributes.category = value;
               else delete attributes.category;
               const nextCode=String(data.get('barcode')).trim();
@@ -1296,6 +1300,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
               <label>{t[9]}<input name="barcode" defaultValue={p.barcode} maxLength={128} required /></label>
               <small>{attributeNames[lang][6]} · {unitName(p.attributes?.unit)} · {{uz:"O‘zgarmaydi",ru:"Изменение заблокировано",en:"Locked"}[lang]}</small><label>{t[10]}<input name="price" type="number" defaultValue={p.price} min="0" max="1000000000000" step="1" required /></label>
               <label>{minimumLabel}<input name="minimum" type="number" min="0" max="999999999" step="0.001" required defaultValue={stockFloor(p.attributes?.minimum)} /></label>
+              <label>SKU<input name="sku" defaultValue={p.attributes?.sku??""} maxLength={64}/></label>
               <label>{attributeNames[lang][7]}<input name="category" defaultValue={p.attributes?.category ?? ''} maxLength={120} /></label>
               <button>{t[12]}</button>
             </form>
@@ -1313,7 +1318,13 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
           })}>
             <input name="delta" type="number" step="0.001" required placeholder={t[32]} aria-label={t[32]}
               defaultValue={operationDraft<{p_delta:number}>('tovarix.stock-adjust.'+scope+'.'+p.id)?.p_delta}/>
-            <input name="reason" maxLength={500} required placeholder={t[33]} aria-label={t[33]}
+            <select aria-label={{uz:'Hisobdan chiqarish',ru:'Списание',en:'Write-off'}[lang]} defaultValue="" onChange={e=>{
+              const reason=e.currentTarget.form?.elements.namedItem('reason');
+              if(reason instanceof HTMLInputElement)reason.value=e.target.value;
+            }}>
+              <option value="">{t[33]}</option>
+              {({uz:['Buzilish','Shikastlanish','Muddati o‘tgan','Nuqson','Yo‘qotish','Shaxsiy foydalanish','Boshqa'],ru:['Порча','Повреждение','Истечение срока','Брак','Потеря','Собственное использование','Другое'],en:['Spoilage','Damage','Expired','Defect','Loss','Own use','Other']}[lang]).map(v=><option key={v}>{v}</option>)}
+            </select><input name="reason" maxLength={500} required placeholder={t[33]} aria-label={t[33]}
               defaultValue={operationDraft<{p_reason:string}>('tovarix.stock-adjust.'+scope+'.'+p.id)?.p_reason}/>
             <button>{t[12]}</button>
           </form>}
@@ -1419,7 +1430,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
       actions={{4:()=>window.dispatchEvent(new Event('tv-notice-settings')),
         ...(access(9)==='open'?{9:()=>change(9)}:{})}}
       sections={{
-        1:<><button onClick={showBusiness}>{businessLabel[lang]}</button>
+        1:<><ShopPreset lang={lang} value={preset} change={v=>{setPreset(v);rememberPreset(user,business,v)}}/><button onClick={showBusiness}>{businessLabel[lang]}</button>
           {[4,8].filter(n=>access(n)==='open').map(n=><button key={n} onClick={()=>change(n)}>{pages[n]}</button>)}</>,
         6:<><nav className="toolbar">
         <a href={`/settings/privacy?lang=${lang}`}>{lang === 'uz' ? 'Maxfiylik sozlamalari' : lang === 'ru' ? 'Настройки конфиденциальности' : 'Privacy settings'}</a>
@@ -1676,7 +1687,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
     </>;
   }
   return <>
-    {weigh&&<QuantityDialog item={weigh} initial={scaleInput?.raw} byAmount={scaleInput?.amount} available={Math.round((quantity(weigh.id)-(cart[weigh.id]||0))*1000)/1000} scope={scope} lang={lang} close={()=>measure(undefined)} save={q=>setCart(old=>({...old,[weigh.id]:Math.round(((old[weigh.id]||0)+q)*1000)/1000}))}/>}
+    {weigh&&<QuantityDialog item={weigh} existing={cart[weigh.id]||0} initial={scaleInput?.raw} byAmount={scaleInput?.amount} available={Math.round((quantity(weigh.id)-(cart[weigh.id]||0))*1000)/1000} scope={scope} lang={lang} close={()=>measure(undefined)} save={q=>setCart(old=>({...old,[weigh.id]:Math.round(((old[weigh.id]||0)+q)*1000)/1000}))}/>}
     <span hidden data-update-blocked={unsafeUpdate||activeTab===1}/>
     <AppNavigation quick={[1,...canEdit?[2]:[],6,...features?.expenses?[12]:[],15,...features?.purchases?[10]:[]]} scan={()=>{change(1);setScanning(true)}} showBusiness={showBusiness} desktop account={user} canUpgrade={owner} access={access} tab={activeTab} {...{ pages, lang, profile, role, online }} go={change}
       noticeScope={scope} alerts={[

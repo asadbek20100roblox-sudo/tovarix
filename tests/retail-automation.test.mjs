@@ -15,6 +15,7 @@ test('decimal quantity, money, tare, integer precision and local search',()=>{
  assert.equal(quote(12500,'2','2',false,true),null);
  assert.equal(quote(12500,'1.2','',false,false),null);
  assert.equal(quote(12500,'10001','',true,true).difference,-1);
+ assert.equal(quote(12500,'0.001','',false,true,0.001).total,12);
  assert.equal(margin(0,0).markup,null);
  assert.deepEqual(margin(15000,12000),{gain:3000,markup:25,margin:20});
  assert.equal(searchKey('Ўрик'),searchKey('O‘RIK'));
