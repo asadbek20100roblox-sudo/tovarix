@@ -44,6 +44,14 @@ test('Telegram tokens are single-use, owner-scoped and produce a single dispatch
     assert.equal(rows.length,1);
     assert.equal(Number(rows[0].chat_id),101);
     assert.equal((await db.query('select * from public.telegram_dispatch()')).rows.length,0);
+    const allowed=async chat=>(await db.query("select public.telegram_allowed($1,$2) as ok",[rows[0].id,chat])).rows[0].ok;
+    assert.equal(await allowed(101),true);
+    assert.equal(await allowed(202),false);
+    await db.exec(login(1));
+    await assert.rejects(allowed(101),/permission denied/);
+    await db.query("select public.telegram_settings($1,'unlink')",[id]);
+    await db.exec('set role service_role');
+    assert.equal(await allowed(101),false);
     await db.query('select public.telegram_delivery($1,false)',[rows[0].id]);
     await db.exec(login(1));
     const state=await db.query('select public.telegram_settings($1) data',[id]);

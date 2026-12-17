@@ -528,8 +528,28 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     assert.equal(await current.count(),1);
     const scoped = await page.evaluate(() => Object.keys(localStorage).find(key => key.startsWith('tovarix.cache.') && key.endsWith('.businesses')));
     assert.ok(scoped,'online account has a scoped disposable cache');
-    await page.getByRole('button',{name:'Sign out',exact:true}).click();
+    // The intentionally unresolved third offline sale must survive logout.
+    const signOut=page.getByRole('button',{name:'Sign out',exact:true});
+    const prompts=[];
+    for(const accept of [false,true]){
+      page.once('dialog',async dialog=>{
+        prompts.push(dialog.message());
+        if(accept)await dialog.accept();else await dialog.dismiss();
+      });
+      await signOut.click();
+      assert.equal(prompts.at(-1),'Unsynced operations remain. Sign out?');
+      if(!accept)await signOut.waitFor();
+    }
+    assert.equal(prompts.length,2);
     await page.getByRole('button',{name:'Sign in',exact:true}).waitFor();
+    assert.ok(await page.evaluate(()=>new Promise((resolve,reject)=>{
+      const open=indexedDB.open('tovarix-sales');
+      open.onerror=()=>reject(open.error);
+      open.onsuccess=()=>{
+        const db=open.result,get=db.transaction('sales').objectStore('sales').getAll();
+        get.onsuccess=()=>{resolve(get.result.some(row=>row.status==='conflict'));db.close()};
+      };
+    })),'preserve unsynced conflict');
     assert.equal(await page.evaluate(user => Object.keys(localStorage).some(key =>
       key.startsWith('tovarix.cache.'+user+'.') || key.startsWith('tovarix.checkout-access.'+user+'.')),
       scoped.split('.')[2]),false,'sign-out clears this account’s disposable cache');
