@@ -62,7 +62,7 @@ test('wallet UI reviews a top-up, buys START and changes to STANDARD',async t=>{
  await p.getByRole('button',{name:/Synthetic/}).click();
  await p.locator('[name=reference]').fill('TEST-500');await p.locator('[name=reason]').fill('Test transfer');
  await btn('Tekshirish').click();await btn('Tasdiqlash').waitFor();await shot('credit');
- await btn('Tasdiqlash').click();await p.locator('.balance-entry').waitFor({state:'hidden'});
+ await btn('Tasdiqlash').click();await p.getByRole('button',{name:/Synthetic/}).waitFor({state:'detached'});
  await loginAs(1);await p.evaluate(()=>window.switchUser(false));
  await action.waitFor();await btn('Tekshirish').click();await btn('Tasdiqlash').click();
  await p.locator('.balance-entry').first().filter({hasText:'START'}).waitFor();
