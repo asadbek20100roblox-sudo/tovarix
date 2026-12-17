@@ -57,3 +57,6 @@ Release source 7e9ed31f8bd88df81cbc4b008bc0d064a2d6c449 on codex/v1.0.2-balance-
 - CONTROL dpl_GWESRwU3TpNsNnwnwHh7kryoohhg READY. Rollback dpl_F2mL83ZQehdFaPTYmbhBTwEsHSii.
 - Both public aliases matched uploaded hashes, public entry screens, release metadata, PWA installability, icons and ten widths verified. Client offline 200. CONTROL Cache Storage empty at login and offline 503. Demo HTTP 200.
 - Next obtain an encrypted Tvx backup on the approved backup host and verify recovery in isolation. Follow docs/BALANCE_102.md before requesting separate migration approval. No production schema changes, wallet activation or automated charges.
+
+### CONTROL 1.0.2.1 · build 20 candidate
+Branch codex/v1.0.2.1-control-premium from e25a655. Production baseline CONTROL dpl_GWESRwU3TpNsNnwnwHh7kryoohhg. Client remains build 19. Synthetic before/after screens in docs/screens/20. Separate optional directory and summary RPCs require migration 76 and VITE_CONTROL_DIRECTORY_76=1. Do not enable before restore verification and explicit migration approval. Legacy RPC handles block, restore and session revocation. Archive is a directory classification only.

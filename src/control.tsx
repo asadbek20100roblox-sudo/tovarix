@@ -17,6 +17,7 @@ import { trustedDeviceStorage } from './control-device';
 import { selectControlFactor, setupControlFactor } from './control-mfa';
 import type { ControlFactor } from './control-mfa';
 import './style.css';
+import './premium.css';
 
 const copy = {
   uz: ['Administrator kirishi','Parol','Kirish','TOTP sozlash','Autentifikator kodi','Tasdiqlash','Kirish yopiq','Chiqish','Tungi mavzu'],
@@ -43,8 +44,9 @@ const recoveryCopy = {
 
 type DeviceStorage = ReturnType<typeof trustedDeviceStorage>;
 function Control({ client, authOrigin, device }: { client: SupabaseClient | null; authOrigin?: string; device?: DeviceStorage }) {
-  const [lang, setLang] = useState<Language>('uz');
-  const [dark, setDark] = useState(false);
+  const [lang, setLang] = useState<Language>(()=>{const l=localStorage.getItem('control.language');return l==='en'||l==='ru'?l:'uz'});
+  const [dark, setDark] = useState(()=>localStorage.getItem('control.theme')==='dark');
+  useEffect(()=>{localStorage.setItem('control.language',lang);localStorage.setItem('control.theme',dark?'dark':'light')},[lang,dark]);
   const [session, setSession] = useState<Session | null>();
   const [state, setState] = useState<'closed' | 'pending' | 'mfa' | 'ready' | 'recovery'>('pending');
   const [factor, setFactor] = useState<ControlFactor | null>(null);
@@ -182,14 +184,16 @@ function Control({ client, authOrigin, device }: { client: SupabaseClient | null
       return established;
     });
   }
-  return <main className={'workspace control-workspace ' + (dark ? 'dark' : 'light')}>
-    <header className="brand-strip control-brand-strip"><Brand /><div className="controls">
-      <select aria-label="Language" value={lang} onChange={e => setLang(e.target.value as Language)}>
+  const preferences=<>      <select aria-label="Language" value={lang} onChange={e => setLang(e.target.value as Language)}>
         {Object.entries(languageNames).map(([code,name]) => <option key={code} value={code}>{name}</option>)}
       </select><button className="icon-button" aria-label={t[8]} aria-pressed={dark} onClick={() => setDark(!dark)}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
+</>;
+  return <main className={'workspace control-workspace ' + (dark ? 'dark' : 'light')}>
+    {state!=='ready'&&<><header className="brand-strip control-brand-strip"><Brand /><div className="controls">
+      {preferences}
       {session && <button className="icon-button" disabled={busy} aria-label={t[7]} onClick={() => void endSession('manual')}><LogOut size={17} /></button>}
     </div></header>
-    <div className="page-heading"><h1>TOVARIX CONTROL</h1></div>
+    <div className="page-heading"><h1>TOVARIX CONTROL</h1></div></>}
     {(!client || (session && state === 'closed')) && <p role="status">{t[6]}</p>}
     {ended&&<p role="status">{({
       uz:{idle:'Seans faollik bo‘lmagani uchun yakunlandi. Qayta kiring.',password:'Parol o‘zgardi. Qayta kiring.'},
@@ -278,6 +282,7 @@ function Control({ client, authOrigin, device }: { client: SupabaseClient | null
     {invalidLink && session === null && <p role="alert">{f.expired}</p>}
     {message && <p role={status === 'recoverySent' ? 'status' : 'alert'}>{message}</p>}
     {client && session && !resetSession && state === 'ready' && <>
+      <ControlConsole preferences={preferences} admin={session.user.email?.split('@')[0]||'CONTROL'} logout={()=>void endSession('manual')} device={<>
       {device && location.protocol === 'https:' && <div className="controls">
         {trusted ? <small>{deviceText[1]}</small> :
           <button type="button" disabled={busy} onClick={() => void run(async () => {
@@ -287,7 +292,7 @@ function Control({ client, authOrigin, device }: { client: SupabaseClient | null
             return {error:null};
           })}>{deviceText[0]}</button>}
       </div>}
-      <ControlConsole key={session.user.id} client={client} lang={lang} passwordChanged={()=>endSession('password')}/>
+</>} key={session.user.id} client={client} lang={lang} passwordChanged={()=>endSession('password')}/>
     </>}
   </main>;
 }

@@ -17,11 +17,13 @@ const session = { access_token:b64({alg:'HS256',typ:'JWT'})+'.'+b64({sub:id,exp,
   refresh_token:'synthetic-layout-only',expires_at:exp,expires_in:3600,token_type:'bearer',user };
 const browser=await chromium.launch({executablePath:process.env.TOVARIX_CHROMIUM || undefined,args:['--no-sandbox','--disable-dev-shm-usage']});
 try {
-  for (const width of [320,360,390,430,768,1440]) {
+  for (const width of [320,360,390,412,430,768,1440]) {
     const mobile=width<768;
     const context=await browser.newContext({...(mobile ? devices['Pixel 7'] : {}),viewport:{width,height:820},
       reducedMotion:'reduce',serviceWorkers:'block'});
     const unexpected=[];
+    let banned=false;
+    await context.addInitScript(()=>localStorage.setItem('control.language','en'));
     await context.addInitScript(value=>sessionStorage.setItem('tovarix-control-tab-auth',JSON.stringify(value)),session);
     await context.route('**/*',async route=>{
       const request=route.request();
@@ -46,9 +48,12 @@ try {
       if(path.pathname==='/rest/v1/rpc/control_legal_drafts')return route.fulfill({headers,json:[{
         id:1,body:long,created_at:'2026-12-11T00:00:00Z',
       }]});
+      if(path.pathname==='/rest/v1/rpc/control_shop_list')return route.fulfill({headers,json:[]});
       if(path.pathname==='/rest/v1/rpc/control_platform'){
+        const cmd=request.postDataJSON().p_command;
+        if(cmd==='restore'||cmd==='suspend')banned=cmd==='suspend';
         const area=request.postDataJSON().p_area;
-        const data=area==='dashboard'?dashboard:area==='users'?[{id,email:long+'@example.test'}]:
+        const data=area==='dashboard'?dashboard:area==='users'?[{id,banned,email:long+'@example.test'}]:
           area==='security'?[{id,actor:id,action:long,detail:{description:long}}]:[];
         return route.fulfill({headers,json:data});
       }
@@ -57,12 +62,13 @@ try {
     });
     const page=await context.newPage();
     assert.equal((await page.goto(url.href)).status(),200);
-    const language=page.locator('select[aria-label="Language"]');
-    await language.selectOption('en');
+    page.setDefaultTimeout(6000);
+    const shot=async n=>{if(process.env.TVX_SHOTS&&[390,1440].includes(width))await page.screenshot({path:process.env.TVX_SHOTS+'/'+n+'-'+width+'.png'})};
     await page.getByRole('heading',{name:'Dashboard',exact:true}).waitFor();
     const metrics=page.locator('.control-metrics').first();
     await metrics.locator('article').first().waitFor();
     assert.equal(await metrics.locator('article').count(),11);
+    await shot('dashboard');await page.locator('.control-content>details summary').first().click();
     await page.getByText('Sales before returns in 7 days (UZS)',{exact:true}).waitFor();
     const noOverflow=()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth);
     const toggle=page.getByRole('button',{name:'Sections menu',exact:true});
@@ -79,25 +85,40 @@ try {
       const menu=page.getByRole('dialog',{name:'Sections menu'});
       await menu.waitFor();
       assert.equal(await toggle.getAttribute('aria-expanded'),'true');
-      assert.equal(await menu.getByRole('navigation').getByRole('button').count(),15);
+      assert.equal(await menu.locator('[data-index]').count(),15);
       assert.equal(await menu.getByRole('button',{name:'Dashboard',exact:true}).getAttribute('aria-current'),'page');
       assert.equal(await menu.evaluate(node=>getComputedStyle(node).animationName),'none');
       await page.keyboard.press('Escape');
       await menu.waitFor({state:'hidden'});
       await page.waitForFunction(()=>document.activeElement?.classList.contains('control-menu-toggle'));
       await toggle.tap();
+      await shot('menu');
+      await menu.getByText('Customers',{exact:true}).click();
       await menu.getByRole('button',{name:'Users',exact:true}).tap();
       await menu.waitFor({state:'hidden'});
     }else{
-      assert.equal(await desktop.getByRole('button').count(),15);
+      assert.equal(await desktop.locator('[data-index]').count(),15);
+      await desktop.getByText('Customers',{exact:true}).click();
       await desktop.getByRole('button',{name:'Users',exact:true}).click();
     }
-    await page.getByRole('textbox',{name:'Reason',exact:true}).waitFor();
+    const nav=mobile?page.locator('.control-drawer'):desktop;
+    const profile=page.locator('.cp-person button').first();
+    await profile.waitFor();
+    assert.equal(await nav.locator('[aria-current=page]').count(),1);
     assert.ok(await noOverflow(),width+' user record overflow');
-    if(mobile){
-      await toggle.tap();
-      await page.getByRole('dialog').getByRole('button',{name:'Security',exact:true}).tap();
-    }else await desktop.getByRole('button',{name:'Security',exact:true}).click();
+    await shot('users');
+    for(const action of ['Suspend','Restore','Revoke sessions']){
+      await profile.click();
+      await page.getByRole('button',{name:action,exact:true}).click();
+      await page.getByLabel('Reason',{exact:true}).fill('Synthetic');
+      await page.getByRole('button',{name:action,exact:true}).click();
+      await page.locator('.cp-sheet').waitFor({state:'hidden'});
+      await profile.waitFor();
+      assert.equal(banned,action==='Suspend');
+    }
+    if(mobile)await toggle.click();
+    await nav.getByText('Settings',{exact:true}).click();
+    await nav.getByText('Activity log',{exact:true}).click();
     await page.locator('.control-record code').waitFor();
     assert.ok(await noOverflow(),width+' audit record overflow');
     if(mobile){
@@ -108,18 +129,22 @@ try {
     await page.getByText('Reviewed',{exact:true}).waitFor();
     await page.locator('.control-record summary').first().click();
     assert.ok(await noOverflow(),width+' privacy sections overflow');
+    if(mobile)await toggle.click();
+    await nav.getByRole('button',{name:'Dark theme'}).click();
+    assert.equal(await page.locator('main').evaluate(node=>node.classList.contains('dark')),true);
+    await nav.locator('[data-index="0"]').click();
+    await metrics.locator('article').first().waitFor();await shot('dark');assert.ok(await noOverflow());
     if(width===390){
-      await page.getByRole('button',{name:'Dark theme'}).click();
-      assert.equal(await page.locator('main').evaluate(node=>node.classList.contains('dark')),true);
+      await toggle.click();
+      await nav.getByText('Settings',{exact:true}).click();
       for(const [lang,label] of [['ru','Меню разделов'],['uz','Bo‘limlar menyusi']]){
-        await language.selectOption(lang);
-        await page.getByRole('button',{name:label,exact:true}).tap();
+        await nav.locator('select[aria-label=Language]').selectOption(lang);
         assert.ok(await noOverflow());
         await page.keyboard.press('Escape');
+        await page.getByRole('button',{name:label,exact:true}).tap();
       }
-      await page.getByRole('button',{name:'Bo‘limlar menyusi',exact:true}).tap();
       await page.setViewportSize({width:768,height:820});
-      await page.locator('dialog').waitFor({state:'hidden'});
+      await page.locator('dialog').first().waitFor({state:'hidden'});
       assert.equal(await desktop.isVisible(),true);
     }
     assert.deepEqual(unexpected,[]);

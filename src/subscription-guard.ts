@@ -1,4 +1,4 @@
-type Term={id:string;plan:string;paid_until:string|null;trial_until?:string|null};
+type Term={name?:string;id:string;plan:string;paid_until:string|null;trial_until?:string|null};
 export const businessId=(s:string)=>/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(s.trim());
 
 // Legacy CONTROL exposes a paginated directory without an id filter.

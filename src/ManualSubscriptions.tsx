@@ -39,7 +39,7 @@ const wording = {
   },
 };
 
-export function ManualSubscriptions({ client, lang, business, activePlan, trial, showPlans = true }: { client: SupabaseClient; lang: Language; business?: string; activePlan?: string; trial?: boolean; showPlans?: boolean }) {
+export function ManualSubscriptions({ confirmAction, client, lang, business, activePlan, trial, showPlans = true }: { confirmAction?:(text:string)=>Promise<boolean>; client: SupabaseClient; lang: Language; business?: string; activePlan?: string; trial?: boolean; showPlans?: boolean }) {
   const t = wording[lang];
   const [warning,warn]=useState('');
   const checking=useRef(false);
@@ -79,12 +79,15 @@ export function ManualSubscriptions({ client, lang, business, activePlan, trial,
     if(busy||checking.current)return;
     checking.current=true;setBusy(true);warn('');
     try{
-      if(!business&&!walletEnabled&&(next==='PAYMENT_VERIFIED'||next==='ACTIVATED')){
+      let shop=row.business_id;
+      if(!business){
+
         const term=await findTerm(row.business_id,async offset=>{
           const r=await client.rpc('control_platform',{p_area:'subscriptions',p_offset:offset,p_search:''});
           return r.error?null:r.data;
         });
-        const risk=activationRisk(term,row.plan);
+        shop=term?.name||row.business_id;
+        const risk=!walletEnabled&&(next==='PAYMENT_VERIFIED'||next==='ACTIVATED')?activationRisk(term,row.plan):null;
         if(risk){
           const msg={
            uz:{paid:'To‘langan muddat tugamagan. Tarifni almashtirish to‘xtatildi.',trial:'Avval faol Trial muddatini tekshiring.',unknown:'Obuna holatini tekshirib bo‘lmadi.'},
@@ -94,7 +97,7 @@ export function ManualSubscriptions({ client, lang, business, activePlan, trial,
           warn(msg[lang][risk]+' '+row.business_id);return;
         }
       }
-      if(window.confirm([t.actions[states.indexOf(next)],row.business_id,row.plan,row.amount_uzs+' UZS'].join(' · ')))
+      if(await (confirmAction??window.confirm)([t.actions[states.indexOf(next)],shop,row.plan,row.months+' '+t.month,row.amount_uzs+' UZS'].join(' · ')))
         await call({p_action:next,p_id:row.id,...(detail?{p_detail:detail}:{})});
     }catch{setError(true)}finally{checking.current=false;setBusy(false)}
   }
@@ -147,7 +150,7 @@ export function ManualSubscriptions({ client, lang, business, activePlan, trial,
       const next = states[index + 1];
       return <article key={row.id}><strong>{row.plan} · {row.months === 1 ? t.month : t.year}</strong>
         <p>{row.amount_uzs.toLocaleString(lang === 'uz' ? 'uz-UZ' : lang)} UZS · {t.labels[index]}</p>
-        {!business && <small>{row.business_id} / {row.id}</small>}
+        {!business && <details><summary>ID</summary><small>{row.business_id} / {row.id}</small></details>}
         {!business && index < 4 && <form onSubmit={event => {
           event.preventDefault();
           const detail = new FormData(event.currentTarget).get('reference');
@@ -156,7 +159,10 @@ export function ManualSubscriptions({ client, lang, business, activePlan, trial,
           {next === 'PAYMENT_VERIFIED' && <label>{t.ref}<input name="reference" required minLength={4} maxLength={120} /></label>}
           <button disabled={busy}>{t.actions[index + 1]}</button>
         </form>}
-        {index < 3 && <button disabled={busy} onClick={() => void call({ p_action: business ? 'CANCELLED' : 'REJECTED', p_id: row.id })}>
+        {index < 3 && <button disabled={busy} onClick={async () => {
+          if(!business&&confirmAction&&!await confirmAction([t.actions[5],row.business_id,row.plan,row.amount_uzs+' UZS'].join(' · ')))return;
+          void call({p_action:business?'CANCELLED':'REJECTED',p_id:row.id})
+        }}>
           {t.actions[business ? 6 : 5]}
         </button>}
       </article>;

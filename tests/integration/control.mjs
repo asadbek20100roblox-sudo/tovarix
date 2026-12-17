@@ -118,7 +118,9 @@ test('disposable Chromium CONTROL validates aliases, recovery, AAL2 and session 
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     const selectSection=async name=>{
       await page.getByRole('button',{name:'Sections menu',exact:true}).tap();
-      await page.getByRole('dialog',{name:'Sections menu'}).getByRole('button',{name,exact:true}).tap();
+      const drawer=page.getByRole('dialog',{name:'Sections menu'});
+      await drawer.getByText(name==='Shops'?'Customers':'Settings',{exact:true}).tap();
+      await drawer.getByRole('button',{name:name==='Settings'?'Profile and security':name,exact:true}).tap();
     };
     await selectSection('Shops');
     await page.getByRole('heading',{name:'Shops',exact:true}).waitFor({timeout:10_000}).catch(async error=>{

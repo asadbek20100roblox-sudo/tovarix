@@ -99,7 +99,7 @@ export function ControlShops({client,lang}:{client:SupabaseClient;lang:Language}
         <small>{shop.owner_name} · {shop.phone??'—'}</small>
         <button aria-expanded={details===shop.id} onClick={()=>setDetails(value=>value===shop.id?undefined:shop.id)}>{t.details}</button>
         {details===shop.id&&shop.business_id&&<><small>ID · {shop.business_id}</small>
-          {walletEnabled&&<Balance key={shop.business_id} business={shop.business_id} admin client={client} lang={lang} refresh={refresh}/>}</>}
+          {walletEnabled&&<Balance shopName={shop.name} key={shop.business_id} business={shop.business_id} admin client={client} lang={lang} refresh={refresh}/>}</>}
         {details===shop.id&&<dl><dt>{t.email}</dt><dd>{shop.email}</dd><dt>{t.address}</dt><dd>{shop.address??'—'}</dd>
           <dt>{t.date}</dt><dd>{date(shop.activated_at ?? (shop.status==='active'?shop.created_at:null))}</dd>
           {shop.trial_until&&<><dt>{t.ends}</dt><dd>{date(shop.trial_until)}</dd></>}

@@ -1,7 +1,9 @@
+import {ask,Navigation,Distribution} from './ControlUI';
+import {ControlPeople} from './ControlPeople';
 import {businessId,findTerm} from './subscription-guard';
 import {Balance,TopupInbox,walletEnabled} from './Balance';
 import { useEffect, useRef, useState } from 'react';
-import { Menu, X } from 'lucide-react';
+import { Menu, X, Users, Building2, Clock, UserPlus, Calendar, Timer, BadgeCheck, Layers, Wallet, Bot, Headphones, ShieldCheck } from 'lucide-react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ControlShops } from './ControlShops';
 import { ControlPrivacy } from './ControlPrivacy';
@@ -33,7 +35,7 @@ const promoCopy={
 } as const;
 const metricKeys=['users','businesses','signed_in_7d','new_7d','previous_new_7d','trial','paid','free','confirmed_revenue','ai_requests','open_tickets'];
 
-export function ControlConsole({client,lang,passwordChanged}:{client:SupabaseClient;lang:Language;passwordChanged:()=>Promise<void>}) {
+export function ControlConsole({client,lang,passwordChanged,preferences,admin,logout,device}:{preferences:React.ReactNode;device:React.ReactNode;admin:string;logout:()=>void;client:SupabaseClient;lang:Language;passwordChanged:()=>Promise<void>}) {
   const [nav,t,metrics]=copy[lang];
   const promo=promoCopy[lang];
   const menuCopy = {
@@ -55,6 +57,8 @@ export function ControlConsole({client,lang,passwordChanged}:{client:SupabaseCli
   const [search,setSearch]=useState('');
   const [result,setResult]=useState<unknown>();
   const [busy,setBusy]=useState(false);
+  const [summary,setSummary]=useState<Record<string,string>>();
+  const extra={uz:['Magazinlar','To‘lov arizalari','7 kunda tugaydi','Balans · UZS','Bonus · UZS'],ru:['Магазины','Открытые заявки','Истекают за 7 дней','Баланс · UZS','Бонусы · UZS'],en:['Shops','Open requests','Expiring within 7 days','Paid balance · UZS','Bonus · UZS']}[lang];
   const [health,setHealth]=useState<{
     telegram_pending:number; telegram_uncertain:number; observed_at:string;
     sales_from?:string; sales_count?:number; gross_sales_uzs?:string;
@@ -74,6 +78,7 @@ export function ControlConsole({client,lang,passwordChanged}:{client:SupabaseCli
   useEffect(()=>{
     if(section!=='dashboard') return;
     let active=true;
+    if(import.meta.env.VITE_CONTROL_DIRECTORY_76==='1')void client.rpc('control_summary').then(r=>{if(active)setSummary(r.error?undefined:r.data)});
     void client.rpc('control_integration_health').then(response=>{
       if(active)setHealth(response.error?undefined:response.data);
     });
@@ -88,7 +93,10 @@ export function ControlConsole({client,lang,passwordChanged}:{client:SupabaseCli
     en:['Preview','All accounts','Confirm','Edit','Clear draft','System health','Audience unavailable']
   }[lang];
   const [error,setError]=useState(false);
-  const hasRpc=section!=='payments'&&section!=='settings'&&section!=='support'&&section!=='ai'&&section!=='shops'&&section!=='privacy';
+  const [toast,notify]=useState('');
+  const [period,range]=useState(0);
+  useEffect(()=>{if(!toast)return;const timer=setTimeout(()=>notify(''),3500);return()=>clearTimeout(timer)},[toast]);
+  const hasRpc=section!=='users'&&section!=='payments'&&section!=='settings'&&section!=='support'&&section!=='ai'&&section!=='shops'&&section!=='privacy';
 
   useEffect(()=>{
     if(!hasRpc) return;
@@ -116,12 +124,12 @@ export function ControlConsole({client,lang,passwordChanged}:{client:SupabaseCli
     setBusy(true);setError(false);
     try {
       const response=await client.rpc('control_platform',{p_area:section,p_search:search,p_offset:offset,p_command:command,p_payload:payload});
-      if(response.error) setError(true);else {if(businessId(search)){setResult(null);setSearch('');setOffset(0)}else setResult(response.data);if(command==='publish')setDraft({title:'',message:'',kind:'update'});}
+      if(response.error) setError(true);else {notify({uz:'Bajarildi',ru:'Готово',en:'Done'}[lang]);if(businessId(search)){setResult(null);setSearch('');setOffset(0)}else setResult(response.data);if(command==='publish')setDraft({title:'',message:'',kind:'update'});}
     } catch {setError(true);}
     finally{setBusy(false);}
   }
   async function changePromo(action:string,code:string,plan?:string,discount?:number,expires?:string) {
-    if(busy) return;
+    if(busy||!await ask(lang,[promo[action==='issue'?4:action==='enable'?5:6],code,plan,discount,expires].filter(Boolean).join(' · '))) return;
     setBusy(true);setError(false);
     try {
       const response=await client.rpc('control_promos',{p_action:action,p_code:code,p_plan:plan,
@@ -135,44 +143,55 @@ export function ControlConsole({client,lang,passwordChanged}:{client:SupabaseCli
   const object=(result??{}) as Record<string,number|string|Record<string,number>>;
   const amounts=object.plan_distribution as Record<string,number>|undefined;
   const selected=sections.indexOf(section);
-  const links=(mobile:boolean)=>sections.map((next,i)=><button key={next} type="button" aria-current={next===section?'page':undefined}
-    disabled={busy} onClick={()=>{
-      if(mobile)drawer.current?.close();
-      if(next!==section)go(next);
-    }}>{nav[i]}</button>);
+  const links=(mobile:boolean)=><Navigation key={section} {...{busy,selected,preferences,lang,admin,logout}} labels={nav} choose={i=>{
+    if(mobile)drawer.current?.close();
+    if(sections[i]!==section)go(sections[i]);
+  }}/>;
+  const icons=[Users,Building2,Clock,UserPlus,Calendar,Timer,BadgeCheck,Layers,Wallet,Bot,Headphones];
   return <div className="control-console">
-    <button className="control-menu-toggle" type="button" aria-label={menuCopy[0]} aria-controls="control-section-drawer"
-      aria-haspopup="dialog" aria-expanded={menuOpen} onClick={()=>{
-        drawer.current?.showModal();
-        setMenuOpen(true);
-      }}><Menu size={20} aria-hidden="true"/><span>{nav[selected]}</span></button>
     <nav className="control-sections control-sections-desktop" aria-label={menuCopy[0]}>{links(false)}</nav>
-    <dialog ref={drawer} id="control-section-drawer" className="menu-drawer control-drawer" aria-labelledby="control-drawer-title"
+    <dialog ref={drawer} id="control-section-drawer" className="menu-drawer control-drawer" aria-label={menuCopy[0]}
       onClose={()=>setMenuOpen(false)} onClick={event=>{if(event.target===event.currentTarget)drawer.current?.close();}}>
       <div className="drawer-content">
-        <div className="drawer-brand"><h2 id="control-drawer-title">{menuCopy[0]}</h2>
+        <div className="drawer-brand">
           <button className="icon-button" type="button" autoFocus aria-label={menuCopy[1]} onClick={()=>drawer.current?.close()}><X size={20}/></button>
         </div>
         <nav className="drawer-links" aria-label={menuCopy[0]}>{links(true)}</nav>
       </div>
     </dialog>
     <section className="control-content" aria-busy={busy}>
-      <h2>{nav[selected]}</h2>
+      <header className="cp-bar">    <button className="control-menu-toggle" type="button" aria-label={menuCopy[0]} aria-controls="control-section-drawer"
+      aria-haspopup="dialog" aria-expanded={menuOpen} onClick={()=>{
+        drawer.current?.showModal();
+        setMenuOpen(true);
+      }}><Menu size={20} aria-hidden="true"/></button>
+<h2>{section==='security'?{uz:'Faoliyat tarixi',ru:'История действий',en:'Activity log'}[lang]:nav[selected]}</h2><ShieldCheck size={20}/></header>
+      {toast&&<div className="cp-toast" role="status">{toast}</div>}
+      {section==='users'&&<ControlPeople {...{client,lang,t}} manage={id=>{go('subscriptions');setSearch(id);openWallet(id)}}/>}
+      {section==='settings'&&<article><h3>{admin}</h3><div className="controls">{preferences}</div>{device}</article>}
       {error&&<p role="alert">{t[5]}</p>}
       {hasRpc&&result===undefined&&!error&&<div className="loading-skeleton" role="status" aria-label={t[4]}/>}
       {section==='payments'&&walletEnabled&&<TopupInbox client={client} lang={lang}/>}
-      {(section==='payments'||section==='settings')&&<ManualSubscriptions client={client} lang={lang}/>}
+      {section==='payments'&&<ManualSubscriptions client={client} lang={lang} confirmAction={message=>ask(lang,message)}/>}
       {section==='settings'&&<ControlPassword client={client} lang={lang} changed={passwordChanged}/>}
       {section==='support'&&<SupportDesk client={client} lang={lang}/>}
       {section==='ai'&&<AIControl client={client} lang={lang}/>}
       {section==='shops'&&<ControlShops client={client} lang={lang}/>}
       {section==='privacy'&&<ControlPrivacy client={client} lang={lang}/>}
       {section==='dashboard'&&result!=null&&<>
-        <details><summary>{noticeText[5]} · CONTROL 1.0.2 · #19</summary>
+        <div className="grid control-metrics">{[0,1,6,5,7,2,8,3,4,9,10].map(i=>{
+          const key=metricKeys[i],Icon=icons[i],v=String(object[key]??'—');
+          return <article key={key}><span><Icon size={17}/>{metrics[i]}</span><strong>{/^\d+$/.test(v)?BigInt(v).toLocaleString(lang):v}</strong></article>
+        })}</div>
+         {summary&&<div className="grid control-metrics">{['stores','pending','ending','cash','bonus'].map((k,i)=><article key={k}><span>{extra[i]}</span><strong>{BigInt(summary[k]).toLocaleString(lang)}</strong></article>)}</div>}
+        <div className="cp-graphs">{amounts&&<Distribution values={amounts} lang={lang}/>}
+        {object.new_7d!=null&&object.previous_new_7d!=null&&<article className="cp-trend">
+        <select aria-label={metrics[3]} value={period} onChange={e=>range(+e.target.value)}><option value={0}>{metrics[3]}</option><option value={1}>{metrics[4]}</option></select>
+        <strong>{String(object[period?'previous_new_7d':'new_7d'])}</strong>
+        {[3,4].map((i,n)=><label key={i}>{metrics[i]} · {String(object[metricKeys[i]])}<span><i style={{width:Number(object[metricKeys[i]])*100/Math.max(1,Number(object.new_7d),Number(object.previous_new_7d))+'%',opacity:period===n?1:.38}}/></span></label>)}</article>}</div>
+        <details><summary>{noticeText[5]} · CONTROL 1.0.2.1 · #20</summary>
           <p>Supabase RPC · {health?dateTime.format(new Date(health.observed_at)):healthText[3]}</p>
           <p>Service Worker · {navigator.serviceWorker?.controller?'✓':'—'}</p>
-        </details>
-        <div className="grid control-metrics">{metricKeys.map((key,i)=><article key={key}><span>{metrics[i]}</span><strong>{String(object[key]??'—')}</strong></article>)}</div>
         {health?<div className="grid control-metrics">
           {health.sales_from && health.sales_count !== undefined && health.gross_sales_uzs !== undefined && <>
             <article><span>{commerceText[0]}</span><strong>{health.sales_count.toLocaleString(lang)}</strong>
@@ -184,19 +203,18 @@ export function ControlConsole({client,lang,passwordChanged}:{client:SupabaseCli
           <article>{healthText[1]} <strong>{health.telegram_uncertain}</strong></article>
           <article>{healthText[2]}</article>
         </div>:<p>{healthText[3]}</p>}
-        {amounts&&<div className="control-plan-chart">{Object.entries(amounts).map(([plan,count])=><label key={plan}>{plan}
-          <meter min={0} max={Math.max(1,...Object.values(amounts))} value={count}/><span>{count}</span></label>)}</div>}
+        </details>
       </>}
       {section==='flags'&&result!=null&&<dl>
         <dt>{t[24]}</dt><dd>{object.registration_open?'ON':'OFF'}</dd><dt>{t[25]}</dt><dd>{object.ai?'ON':'OFF'}</dd>
       </dl>}
-      {['users','businesses','subscriptions'].includes(section)&&
-        <input type="search" aria-label={t[0]} placeholder={section==='users'?t[0]:'ID · '+t[0]} value={search} disabled={busy} onChange={e=>{setSearch(e.target.value);setOffset(0);}}/>}
+      {['businesses','subscriptions'].includes(section)&&
+        <input type="search" aria-label={t[0]} placeholder={'ID · '+t[0]} value={search} disabled={busy} onChange={e=>{setSearch(e.target.value);setOffset(0);}}/>}
       {section==='notifications'&&<form onSubmit={async e=>{
         e.preventDefault();
         if(busy)return;
         if(preview){
-          if(audience && window.confirm(noticeText[2]+' · '+noticeText[1]+' ('+audience+')?')){
+          if(audience && await ask(lang,noticeText[2]+' · '+noticeText[1]+' ('+audience+')?')){
             review(false);await change('publish',draft);
           }
           return;
@@ -231,44 +249,31 @@ export function ControlConsole({client,lang,passwordChanged}:{client:SupabaseCli
       </form>}
       {Array.isArray(result)&&!records.length&&<p>{t[3]}</p>}
       {records.slice(0,25).map(row=><article key={String(row.id??row.code)} className="control-record">
-        {section==='users'&&<>
-          <strong>{[row.given_name,row.family_name].filter(Boolean).join(' ')||row.email}</strong>
-          <small>{row.email} · {row.id} · {row.banned?t[7]:row.email_confirmed_at?'✓':'—'}</small>
-          <form onSubmit={e=>{
-            e.preventDefault();
-            const action=(e.nativeEvent as SubmitEvent).submitter?.getAttribute('value');
-            if(action&&window.confirm(row.email+'?')) void change(action,{id:row.id,reason:new FormData(e.currentTarget).get('reason')});
-          }}>
-            <label>{t[6]}<input name="reason" minLength={4} maxLength={300} required/></label>
-            <button disabled={busy} value={row.banned?'restore':'suspend'}>{t[row.banned?8:7]}</button>
-            <button disabled={busy} value="revoke-sessions">{t[9]}</button>
-          </form>
-        </>}
         {(section==='businesses'||section==='subscriptions')&&<>
           <strong>{row.name} · {row.effective_plan}</strong>
-          <small>{row.business_type} · {row.id}</small>
+          <small>{row.business_type}</small>
           <small>{t[20]} {row.branches} · {t[21]} {row.employees} · {t[22]} {row.products}</small>
           {row.paid_until&&<time>{new Date(String(row.paid_until)).toLocaleDateString(lang)}</time>}
           {section==='subscriptions'&&walletEnabled&&<details open={walletShop===String(row.id)} onToggle={e=>{const opened=e.currentTarget.open;openWallet(old=>opened?String(row.id):old===String(row.id)?undefined:old)}}><summary>{{uz:'Balans va obuna',ru:'Баланс и подписка',en:'Balance and subscription'}[lang]}</summary>
-            {walletShop===String(row.id)&&<Balance admin business={String(row.id)} client={client} lang={lang}/>}</details>}
-          {section==='subscriptions'&&!walletEnabled&&<form onSubmit={e=>{
+            {walletShop===String(row.id)&&<Balance admin shopName={String(row.name)} business={String(row.id)} client={client} lang={lang}/>}</details>}
+          {section==='subscriptions'&&!walletEnabled&&<details><summary>{nav[4]}</summary><form onSubmit={async e=>{
             e.preventDefault();const values=new FormData(e.currentTarget);
             const action=(e.nativeEvent as SubmitEvent).submitter?.getAttribute('value')??'grant-plan';
             const until=String(values.get('until')||'');
             if(action==='grant-plan'&&(!until||Date.parse(until+'T23:59:00+05:00')<=Date.now())){setError(true);return}
             if(action==='grant-plan'&&row.paid_until&&Date.parse(String(row.paid_until))>Date.now()&&
              (row.plan!==values.get('plan')||Date.parse(until+'T23:59:00+05:00')<Date.parse(String(row.paid_until)))){
-              window.alert({uz:'To‘langan muddatni qisqartirib bo‘lmaydi',ru:'Нельзя сокращать оплаченный срок или менять активный тариф без перерасчёта',en:'Cannot shorten a paid term or change an active plan without proration'}[lang]);return;
+              notify({uz:'To‘langan muddatni qisqartirib bo‘lmaydi',ru:'Нельзя сокращать оплаченный срок или менять активный тариф без перерасчёта',en:'Cannot shorten a paid term or change an active plan without proration'}[lang]);return;
             }
             const label=action==='grant-plan'?t[10]+' · '+values.get('plan')+' · '+until:action==='cancel-plan'?t[11]:t[12];
-            if(window.confirm([row.name,row.id,label,values.get('reason')].join('\n')))void change(action,{id:row.id,reason:values.get('reason'),plan:values.get('plan'),until:until?until+'T23:59:00+05:00':null});
+            if(await ask(lang,[row.name,row.effective_plan,row.paid_until,label,values.get('reason')].join('\n')))void change(action,{id:row.id,reason:values.get('reason'),plan:values.get('plan'),until:until?until+'T23:59:00+05:00':null});
           }}>
             <label>{t[6]}<input name="reason" minLength={4} maxLength={300} required/></label>
             <select name="plan" aria-label={nav[selected]}>{plans.filter(plan=>plan.id!=='FREE').map(plan=><option key={plan.id}>{plan.id}</option>)}</select>
             <input name="until" type="date" aria-label={t[10]}/>
             <button disabled={busy} value="grant-plan">{t[10]}</button><button disabled={busy} value="cancel-plan">{t[11]}</button>
             <button disabled={busy} value="end-trial">{t[12]}</button>
-          </form>}
+          </form></details>}
         </>}
         {section==='finance'&&<><strong>{row.amount_uzs} UZS · {row.plan}</strong><small>{row.business_id} · {row.created_at}</small></>}
         {section==='promos'&&<>
@@ -278,7 +283,7 @@ export function ControlConsole({client,lang,passwordChanged}:{client:SupabaseCli
         </>}
         {section==='security'&&<><strong>{row.action}</strong><small>{row.actor} · {row.created_at}</small>{row.detail&&<code>{JSON.stringify(row.detail)}</code>}</>}
         {section==='notifications'&&<><strong>{row.title}</strong><p>{row.message}</p>
-          {row.archived_at?<small>{t[23]}</small>:<button disabled={busy} onClick={()=>{if(window.confirm(String(row.title)+'?'))void change('archive',{id:row.id});}}>{t[16]}</button>}
+          {row.archived_at?<small>{t[23]}</small>:<button disabled={busy} onClick={async ()=>{if(await ask(lang,String(row.title)+'?'))void change('archive',{id:row.id});}}>{t[16]}</button>}
         </>}
       </article>)}
       {(offset>0||records.length>25)&&<div className="controls">

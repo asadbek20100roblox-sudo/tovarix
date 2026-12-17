@@ -24,7 +24,7 @@ type Wallet={authorized?:number;version:number;cash:number;bonus:number;contract
 type Offer={at:string;cashAfter:number;bonusAfter:number;cashCredit?:number;bonusCredit?:number;cost?:number;until?:string;trial?:string;plan:string};
 type Data=Record<string,unknown>;
 const date=(value:string,lang:Language)=>new Date(value).toLocaleString(lang==='uz'?'uz-UZ':lang,{timeZone:'Asia/Tashkent',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
-export function Balance({client,business,lang,admin=false,refresh,topup}:{client:SupabaseClient;business:string;lang:Language;admin?:boolean;refresh?:()=>void;topup?:Topup}){
+export function Balance({client,business,lang,admin=false,refresh,topup,shopName}:{shopName?:string;client:SupabaseClient;business:string;lang:Language;admin?:boolean;refresh?:()=>void;topup?:Topup}){
  const t=titles[lang],name=(id:Action)=>actions[id][['uz','ru','en'].indexOf(lang)];
  const fmt=(n:number)=>n.toLocaleString(lang==='uz'?'uz-UZ':lang)+' UZS';
  const [wallet,set]=useState<Wallet>(),[op,select]=useState<Action>(admin?'credit':'buy');
@@ -101,7 +101,8 @@ export function Balance({client,business,lang,admin=false,refresh,topup}:{client
  </fieldset></form>}
  {pending&&offer&&<div className="balance-review" aria-live="polite">
  <strong>{name(pending.data.action as Action)} · {offer.plan}</strong>
- <small>{business}</small>
+ <small>{shopName??topup?.name??business}</small>
+ {admin&&<p>{wallet.contract} · {t[1]} {fmt(wallet.cash)} · {t[2]} {fmt(wallet.bonus)}</p>}
  <p>{['amount','reference','reason','original'].map(k=>String(pending.data[k]??'')).filter(Boolean).join(' · ')}</p>
  {pending.data.action==='auto_on'&&<p>{t[25]} {wallet.plan} · {fmt(wallet.price)} / {wallet.months} {t[6]}</p>}
  {pending.data.action==='reverse'&&<p>{name('reverse')} · {t[17]}</p>}

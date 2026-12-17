@@ -1,3 +1,4 @@
+import {ask} from './ControlUI';
 import { useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Language } from './labels';
@@ -39,8 +40,8 @@ export function AIControl({ client,lang }: { client: SupabaseClient; lang: Langu
     <p>{t[14]}: {data.input_tokens} / {data.output_tokens}</p>
     <p>{t[15]}: ${(data.reserved/1e6).toFixed(4)} / ${(data.estimated/1e6).toFixed(4)}</p>
     <div className="controls">
-      <button disabled={busy} onClick={()=>{if(data.enabled||window.confirm(t[3]+'?'))void apply(data.enabled?'disable':'enable');}}>{data.enabled?t[4]:t[3]}</button>
-      <button disabled={busy} onClick={()=>{if(window.confirm(t[5]+'?'))void apply('stop');}}>{t[5]}</button>
+      <button disabled={busy} onClick={async()=>{if(data.enabled||await ask(lang,t[3]+'?'))void apply(data.enabled?'disable':'enable');}}>{data.enabled?t[4]:t[3]}</button>
+      <button disabled={busy} onClick={async()=>{if(await ask(lang,t[5]+'?'))void apply('stop');}}>{t[5]}</button>
     </div>
     <form key={'requests'+data.request_cap} onSubmit={event=>{event.preventDefault();void apply('requests',Number(new FormData(event.currentTarget).get('amount')));}}>
       <label>{t[6]}<input name="amount" type="number" min="0" max="1000000" defaultValue={data.request_cap} required/></label>
