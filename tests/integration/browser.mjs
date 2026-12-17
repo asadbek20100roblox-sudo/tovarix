@@ -464,9 +464,26 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     const track = carousel.locator('.plan-track');
     const current = carousel.locator('.plan-dot[aria-current]');
     await carousel.getByRole('heading',{name:'FREE',exact:true}).waitFor();
-    for (const width of [320,360,390,430,768,1440]) {
+    for (const width of [320,360,384,390,412,430,768,1024,1440,1920]) {
       await page.setViewportSize({width,height:900});
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Plan overflow at '+width);
+      if (width>=1100) {
+        const layout=await track.evaluate(node=>{
+          const cards=Array.from(node.children);
+          const bounds=node.getBoundingClientRect();
+          return {
+            plans:cards.map(c=>c.getAttribute('aria-label')),
+            columns:new Set(cards.map(c=>c.getBoundingClientRect().left)).size,
+            rows:new Set(cards.map(c=>c.getBoundingClientRect().top)).size,
+            fit:cards.every(c=>{
+              const r=c.getBoundingClientRect();
+              return r.width>0 && r.left>=bounds.left-1 && r.right<=bounds.right+1 && c.scrollWidth<=c.clientWidth+1;
+            })
+          };
+        });
+        assert.deepEqual(layout,{plans:['FREE','START','STANDARD','PLUS','PRO','PREMIUM'],columns:3,rows:2,fit:true});
+        continue;
+      }
       const centered = await track.evaluate(node=>{
         const first=node.children[0].getBoundingClientRect();
         const box=node.getBoundingClientRect();

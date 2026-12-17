@@ -38,8 +38,10 @@ body:has(.smart-sheet[open]){overflow:hidden}
  .smart-panel header:before{display:none}
 }
 @media(min-width:1100px){
- .plan-carousel .plan-track{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible}
+ .plan-carousel .plan-track{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible}
  .plan-carousel .plan-track:before,.plan-carousel .plan-track:after,.plan-carousel .plan-controls{display:none}
+ .plan-carousel .plan-track>article.current-plan{box-shadow:inset 0 0 0 2px var(--tv-action)}
+ .plan-carousel .plan-track>article:not(.current-plan){background:var(--surface);border-color:var(--border)}
  .plan-track dl>div{flex-wrap:wrap}
 }
 @media(prefers-reduced-motion:no-preference){
