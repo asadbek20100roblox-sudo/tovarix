@@ -50,6 +50,7 @@ export function ControlConsole({client,lang,passwordChanged}:{client:SupabaseCli
   },[]);
   const [section,setSection]=useState<Section>('dashboard');
   const [offset,setOffset]=useState(0);
+  const [walletShop,openWallet]=useState<string>();
   const [search,setSearch]=useState('');
   const [result,setResult]=useState<unknown>();
   const [busy,setBusy]=useState(false);
@@ -239,8 +240,8 @@ export function ControlConsole({client,lang,passwordChanged}:{client:SupabaseCli
           <small>{row.business_type} · {row.id}</small>
           <small>{t[20]} {row.branches} · {t[21]} {row.employees} · {t[22]} {row.products}</small>
           {row.paid_until&&<time>{new Date(String(row.paid_until)).toLocaleDateString(lang)}</time>}
-          {section==='subscriptions'&&walletEnabled&&<details><summary>{{uz:'Balans va obuna',ru:'Баланс и подписка',en:'Balance and subscription'}[lang]}</summary>
-            <Balance admin business={String(row.id)} client={client} lang={lang}/></details>}
+          {section==='subscriptions'&&walletEnabled&&<details open={walletShop===String(row.id)} onToggle={e=>{const opened=e.currentTarget.open;openWallet(old=>opened?String(row.id):old===String(row.id)?undefined:old)}}><summary>{{uz:'Balans va obuna',ru:'Баланс и подписка',en:'Balance and subscription'}[lang]}</summary>
+            {walletShop===String(row.id)&&<Balance admin business={String(row.id)} client={client} lang={lang}/>}</details>}
           {section==='subscriptions'&&!walletEnabled&&<form onSubmit={e=>{
             e.preventDefault();const values=new FormData(e.currentTarget);
             const action=(e.nativeEvent as SubmitEvent).submitter?.getAttribute('value')??'grant-plan';

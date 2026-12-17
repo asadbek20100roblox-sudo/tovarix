@@ -23,7 +23,7 @@ type Entry={kind:Action;revision:number;request:string;posted:string;amount?:str
 type Wallet={version:number;cash:number;bonus:number;contract:string;plan:string;until?:string;trial?:string;renew:boolean;eligible:boolean;frozen?:string;price:number;months:number;ending:boolean;low:boolean;history:Entry[]};
 type Offer={at:string;cashAfter:number;bonusAfter:number;cashCredit?:number;bonusCredit?:number;cost?:number;until?:string;trial?:string;plan:string};
 type Data=Record<string,unknown>;
-const date=(value:string,lang:Language)=>new Date(value).toLocaleString(lang,{timeZone:'Asia/Tashkent',dateStyle:'medium',timeStyle:'short'});
+const date=(value:string,lang:Language)=>new Date(value).toLocaleString(lang==='uz'?'uz-UZ':lang,{timeZone:'Asia/Tashkent',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
 export function Balance({client,business,lang,admin=false,refresh,topup}:{client:SupabaseClient;business:string;lang:Language;admin?:boolean;refresh?:()=>void;topup?:Topup}){
  const t=titles[lang],name=(id:Action)=>actions[id][['uz','ru','en'].indexOf(lang)];
  const fmt=(n:number)=>n.toLocaleString(lang==='uz'?'uz-UZ':lang)+' UZS';
@@ -38,10 +38,10 @@ export function Balance({client,business,lang,admin=false,refresh,topup}:{client
  useEffect(()=>{
   let active=true;
   void client.rpc('shop_balance',{p_business:business,p_data:{}}).then(({data,error})=>{
-   if(active){if(error||!data)say(t[16]);else set(data)}
+   if(active){if(error||!data)say(t[16]);else {set(data);select(admin?'credit':data.frozen?'request':'buy')}}
   });
   return ()=>{active=false};
- },[business,client,t]);
+ },[business,client,t,admin]);
  async function guarded(fn:()=>Promise<void>){
   if(lock.current)return;
   lock.current=true;wait(true);say('');
@@ -51,7 +51,7 @@ export function Balance({client,business,lang,admin=false,refresh,topup}:{client
  async function load(before?:number){
   const v:Wallet=await rpc({before});
   if(before&&wallet&&v.version===wallet.version)v.history=[...wallet.history,...v.history];
-  set(v);review(undefined);select(admin?'credit':'buy');
+  set(v);review(undefined);select(admin?'credit':v.frozen?'request':'buy');
  }
  async function prepare(action:Action,fields:Data){
   if(!wallet)return;
@@ -67,7 +67,11 @@ export function Balance({client,business,lang,admin=false,refresh,topup}:{client
   e.preventDefault();
   void prepare(op,{...Object.fromEntries(new FormData(e.currentTarget)),...(topup?{topup:topup.request}:{})});
  }
- const choices:Action[]=admin?['credit','bonus','grant','gift','extend','change',wallet?.frozen?'resume':'freeze','cancel','trial','end_trial']:['buy','request'];
+ const choices:Action[]=admin
+  ?wallet?.frozen?['credit','bonus','resume','cancel']
+  :['credit','bonus','grant','gift','extend','change','freeze','cancel','trial','end_trial']
+  :wallet?.frozen?['request']:['buy','request'];
+
  if(topup)choices.splice(1);
  if(!admin&&wallet?.renew)choices.push('auto_off');
  else if(!admin&&wallet?.eligible)choices.push('auto_on');
@@ -99,6 +103,7 @@ export function Balance({client,business,lang,admin=false,refresh,topup}:{client
  <small>{business}</small>
  <p>{['amount','reference','reason','original'].map(k=>String(pending.data[k]??'')).filter(Boolean).join(' · ')}</p>
  {pending.data.action==='auto_on'&&<p>{t[25]} {wallet.plan} · {fmt(wallet.price)} / {wallet.months} {t[6]}</p>}
+ {pending.data.action==='reverse'&&<p>{name('reverse')} · {t[17]}</p>}
  {offer.cost!==undefined&&<><p>{fmt(offer.cost)} · {String(pending.data.months)} {t[6]}</p>
  <p>{t[18]} · {fmt(offer.cashCredit??0)} + {fmt(offer.bonusCredit??0)}</p><small>{t[24]}</small></>}
  {offer.until&&<p>{t[27]} {date(offer.until,lang)}</p>}

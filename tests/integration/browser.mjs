@@ -180,7 +180,18 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     await page.locator('.settings-back').click();
     await page.locator('[data-setting="5"]').click();
     const subscriptions = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Subscription requests' }) });
-    await subscriptions.getByRole('button', { name: 'Submit request' }).click();
+    const requestButton=subscriptions.getByRole('button',{name:'Submit request'});
+    const approvals=[];
+    for(const submit of [false,true]){
+      page.once('dialog',async d=>{
+        approvals.push(d.message());
+        if(submit)await d.accept();else await d.dismiss();
+      });
+      await requestButton.click();
+      if(!submit)assert.equal(await subscriptions.getByText(/UZS · Pending/).count(),0);
+    }
+    assert.equal(approvals.length,2);
+    assert.ok(approvals.every(message=>message.includes('START')));
     await subscriptions.getByText(/UZS · Pending/).waitFor();
     assert.equal(await subscriptions.getByRole('link', { name: 'Contact us on Telegram' }).getAttribute('href'), 'https://t.me/uzPixelForge');
     await screenshot('subscription-requests');
