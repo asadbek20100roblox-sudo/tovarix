@@ -1,3 +1,4 @@
+import {enabled as policies,PolicyEditor,usePolicy} from './RetailPolicy';
 import {UnitPreferences,readUnits} from './UnitPreferences';
 import {Balance,walletEnabled} from './Balance';
 import {ShopPreset,readPreset,rememberPreset,serverType,presetUnits} from './ShopPreset';
@@ -63,7 +64,7 @@ const AIChat = lazy(() => import('./AIChat').then(module => ({ default: module.A
 type Named = { id: string; name: string };
 type Product = Named & { alias?:string; barcode: string; price: number; cost: number | null; attributes: Record<string, string> };
 type Stock = { product_id: string; quantity: number };
-type Item = { product_id: string; name: string; quantity: number; price: number; weighted?: boolean; partial_returnable?: boolean };
+type Item = { product_id: string; name: string; quantity: number; price: number; weighted?: boolean; unit?:string; pricing?:{label?:string;factor?:number;packs:number;pack_price?:number}; partial_returnable?: boolean };
 type Sale = { operator_id?: string; cash?:number;card?:number;credit?: boolean; id: string; total: number; cost: number | null; created_at: string; items: Item[]; sale_returns?: { sale_id: string } | null; partial_returns?: { product_id: string; quantity: number; total: number }[] };
 type Report = {
   totals: { sales: number; revenue: number; profit: number | null; cash: number; card: number };
@@ -106,7 +107,7 @@ function withoutFinancialData(data: Snapshot): Snapshot {
     sales: data.sales.map(sale => ({
       id: sale.id, total: sale.total, created_at: sale.created_at, cost: null, sale_returns: sale.sale_returns,
       items: sale.items.map(item => ({
-        product_id: item.product_id, name: item.name, quantity: item.quantity, price: item.price, weighted: item.weighted,
+        product_id: item.product_id, name: item.name, quantity: item.quantity, price: item.price, weighted: item.weighted, unit:item.unit,pricing:item.pricing,
         partial_returnable: item.partial_returnable === true || 'unit_cost' in item,
       })),
       partial_returns: sale.partial_returns?.map(item => ({ product_id: item.product_id, quantity: item.quantity, total: item.total })),
@@ -767,8 +768,9 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
     ru: ['Клиент лояльности','Списать баллы','Лояльность требует подключения','Скидка лояльности'],
     en: ['Loyalty customer','Points to redeem','Loyalty requires a connection','Loyalty discount'],
   }[lang];
+  const policy=usePolicy({client,business,store,lang},lines,discount,spendingPoints);
   let total: number | null = null;
-  try { total = saleTotal(selected.map(p => ({ price: p.price, quantity: cart[p.id] })), discount + rewardDiscount); }
+  try { if(policy.ready) total = saleTotal(selected.map(p => ({ price: p.price, quantity: cart[p.id] })), discount + rewardDiscount + policy.saving); }
   catch { /* Invalid amounts cannot be submitted. */ }
   const sales = snapshot.sales.filter(s => !s.sale_returns).map(s => ({
     ...s,
@@ -984,7 +986,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
     const request = entry.request;
     setCorrecting(entry);
     setCart(Object.fromEntries(request.p_lines.map(line => [line.product_id, line.quantity])));
-    setDiscount(request.p_discount); setCard(request.p_card);
+    policy.reset();setDiscount(request.p_lines.some(line=>line.expected_pricing)?0:request.p_discount); setCard(request.p_card);
     setOnAccount(Boolean(request.p_customer)); setDebtor(request.p_customer ?? ''); setDue(request.p_due ?? '');
     setLoyaltyCustomer(request.p_loyalty_customer ?? ''); setPoints(request.p_points ?? 0);
     setCreditTender(request.p_customer ? request.p_expected - request.p_cash - request.p_card : 0);
@@ -992,6 +994,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
   }
 
   function clearCart() {
+    policy.reset();
     receive('');setCart({}); setDiscount(0); setCard(0); setOnAccount(false); setDebtor(''); setDue(''); setCreditTender(0);
     setLoyaltyCustomer(''); setPoints(0); setCorrecting(undefined);
   }
@@ -1025,8 +1028,8 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
     setError('');
     try {
       const entry: QueueEntry = { scope, created: Date.now(), status: 'pending', request: {
-        p_business: business, p_store: store, p_request: crypto.randomUUID(), p_lines: lines,
-        p_cash: onAccount ? total-card-creditTender : total-card, p_card: card, p_discount: discount, p_expected: total,
+        p_business: business, p_store: store, p_request: crypto.randomUUID(), p_lines: policy.items,
+        p_cash: onAccount ? total-card-creditTender : total-card, p_card: card, p_discount: discount+policy.saving, p_expected: total,
         ...(onAccount ? {p_customer:debtor,p_due:due} : spendingPoints ? {p_loyalty_customer:loyaltyCustomer,p_points:points} : {}),
       } };
       if (correcting) await replaceRejectedSale(correcting, entry);
@@ -1268,6 +1271,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
           {tab === 1 && <div className="pos-item-actions"><button type="button" className="icon-button" aria-label={posText[1] + ': ' + p.name}
             aria-pressed={favorites.includes(p.id)} onClick={() => toggleFavorite(p.id)}><Star size={17} /></button>
             <button type="button" className="icon-button add-product" aria-label={'+' + p.name} disabled={(cart[p.id] || 0) >= (isWeighted(p) ? quantity(p.id) : Math.floor(quantity(p.id)))} onClick={() => add(p.id)}><Plus size={17} /></button></div>}
+          {tab===2&&owner&&policies&&<PolicyEditor product={p} {...{client,business,store,lang}}/>}
           {tab===2&&<>
             <label className="code-select"><input type="checkbox" aria-label={bc[2]+' · '+p.name}
               checked={picked.includes(p.id)} disabled={batch.length>=100&&!picked.includes(p.id)}
@@ -1421,6 +1425,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
           {rewardDiscount>0&&<span>{loyaltyText[3]} · {money(rewardDiscount)}</span>}
           {!online&&<small>{loyaltyText[2]}</small>}
         </div>}
+        {policy.view}
         <label>{t[15]} <input type="number" min="0" value={discount} onChange={e => setDiscount(Number(e.target.value))} /></label>
         {<label>{t[17]} <input type="number" min="0" value={card} onChange={e => setCard(Number(e.target.value))} /></label>}
         {total !== null && card+(onAccount?creditTender:0)<=total && <p>{t[16]} · {money(total-card-(onAccount?creditTender:0))}</p>}
@@ -1749,7 +1754,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
       <small>{({uz:'Fiskal chek emas',ru:'Нефискальный чек',en:'Non-fiscal receipt'})[lang]}</small>
       <small>{({uz:'Kassir',ru:'Кассир',en:'Cashier'})[lang]} · {receipt.operator_id===user && !profile.includes('@') ? profile : receipt.operator_id ?? '—'}</small>
       {receipt.credit&&<p>{creditLabel}</p>}{receipt.sale_returns && <p>{lifecycle[4]}</p>}<small>{receipt.id}</small><small>{new Date(receipt.created_at).toLocaleString(lang,{timeZone:'Asia/Tashkent'})}</small>
-      {receipt.items.map(i => <p key={i.product_id}>{i.name} · {i.quantity} × {money(i.price)} · {money(saleTotal([i], 0))}</p>)}
+      {receipt.items.map(i => <p key={i.product_id}>{i.name} · {i.quantity} {i.unit} × {money(i.price)} · {money(saleTotal([i], 0))}{i.pricing?.packs?<small> · {i.pricing.label} × {i.pricing.factor} · {i.pricing.packs} × {i.pricing.pack_price} UZS</small>:null}</p>)}
       {saleTotal(receipt.items,0)>receipt.total&&<p>{t[15]} · {money(saleTotal(receipt.items,0)-receipt.total)}</p>}
       <strong>{money(receipt.total)}</strong>
       {receipt.cash!==undefined&&<p>{t[16]} · {money(receipt.cash)} / {({uz:'Karta',ru:'Карта',en:'Card'})[lang]} · {money(receipt.card??0)}

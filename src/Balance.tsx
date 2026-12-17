@@ -19,8 +19,8 @@ const actions={
  auto_on:['Avtomatik uzaytirishni yoqish','Включить автопродление','Enable renewal'],auto_off:['Avtomatik uzaytirishni o‘chirish','Отключить автопродление','Disable renewal'],renew:['Avtomatik uzaytirish','Автопродление','Renewal']
 };
 type Action=keyof typeof actions;
-type Entry={kind:Action;revision:number;request:string;posted:string;amount?:string;reference?:string;cash_delta:number;bonus_delta:number;plan:string};
-type Wallet={version:number;cash:number;bonus:number;contract:string;plan:string;until?:string;trial?:string;renew:boolean;eligible:boolean;frozen?:string;price:number;months:number;ending:boolean;low:boolean;history:Entry[]};
+type Entry={operator_id?:string;reason?:string;reversed?:boolean;kind:Action;revision:number;request:string;posted:string;amount?:string;reference?:string;cash_delta:number;bonus_delta:number;plan:string};
+type Wallet={authorized?:number;version:number;cash:number;bonus:number;contract:string;plan:string;until?:string;trial?:string;renew:boolean;eligible:boolean;frozen?:string;price:number;months:number;ending:boolean;low:boolean;history:Entry[]};
 type Offer={at:string;cashAfter:number;bonusAfter:number;cashCredit?:number;bonusCredit?:number;cost?:number;until?:string;trial?:string;plan:string};
 type Data=Record<string,unknown>;
 const date=(value:string,lang:Language)=>new Date(value).toLocaleString(lang==='uz'?'uz-UZ':lang,{timeZone:'Asia/Tashkent',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
@@ -84,7 +84,8 @@ export function Balance({client,business,lang,admin=false,refresh,topup}:{client
  <div className="balance-grid"><div>{t[1]}<strong>{fmt(wallet.cash)}</strong></div><div>{t[2]}<strong>{fmt(wallet.bonus)}</strong></div></div>
  <p>{wallet.frozen?t[26]:t[29]} · {wallet.frozen?wallet.contract:wallet.plan} {wallet.until&&date(wallet.until,lang)}</p>
  {wallet.trial&&<p>Trial · {date(wallet.trial,lang)}</p>}
- <p>{t[19]} · {wallet.renew?t[20]:t[21]} {wallet.renew&&fmt(wallet.price)}</p>
+ <p>{t[19]} · {wallet.renew?t[20]:t[21]}  {wallet.renew&&fmt(wallet.authorized??wallet.price)}</p>
+ {wallet.renew&&wallet.authorized!==wallet.price&&<p role="alert">{{uz:'Narx o‘zgardi. Avtomatik uzaytirish uchun qayta rozilik bering.',ru:'Цена изменилась. Для продления отключите автопродление и подтвердите новую цену.',en:'Price changed. Turn auto-renewal off and confirm the new price to resume.'}[lang]}</p>}
  {wallet.low&&<p role="alert">{t[13]}</p>}{wallet.ending&&<p role="status">{t[14]}</p>}
  {!pending&&<form onSubmit={submit} key={wallet.version}>
  <fieldset disabled={busy}>
@@ -118,7 +119,9 @@ export function Balance({client,business,lang,admin=false,refresh,topup}:{client
  {wallet.history.map(row=><div key={row.revision} className="balance-entry">
  <strong>{name(row.kind)} · {row.plan}</strong><small>{date(row.posted,lang)} · #{row.revision} {row.reference}</small>
  {row.kind==='request'?fmt(Number(row.amount)):<span>{t[1]} {fmt(row.cash_delta)} · {t[2]} {fmt(row.bonus_delta)}</span>}
- {admin&&!topup&&!pending&&['credit','bonus'].includes(row.kind)&&<form onSubmit={e=>{e.preventDefault();void prepare('reverse',{original:row.request,reason:new FormData(e.currentTarget).get('reason')})}}>
+ {admin&&<small>{row.reason} · {row.operator_id}</small>}
+ {row.reversed&&<small>{{uz:'Bekor qilingan',ru:'Зачисление отменено',en:'Reversed'}[lang]}</small>}
+ {admin&&!row.reversed&&!topup&&!pending&&['credit','bonus'].includes(row.kind)&&<form onSubmit={e=>{e.preventDefault();void prepare('reverse',{original:row.request,reason:new FormData(e.currentTarget).get('reason')})}}>
  <input aria-label={t[8]} name="reason" required minLength={4} maxLength={120} placeholder={t[8]}/><button disabled={busy}>{name('reverse')}</button></form>}
  </div>)}
  {wallet.history.length>=30&&wallet.history.at(-1)?.revision!==1&&<button disabled={busy||!!pending} onClick={()=>void guarded(()=>load(wallet.history.at(-1)?.revision))}>{t[23]}</button>}

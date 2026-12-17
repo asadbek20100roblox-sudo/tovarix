@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {PGlite} from '@electric-sql/pglite';
+import {bootstrap,login} from './bootstrap.mjs';
+test('owner rules, checkout, replays, price history and expired offer conflicts',async t=>{
+ const db=new PGlite();t.after(()=>db.close());
+ await bootstrap(sql=>db.exec(sql));await db.exec(login(1));
+ const query=async(sql,args=[])=>(await db.query(sql,args)).rows[0];
+ const {b}=await query("select public.open_business('Policy','Main') b");
+ const {id:s}=await query('select id from public.stores');
+ const {id:p}=await query("insert into public.products(business_id,name,barcode,price,cost) values($1,'Tea','TVXTEST',10000,4000) returning id",[b]);
+ await query("select public.adjust_stock($1,$2,$3,120,'Initial')",[b,s,p]);
+ await query("select public.change_shift($1,$2,0,false)",[b,s]);
+ const policy=async(d={})=>(await query('select public.retail_policy($1,$2,$3,$4) z',[b,s,p,d])).z;
+ const rule={price:10000,version:0,reason:'Launch',label:'Six',size:6,packPrice:57000,minimum:5000,tiers:[{threshold:10,price:9000}],start:'2020-01-01',end:'2099-01-01'};
+ await db.exec(login(2));await assert.rejects(policy(rule),/permission/);
+ await db.exec(login(1));await assert.rejects(policy({...rule,tiers:[...rule.tiers,...rule.tiers]}),/unique/);
+ assert.equal((await policy(rule)).version,1);
+ await assert.rejects(policy(rule),/stale/);
+ const quote=(quantity,packs=0)=>policy({price:10000,quantity,packs});
+ assert.equal((await quote(10)).saving,10000);
+ const pack=await quote(8,1);
+ assert.equal(pack.saving,3000);
+ const sell=(quantity,packs,offer,id=crypto.randomUUID())=>query('select public.checkout($1,$2,$3,$4,$5,0,$6,$5) id',
+ [b,s,id,JSON.stringify([{product_id:p,quantity,packs,expected_pricing:offer.pricing,expected_price:10000}]),offer.pricing.amount,offer.saving]);
+ const id=crypto.randomUUID();const first=await sell(8,1,pack,id);
+ assert.equal((await query('select receipt_items from public.sales where id=$1',[first.id])).receipt_items[0].pricing.factor,6);
+ const promo=await quote(3);assert.equal(promo.saving,10000);
+ await policy({...rule,version:1,disable:true});
+ await assert.rejects(sell(3,0,promo),/price changed/);
+ assert.deepEqual(await sell(8,1,pack,id),first);
+ assert.equal(Number((await query('select quantity from public.stock where product_id=$1',[p])).quantity),112);
+ await query('update public.products set price=11000 where id=$1',[p]);
+ assert.equal((await policy()).history[0].detail.before,10000);
+});

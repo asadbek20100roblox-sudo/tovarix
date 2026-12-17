@@ -99,13 +99,16 @@ begin
  stamp:=clock_timestamp();
  if op='view' then
    return jsonb_build_object('cash',w.cash,'bonus',w.bonus,'version',w.revision,'plan',commerce_private.effective_plan(b),
-    'until',s.paid_until,'trial',s.trial_until,'frozen',w.frozen,'contract',s.plan,'renew',w.consent=own,
+    'until',s.paid_until,'trial',s.trial_until,'frozen',w.frozen,'contract',s.plan,'renew',w.consent=own,'authorized',case when w.consent=own then w.authorized end,
     'price',(select case when w.months=1 then monthly_uzs else annual_uzs end from public.plan_catalog where id=s.plan),
-    'eligible',w.ends=s.paid_until and w.paid_cash+w.paid_bonus>0 and s.paid_until>stamp,'months',w.months,'ending',coalesce(s.paid_until,s.trial_until)<=stamp+interval '3 days',
+    'eligible',w.ends=s.paid_until and w.paid_cash+w.paid_bonus>0 and s.paid_until>stamp,'months',w.months,'ending',greatest(s.paid_until,s.trial_until) between stamp and stamp+interval '3 days',
     'low',w.consent=own and w.cash+w.bonus<w.authorized,
     'history',coalesce((select jsonb_agg(to_jsonb(x) order by revision desc) from (
       select revision,request,kind,cash_delta,bonus_delta,posted,payload->>'amount' as amount,result->>'plan' as plan,
-        case when admin then payload->>'reference' end as reference
+        case when admin then payload->>'reference' end as reference,
+        case when admin then actor end as operator_id,case when admin then payload->>'reason' end as reason,
+        exists(select from commerce_private.wallet_log reversal where reversal.business_id=b and reversal.kind='reverse'
+          and reversal.payload->>'original'=wallet_log.request::text) as reversed
       from commerce_private.wallet_log where business_id=b and revision<coalesce((d->>'before')::bigint,9223372036854775807)
       order by revision desc limit 30) x),'[]'::jsonb));
  end if;

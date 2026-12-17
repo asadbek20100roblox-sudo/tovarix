@@ -33,9 +33,13 @@ test('wallet upgrade, receipt replay, plan credit, refund, consent and tenant is
  const wrong=await intent('credit',{amount:10000,reference:'tx-501'});
  await call(wrong);
  assert.equal((await run('reverse',{original:wrong.request})).cash,500000);
+ const adminRows=(await call()).history;
+ assert.equal(adminRows.find(r=>r.request===wrong.request).reversed,true);
+ assert.equal(adminRows[0].reason,'Test reason');
  await assert.rejects(run('reverse',{original:wrong.request}),/unique/);
  await as(1,'aal1');
  await assert.rejects(call(credit),/permission denied/);
+ assert.ok((await call()).history.every(r=>!r.operator_id&&!r.reason&&!r.reference));
  const start=await buy('START');
  await assert.rejects(call({...start,offer:{...start.offer,cost:1}}),/stale/);
  assert.equal((await call(start)).cash,461000);
