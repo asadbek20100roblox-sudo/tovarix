@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import pg from 'pg';
-import { bootstrap, login } from '../bootstrap.mjs';
+import { bootstrap, login, user } from '../bootstrap.mjs';
 
 test('concurrent checkout serializes duplicates and competing stock deductions and debt repayments', async () => {
   const target = process.env.TOVARIX_TEST_POSTGRES;
@@ -111,6 +111,21 @@ test('concurrent checkout serializes duplicates and competing stock deductions a
     await assert.rejects(adjust(two,3),/different payload for request/);
     assert.equal((await owner.query("select count(*)::int n from public.audit_log where business_id=$1 and action='stock.adjust' and detail->>'reason'='Inventory correction'",[business])).rows[0].n,1);
 
+    // Separate sessions race a transfer, then separate purchases share a revision.
+    const sid=crypto.randomUUID();
+    await owner.query('reset role');
+    await owner.query('insert into auth.sessions(id,user_id) values($1,$2)',[sid,user(1)]);
+    await owner.query("insert into commerce_private.platform_admins(user_id,role) values($1,'SUPER_ADMIN') on conflict do nothing",[user(1)]);
+    const wallet=(db,d)=>db.query('select public.shop_balance($1,$2) as result',[business,d]).then(r=>r.rows[0].result);
+    for(const db of [one,two])await db.query(login(1)+`;set request.jwt.claims='{"aal":"aal2","session_id":"${sid}"}'`);
+    const credit={request:crypto.randomUUID(),version:0,confirmed:true,action:'credit',reference:'demo-transfer',reason:'Synthetic credit',amount:50000};
+    const credits=await Promise.all([wallet(one,credit),wallet(two,credit)]);
+    assert.deepEqual(credits[0],credits[1]);assert.equal(credits[0].cash,50000);
+    const offer=await wallet(one,{action:'quote',plan:'START'});
+    const race=await Promise.allSettled([one,two].map(db=>wallet(db,{action:'buy',offer,plan:'START',confirmed:true,version:1,request:crypto.randomUUID()})));
+    assert.equal(race.filter(x=>x.status==='fulfilled').length,1);
+    assert.match(race.find(x=>x.status==='rejected').reason.message,/stale balance/);
+    assert.equal((await wallet(one,{})).cash,11000);
   } finally {
     await Promise.all(clients.map(db => db.end()));
   }
