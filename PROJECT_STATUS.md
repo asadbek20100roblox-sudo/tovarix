@@ -16,3 +16,6 @@ Both applications report 1.3.0. Release source 5384676cd100fbca55115cbe6aca1bf03
 - Demo https://tovarix-retail-demo.vercel.app/ unchanged. Previous v1.2.2 rollback IDs above.
 - Direct Vercel file uploads from committed sources using existing app-specific routing. Verified all upload hashes including Vercel configs. Public login screens, Tvx origin and release markers checked. No suspect key patterns in checked assets. Chromium installability and icon MIME/dimensions passed on both production domains. Client offline 200, CONTROL offline 503 with empty Cache Storage. Demo-mode bell opens on Client. No production login, payment, send, data or schema changes.
 - 72 repository migrations vs 52 normalized live, 20 pending. VITE_SMART_PLANNING_72 off on both deployments. No physical Android run, live Gemini generation or real encrypted restore. Next see KNOWN_ISSUES.md and ROADMAP.md. Verify production backup in isolation, reconcile migration gaps, get separate owner approval before any production schema change.
+
+## Retail & Automation
+Branch codex/v1.0.1-retail-automation based on 063f459 with production code 5384676. Public 1.0.1, internal 1.3.1, Android build 17 follows 16. Verified live checkout_with_debt allows only kg fractional quantities. Telegram tables absent. No production migrations authorized.

@@ -156,7 +156,7 @@ export function ControlConsole({client,lang,passwordChanged}:{client:SupabaseCli
       {section==='shops'&&<ControlShops client={client} lang={lang}/>}
       {section==='privacy'&&<ControlPrivacy client={client} lang={lang}/>}
       {section==='dashboard'&&result!=null&&<>
-        <details><summary>{noticeText[5]} · CONTROL 1.3.0</summary>
+        <details><summary>{noticeText[5]} · CONTROL 1.0.1 · #17</summary>
           <p>Supabase RPC · {health?dateTime.format(new Date(health.observed_at)):healthText[3]}</p>
           <p>Service Worker · {navigator.serviceWorker?.controller?'✓':'—'}</p>
         </details>
