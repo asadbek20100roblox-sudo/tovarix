@@ -1,3 +1,4 @@
+import {businessId,findTerm} from './subscription-guard';
 import {Balance,TopupInbox,walletEnabled} from './Balance';
 import { useEffect, useRef, useState } from 'react';
 import { Menu, X } from 'lucide-react';
@@ -93,6 +94,14 @@ export function ControlConsole({client,lang,passwordChanged}:{client:SupabaseCli
     if(!hasRpc) return;
     let active=true;
     const timeout=window.setTimeout(()=>{
+      if((section==='subscriptions'||section==='businesses')&&businessId(search)){
+        void findTerm(search,async n=>{
+          if(!active)return null;
+          const r=await client.rpc('control_platform',{p_area:section,p_search:'',p_offset:n});
+          return r.error?null:r.data;
+        }).then(row=>{if(active){setError(!row);setResult(row?[row]:[])}}).catch(()=>{if(active){setResult([]);setError(true)}});
+        return;
+      }
       const request=section==='promos'?client.rpc('control_promos',{p_offset:offset}):client.rpc('control_platform',{p_area:section,p_search:search,p_offset:offset});
       void request.then(response=>{
         if(!active) return;
@@ -107,7 +116,7 @@ export function ControlConsole({client,lang,passwordChanged}:{client:SupabaseCli
     setBusy(true);setError(false);
     try {
       const response=await client.rpc('control_platform',{p_area:section,p_search:search,p_offset:offset,p_command:command,p_payload:payload});
-      if(response.error) setError(true);else {setResult(response.data);if(command==='publish')setDraft({title:'',message:'',kind:'update'});}
+      if(response.error) setError(true);else {if(businessId(search)){setResult(null);setSearch('');setOffset(0)}else setResult(response.data);if(command==='publish')setDraft({title:'',message:'',kind:'update'});}
     } catch {setError(true);}
     finally{setBusy(false);}
   }
@@ -159,7 +168,7 @@ export function ControlConsole({client,lang,passwordChanged}:{client:SupabaseCli
       {section==='shops'&&<ControlShops client={client} lang={lang}/>}
       {section==='privacy'&&<ControlPrivacy client={client} lang={lang}/>}
       {section==='dashboard'&&result!=null&&<>
-        <details><summary>{noticeText[5]} · CONTROL 1.0.2 · #18</summary>
+        <details><summary>{noticeText[5]} · CONTROL 1.0.2 · #19</summary>
           <p>Supabase RPC · {health?dateTime.format(new Date(health.observed_at)):healthText[3]}</p>
           <p>Service Worker · {navigator.serviceWorker?.controller?'✓':'—'}</p>
         </details>
@@ -182,7 +191,7 @@ export function ControlConsole({client,lang,passwordChanged}:{client:SupabaseCli
         <dt>{t[24]}</dt><dd>{object.registration_open?'ON':'OFF'}</dd><dt>{t[25]}</dt><dd>{object.ai?'ON':'OFF'}</dd>
       </dl>}
       {['users','businesses','subscriptions'].includes(section)&&
-        <input type="search" aria-label={t[0]} placeholder={t[0]} value={search} disabled={busy} onChange={e=>{setSearch(e.target.value);setOffset(0);}}/>}
+        <input type="search" aria-label={t[0]} placeholder={section==='users'?t[0]:'ID · '+t[0]} value={search} disabled={busy} onChange={e=>{setSearch(e.target.value);setOffset(0);}}/>}
       {section==='notifications'&&<form onSubmit={async e=>{
         e.preventDefault();
         if(busy)return;

@@ -1,3 +1,5 @@
+import {activationRisk,findTerm} from './subscription-guard';
+import {walletEnabled} from './Balance';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -39,6 +41,8 @@ const wording = {
 
 export function ManualSubscriptions({ client, lang, business, activePlan, trial, showPlans = true }: { client: SupabaseClient; lang: Language; business?: string; activePlan?: string; trial?: boolean; showPlans?: boolean }) {
   const t = wording[lang];
+  const [warning,warn]=useState('');
+  const checking=useRef(false);
   const [view, setView] = useState<Response>();
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -71,6 +75,29 @@ export function ManualSubscriptions({ client, lang, business, activePlan, trial,
     }
   }
 
+  async function transition(row:RequestRow,next:Status,detail:string){
+    if(busy||checking.current)return;
+    checking.current=true;setBusy(true);warn('');
+    try{
+      if(!business&&!walletEnabled&&(next==='PAYMENT_VERIFIED'||next==='ACTIVATED')){
+        const term=await findTerm(row.business_id,async offset=>{
+          const r=await client.rpc('control_platform',{p_area:'subscriptions',p_offset:offset,p_search:''});
+          return r.error?null:r.data;
+        });
+        const risk=activationRisk(term,row.plan);
+        if(risk){
+          const msg={
+           uz:{paid:'To‘langan muddat tugamagan. Tarifni almashtirish to‘xtatildi.',trial:'Avval faol Trial muddatini tekshiring.',unknown:'Obuna holatini tekshirib bo‘lmadi.'},
+           ru:{paid:'Оплаченный срок ещё действует. Смена тарифа остановлена.',trial:'Сначала проверьте активный Trial.',unknown:'Не удалось проверить подписку.'},
+           en:{paid:'Paid time remains. Plan switch blocked.',trial:'Check the active trial first.',unknown:'Could not check the subscription.'}
+          };
+          warn(msg[lang][risk]+' '+row.business_id);return;
+        }
+      }
+      if(window.confirm([t.actions[states.indexOf(next)],row.business_id,row.plan,row.amount_uzs+' UZS'].join(' · ')))
+        await call({p_action:next,p_id:row.id,...(detail?{p_detail:detail}:{})});
+    }catch{setError(true)}finally{checking.current=false;setBusy(false)}
+  }
   function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
@@ -92,6 +119,7 @@ export function ManualSubscriptions({ client, lang, business, activePlan, trial,
       cycle.current?.focus();
     } : undefined}/>}
     <h2>{t.title}</h2>
+    {warning&&<p role="alert">{warning}</p>}
     {error && <p role="alert">{t.error}</p>}
     {!view && !error && <p role="status">{t.loading}</p>}
     {view && business && <>
@@ -123,8 +151,7 @@ export function ManualSubscriptions({ client, lang, business, activePlan, trial,
         {!business && index < 4 && <form onSubmit={event => {
           event.preventDefault();
           const detail = new FormData(event.currentTarget).get('reference');
-          if(!window.confirm([t.actions[index+1],row.business_id,row.plan,row.amount_uzs+' UZS'].join(' · ')))return;
-          void call({ p_action: next, p_id: row.id, ...(detail ? { p_detail: String(detail) } : {}) });
+          void transition(row,next,String(detail??''));
         }}>
           {next === 'PAYMENT_VERIFIED' && <label>{t.ref}<input name="reference" required minLength={4} maxLength={120} /></label>}
           <button disabled={busy}>{t.actions[index + 1]}</button>

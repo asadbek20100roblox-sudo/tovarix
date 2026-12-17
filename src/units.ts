@@ -36,3 +36,22 @@ export function margin(price:number,cost:number){
 }
 const letters:Record<string,string>={а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'yo',ж:'j',з:'z',и:'i',й:'y',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'x',ц:'ts',ч:'ch',ш:'sh',щ:'sh',ъ:'',э:'e',ю:'yu',я:'ya',ў:'o',ғ:'g',қ:'q',ҳ:'h'};
 export function searchKey(s:string){return s.toLowerCase().replace(/['’‘ʻʼ`]/g,'').replace(/[а-яёғўҳқ]/g,c=>letters[c]??c)}
+
+export function customUnit(raw:string){
+ const id=raw.trim().normalize('NFKC').toLowerCase();
+ return /^[\p{L}][\p{L}\p{N}‘’ʼ'-]{0,15}$/u.test(id)&&
+  !['l','piece','m2','m3'].includes(id)&&!units.some(u=>u.id===id)?id:null;
+}
+
+type SaleSample={items:{product_id:string;quantity:number}[];sale_returns?:unknown;partial_returns?:{product_id:string;quantity:number}[]};
+export function frequentProducts(rows:SaleSample[]){
+ const counts=new Map<string,number>();
+ for(const row of rows){
+  if(row.sale_returns)continue;
+  const sold=new Map<string,number>();
+  for(const item of row.items)sold.set(item.product_id,(sold.get(item.product_id)??0)+Math.round(item.quantity*1000));
+  for(const item of row.partial_returns??[])sold.set(item.product_id,(sold.get(item.product_id)??0)-Math.round(item.quantity*1000));
+  for(const [id,q] of sold)if(q>0)counts.set(id,(counts.get(id)??0)+1);
+ }
+ return [...counts].sort((a,b)=>b[1]-a[1]);
+}

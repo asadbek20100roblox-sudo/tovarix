@@ -173,6 +173,11 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     await page.getByRole('heading', {name:'Let’s grow your business together.'}).waitFor();
     await menuTab('Settings');
     await noOverflow('settings');
+    await page.locator('[data-setting="9"]').click();
+    await page.getByLabel('Short name',{exact:true}).fill('savat');
+    await page.locator('.retail-page').getByRole('button',{name:'Add',exact:true}).click();
+    await page.getByText('savat · Remove',{exact:true}).waitFor();
+    await page.locator('.settings-back').click();
     await page.locator('[data-setting="10"]').click();
     await page.locator('summary').filter({hasText:'Hardware'}).click();
     await page.getByRole('combobox',{name:'mm',exact:true}).selectOption('58');
@@ -235,6 +240,14 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     await noOverflow('barcode studio');
     await screenshot('label-studio');
     const studio=page.locator('.label-print');
+    const template=studio.getByLabel('Template',{exact:false});
+    await template.selectOption('pack');
+    await studio.getByLabel('Quantity',{exact:true}).fill('6');
+    await studio.locator('.price-tag b').filter({hasText:/6 dona/}).waitFor();
+    await template.selectOption('promo');
+    await studio.getByLabel('Former price').fill('10000');
+    await studio.locator('.price-tag small').filter({hasText:/50%/}).waitFor();
+    await template.selectOption('basic');
     await studio.locator('input[type=number]').fill('2');
     assert.equal(await studio.locator('.price-tag').count(),2);
     const downloaded=page.waitForEvent('download');

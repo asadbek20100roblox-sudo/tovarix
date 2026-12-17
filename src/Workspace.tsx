@@ -1,8 +1,9 @@
+import {UnitPreferences,readUnits} from './UnitPreferences';
 import {Balance,walletEnabled} from './Balance';
 import {ShopPreset,readPreset,rememberPreset,serverType,presetUnits} from './ShopPreset';
 import {Markup,QuantityDialog,Tender} from './RetailPOS';
 import {fractionalUnits} from './capabilities';
-import {units} from './units';
+import {units,frequentProducts,customUnit} from './units';
 import {SettingsHub,useAppearance,type Preferences} from './SettingsHub';
 import {unitName,searchKey} from './units';
 import {smartPlanning} from './capabilities';
@@ -479,6 +480,8 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
   const customerMatches=(c:Contact)=>customerMatch(c.name,allowBalances&&balances?balances[c.id]??'0':undefined,customerFilters);
   const [catalogPage, setCatalogPage] = useState(0);
   const [preset,setPreset]=useState(()=>readPreset(user,business));
+  const unitKey='tv.customUnits.'+user+'.'+business;
+  const [extraUnits,setUnits]=useState(()=>readUnits(unitKey));
   const [productDraft,draftProduct]=useState({name:'',unit:'dona',price:'',cost:''});
   const productForm=useRef<HTMLFormElement>(null);
   const [weigh,measure]=useState<Product>();
@@ -782,6 +785,8 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
     return { date: day, value: sales.filter(s => new Date(s.created_at) >= day && new Date(s.created_at) < end).reduce((sum, s) => sum + s.total, 0) };
   });
 
+  const unitChoices=[...new Set([...units.map(u=>u.id),...extraUnits,...snapshot.products.map(p=>unitName(p.attributes?.unit)).filter(u=>customUnit(u)),productDraft.unit])];
+  const popular=useMemo(()=>frequentProducts(snapshot.sales),[snapshot.sales]);
   const isWeighted=(p:Product)=>unitName(p.attributes?.unit)==='kg'||(fractionalUnits&&units.some(u=>u.digits&&u.id===unitName(p.attributes?.unit)));
   const shortPaid=!!tender&&total!==null&&Number(tender)<total-card-(onAccount?creditTender:0);
   function add(id: string) {
@@ -1164,6 +1169,13 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
         {extendedRetail && finance.cost && (owner || member?.permissions.includes('catalog')) && <CatalogImport {...{ client, business, user, store, lang }} done={()=>reload(n=>n+1)} />}
       </div>}
       {tab === 2 && !extendedRetail && finance.cost && <small>{{uz:'Excel importi uchun server yangilanishi kerak',ru:'Импорт Excel требует обновления сервера',en:'Excel import requires a server update'}[lang]}</small>}
+      {tab===1&&!query&&!activeCategory&&!favoritesOnly&&popular.length>0&&<details className="frequent-products">
+        <summary>{{uz:'Ko‘p sotilganlar',ru:'Часто продаваемые',en:'Frequently sold'}[lang]} · {{uz:'Oxirgi cheklar',ru:'Последние чеки',en:'Recent receipts'}[lang]} ({snapshot.sales.length})</summary>
+        <div className="controls">{popular.filter(([id])=>snapshot.products.some(p=>p.id===id)).slice(0,8).map(([id,n])=>{
+          const p=snapshot.products.find(item=>item.id===id)!;
+          return <button type="button" key={id} disabled={busy||(cart[id]||0)>=(isWeighted(p)?quantity(id):Math.floor(quantity(id)))} onClick={()=>add(id)}>{p.name} · {n}</button>
+        })}</div>
+      </details>}
       {tab === 2 && canEdit && <form ref={productForm} className="create-product" onSubmit={e => {
         const code=barcode.trim();
         const match=findCode(code);
@@ -1185,7 +1197,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
           if(findCode(code).product) {setError(bc[9]);return;}
           setBarcode(code);setScanInfo({text:bc[4]+' · '+code,at:performance.now()});
         }}>{t[39]}</button>:<small>{bc[29]}</small>}
-        <label>{attributeNames[lang][6]}<select name="unit" value={productDraft.unit} onChange={e=>draftProduct({...productDraft,unit:e.target.value})}>{units.map(u=><option key={u.id}>{u.id}</option>)}</select></label>
+        <label>{attributeNames[lang][6]}<select name="unit" value={productDraft.unit} onChange={e=>draftProduct({...productDraft,unit:e.target.value})}>{unitChoices.map(u=><option key={u}>{u}</option>)}</select></label>
         {preset!=='other'&&<div className="controls">{presetUnits(preset).map(u=><button key={u} type="button" aria-pressed={u===productDraft.unit} onClick={()=>draftProduct({...productDraft,unit:u})}>{u}</button>)}</div>}
         {!fractionalUnits&&productDraft.unit!=='kg'&&units.some(u=>u.id===productDraft.unit&&u.digits)&&<small>{{uz:'Faqat butun miqdor',ru:'Пока только целое количество',en:'Whole quantities only'}[lang]}</small>}
         <label>{t[10]} / {productDraft.unit}<input value={productDraft.price} onChange={e=>draftProduct({...productDraft,price:e.target.value})} name="price" type="number" min="0" max="1000000000000" required placeholder={t[10]} aria-label={t[10]} /></label>
@@ -1270,7 +1282,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
             if((productDraft.name||barcode)&&!confirm({uz:'Qoralamani almashtirish?',ru:'Заменить черновик?',en:'Replace draft?'}[lang]))return;
             productForm.current?.reset();setBarcode('');setFormat('code128');
             const u=unitName(p.attributes?.unit);
-            draftProduct({name:p.name,unit:units.some(v=>v.id===u)?u:'dona',price:String(p.price),cost:p.cost==null?'':String(p.cost)});
+            draftProduct({name:p.name,unit:u,price:String(p.price),cost:p.cost==null?'':String(p.cost)});
             for(const field of ['category','size','color','minimum','description']){
               const el=productForm.current?.elements.namedItem(field);
               if(el instanceof HTMLInputElement||el instanceof HTMLTextAreaElement)el.value=p.attributes?.[field]??'';
@@ -1431,7 +1443,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
     {tab===5&&activeTab===5&&<SettingsHub {...{lang,prefs,profile,role}} shop={businessName+' · '+branchName}
       plan={billing?.plan} unsynced={!queueReady||queue.some(q=>q.status!=='confirmed')}
       actions={{4:()=>window.dispatchEvent(new Event('tv-notice-settings')),
-        ...(access(9)==='open'?{9:()=>change(9)}:{})}}
+        ...(access(9)==='open'?{8:()=>change(9)}:{})}}
       sections={{
         1:<><ShopPreset lang={lang} value={preset} change={v=>{setPreset(v);rememberPreset(user,business,v)}}/><button onClick={showBusiness}>{businessLabel[lang]}</button>
           {[4,8].filter(n=>access(n)==='open').map(n=><button key={n} onClick={()=>change(n)}>{pages[n]}</button>)}</>,
@@ -1442,6 +1454,9 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
       </nav></>,
         7:<><p>{online?'Online':'Offline'} · {pending.length}</p>{queue.length>0&&<button onClick={()=>{const el=document.querySelector<HTMLDetailsElement>('#sale-queue');if(el){el.open=true;el.scrollIntoView()}}}>{queueText[0]}</button>}</>,
         12:<>{access(2)==='open'&&<button onClick={()=>change(2)}>{pages[2]}</button>}<ScaleSettings scope={scope} lang={lang}/></>,
+        9:<UnitPreferences lang={lang} custom={extraUnits} save={v=>{
+          try{localStorage.setItem(unitKey,JSON.stringify(v));setUnits(v)}catch{setError(t[33])}
+        }}/>,
         10:<HardwareDiagnostics lang={lang}/>,
         11:owner&&extendedRetail&&<TelegramSettings {...{client,lang,business}}/>,
         13:<><ReleaseNews history {...{lang,user}}/><button onClick={()=>change(13)}>{pages[13]}</button></>

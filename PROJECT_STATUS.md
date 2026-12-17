@@ -44,3 +44,6 @@ Client and CONTROL display 1.0.2, internal 1.3.2, Android code 18, balance-20261
 - CONTROL READY dpl_F2mL83ZQehdFaPTYmbhBTwEsHSii. Rollback 1.0.1 dpl_2PpaDcAf7T2hJP5WTeaeWyYJEcs4.
 - Both upload inventories matched previews, public version, login, PWA installability and icons verified. Client offline 200. CONTROL empty Cache Storage and offline 503. Demo HTTP 200. No real transaction, secret or production DB changes.
 - Next follow docs/BALANCE_102.md. No live wallet, credit, proration, automatic renewal or new SQL available before approved schema rollout. Preserve these aliases until another verified release.
+
+### Retail and balance follow-up · build 19
+Continued from a5b8c0a. Production build 18 reconfirmed, 52 migrations, no wallet tables. Encrypted Tvx archive, approved backup connection and GPG recipient absent from this workspace. No production migrations. Added exact UUID lookup through the legacy subscription directory, manual verification guard, extra count units, branch popularity from recent net receipts, label templates and separate AI/unit routes. Pending CI and deployment.
