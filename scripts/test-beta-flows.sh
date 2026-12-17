@@ -20,6 +20,7 @@ unset VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY VITE_TOVARIX_AUTH_REDIRECT
 npm run build
 npm run build:control
 node --test tests/integration/pwa.mjs
+node --test tests/integration/notices.mjs
 cp dist-control/control.html dist/control.html
 cp -r dist-control/assets/. dist/assets/
 "${stack[@]}" up -d --wait postgres mail

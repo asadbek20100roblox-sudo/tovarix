@@ -27,7 +27,7 @@ const statuses = ['all','overdue','today','active','paid','partial','cancelled']
 
 type DebtPayload={p_business:string;p_amount:number;p_note:string;p_customer:string|null;p_due:string|null;p_debt:string|null};
 type DebtIntent={payload:DebtPayload;method:string;store:string};
-export function CustomerDebts({ client, business, store, user, lang }: { client: SupabaseClient; business: string; store:string; user:string; lang: Language }) {
+export function CustomerDebts({ client, business, store, user, lang,notify }: {notify:(items:import("./NoticeCenter").Notice[])=>void; client: SupabaseClient; business: string; store:string; user:string; lang: Language }) {
   const t = copy[lang];
   const l = ledgerCopy[lang];
   const payment = {
@@ -98,6 +98,13 @@ export function CustomerDebts({ client, business, store, user, lang }: { client:
     setAmount('');
     dialog.current?.showModal();
   }
+  useEffect(()=>{
+    notify((overview?.rows??[]).filter(d=>d.balance>0&&!d.cancelled_at&&d.days!==null&&d.days<=1).map(d=>({
+      id:'due:'+d.id+':'+d.due_on,kind:1,title:d.days<0?t[4]:t[10],important:d.days<0,
+      body:(kind==='customer'?l[0]:l[1])+' · '+d.due_on,label:t[10],action:()=>show(d)
+    })));
+    return ()=>notify([]);
+  },[overview,kind,notify,t,l]);
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!panel || writing.current) return;

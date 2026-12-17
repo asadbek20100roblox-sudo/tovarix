@@ -69,7 +69,7 @@ function attachment(file: File) {
   });
 }
 
-export function AIChat({ client, business, user, lang,shop,canEdit,updated }: {shop:string;canEdit:boolean;updated:()=>void; client: SupabaseClient; business: string; user: string; lang: Language }) {
+export function AIChat({ client, business, user, lang,shop,canEdit,updated,notify }: {notify:(text:string)=>void;shop:string;canEdit:boolean;updated:()=>void; client: SupabaseClient; business: string; user: string; lang: Language }) {
   const t = copy[lang];
   const message = delivery[lang];
   const [online,setOnline]=useState(navigator.onLine);
@@ -79,6 +79,10 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated }: {s
   const [legacy, setLegacy] = useState(false);
   const [messages, setMessages] = useState<Turn[]>([]);
   const [quota, setQuota] = useState<{ enabled: boolean; remaining: number }>();
+  useEffect(()=>{
+    notify(quota?.enabled===false?message.disabled:quota?.remaining===0?message.quota:'');
+    return ()=>notify('');
+  },[notify,quota,message]);
   const [search, setSearch] = useState('');
   const [demo,setDemo]=useState<number|null>(null);
   const [question, setQuestion] = useState('');

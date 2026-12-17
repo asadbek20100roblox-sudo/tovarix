@@ -58,7 +58,7 @@ export function NoticeCenter({lang,scope,items,online}:{lang:Language;scope:stri
  return subset.length>0&&<div key={group}><h3>{w[5+group]}</h3>{subset.map(n=>{
  const Icon=[Package,CalendarDays,Target,Radio,Sparkles,CreditCard][n.kind];
  return <div className="smart-event" key={n.id} data-new={!n.read}>
- <Icon size={20}/><div><small>{cats[n.kind]} · {w[n.important?3:28]} · {new Date(n.time).toLocaleString(lang,{timeZone:'Asia/Tashkent',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}</small>
+ <Icon size={20}/><div><small>{cats[n.kind]} · {w[n.important?3:28]} · {new Date(n.time).toLocaleString(lang,{timeZone:'Asia/Tashkent',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})}</small>
  <strong>{n.title}</strong><span>{n.body}</span>
  <button onClick={()=>{mark([n.id],{read:true});if(n.action){close();n.action()}}}>{n.label??w[n.read?23:25]}</button></div>
  <button aria-label={w[n.hidden?10:9]} onClick={()=>{mark([n.id],{hidden:!n.hidden});setUndo(n.hidden?'':n.id)}}>{n.hidden?<Undo2 size={17}/>:<EyeOff size={17}/>}</button></div>

@@ -1,3 +1,6 @@
+import {smartPlanning} from './capabilities';
+import {SmartPlanning,type DraftLine} from './SmartPlanning';
+import type {Notice} from './NoticeCenter';
 import {ReleaseNews} from './ReleaseNews';
 import {stockNotice} from './NoticeCenter';
 import { Activity } from './Activity';
@@ -348,6 +351,10 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
   businessName: string; profile: string; role?: string; owner: boolean; member: {permissions:string[];scoped:boolean}|null;
   lang: Language; refresh: (update: (n: number) => number) => void;
 }) {
+  const [dueNotices,debtNotify]=useState<Notice[]>([]);
+  const [aiNotice,aiNotify]=useState('');
+  const [planNotices,notify]=useState<Notice[]>([]);
+  const [suggestion,suggest]=useState<DraftLine[]>();
   const scope = [user, business, store].join('.');
   const favoritesKey = 'tovarix.cache.' + scope + '.favorites';
   const [favorites, setFavorites] = useState(() => load<string[]>(favoritesKey, []));
@@ -647,7 +654,7 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
         .not('closed_at', 'is', null).order('closed_at', { ascending: false }).limit(1).maybeSingle()
         .then(result => { if (active) setShiftSummary(result.data); });
     }
-    if (tab === 5) {
+    if (tab === 5 || (owner && tab===0)) {
       void client.rpc('billing_overview', { p_business: business }).then(result => {
         if (active) setBilling(result.data);
       });
@@ -1019,6 +1026,8 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
   function renderPage(tab:number) {
     return <>
     {tab===0&&activeTab===0&&!unsafeUpdate&&snapshot!==empty&&<ReleaseNews {...{lang,user}}/>}
+    {tab===0&&smartPlanning&&owner&&online&&<SmartPlanning key={scope} {...{client,business,store,revision,lang,quantity,notify}} products={snapshot.products}
+      draft={extendedRetail&&finance.cost&&access(10)==='open'&&features?.purchases?lines=>{suggest(lines);change(10)}:undefined}/>}
     {tab===0&&owner&&extendedRetail&&<OnboardingProgress {...{client,business,store,revision,lang}} go={change}/>}
     {tab === 0 && <Dashboard lang={lang} days={period} setDays={setPeriod} storeName={branchName} money={money} go={change}
       canSell={access(1) === 'open'} canReview={access(14) === 'open'} limited={true} data={{
@@ -1463,10 +1472,10 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
         </details></article>)}
     </>}
     {tab === 9 && <Suspense fallback={<div className="loading-skeleton" aria-busy="true"/>}>
-      <AIChat canEdit={canEdit&&!member?.scoped} shop={businessName} updated={()=>reload(n=>n+1)} key={business+'-'+user} {...{client,business,user,lang}} />
+      <AIChat notify={aiNotify} canEdit={canEdit&&!member?.scoped} shop={businessName} updated={()=>reload(n=>n+1)} key={business+'-'+user} {...{client,business,user,lang}} />
     </Suspense>}
     {tab === 10 && <>
-      {extendedRetail && finance.cost && <PurchaseOrders {...{client,business,store,user,suppliers,lang}} products={snapshot.products} done={()=>reload(n=>n+1)} />}
+      {extendedRetail && finance.cost && <PurchaseOrders suggestion={suggestion} clear={()=>suggest(undefined)} {...{client,business,store,user,suppliers,lang}} products={snapshot.products} done={()=>reload(n=>n+1)} />}
       {features?.purchases===false&&<p className="notice">
         {({uz:'Yangi xaridlar: START yoki yuqori tarif',ru:'Новые закупки доступны с тарифа START',en:'New purchases require START or higher'})[lang]}
         {owner&&<button type="button" onClick={()=>change(5)}>{({uz:'Tariflar',ru:'Тарифы',en:'Plans'})[lang]}</button>}
@@ -1604,7 +1613,7 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
       </form>
       {expenses.map(expense => <article key={expense.id}>{expense.description} · {money(expense.amount)}</article>)}
     </section>}
-    {tab === 15 && <CustomerDebts {...{ client, business, store, user, lang }} />}
+    {tab === 15 && <CustomerDebts notify={debtNotify} {...{ client, business, store, user, lang }} />}
     {tab === 13 && <SupportDesk {...{ client, lang, business }} />}
     </>;
   }
@@ -1612,6 +1621,9 @@ function Operations({ showBusiness, client, user, business, store, stores, lang,
     <span hidden data-update-blocked={unsafeUpdate||activeTab===1}/>
     <AppNavigation showBusiness={showBusiness} desktop account={user} canUpgrade={owner} access={access} tab={activeTab} {...{ pages, lang, profile, role, online }} go={change}
       noticeScope={scope} alerts={[
+        ...(smartPlanning&&owner&&online?planNotices.map(n=>({...n,action:()=>{change(0);requestAnimationFrame(()=>n.action?.())}})):[]),
+        ...(access(15)==='open'?dueNotices.map(n=>({...n,action:()=>{change(15);requestAnimationFrame(()=>n.action?.())}})):[]),
+        ...(aiNotice&&access(9)==='open'?[{id:'ai:'+tashkentDate(),kind:4 as const,title:pages[9],body:aiNotice,label:pages[9],action:()=>change(9)}]:[]),
         ...announcements.map(n=>({...n,created:Date.parse(n.created_at),important:n.kind==='maintenance',id:'sys:'+n.id,body:n.message,kind:3 as const})),
         ...(syncState==='error'?[{id:'sync:'+pending.length,kind:3 as const,important:true,title:queueText[0],body:{uz:'Sinxronlash xatosi',ru:'Ошибка синхронизации',en:'Sync failed'}[lang],action:()=>{const el=document.querySelector<HTMLDetailsElement>('#sale-queue');if(el){el.open=true;el.scrollIntoView()}}}]:[]),
         ...(owner&&expiry&&Date.parse(expiry)>Date.now()&&Date.parse(expiry)-Date.now()<=7*86400000?[{id:'end:'+expiry,kind:5 as const,important:true,title:{uz:'Obuna tugash sanasi',ru:'Окончание подписки',en:'Subscription ends'}[lang],body:new Date(expiry).toLocaleDateString(lang,{timeZone:'Asia/Tashkent'}),action:()=>change(5),label:pages[5]}]:[]),

@@ -13,11 +13,13 @@ const copy = {
   ru: ['Заказы поставщикам','Поставщик','Номер документа','Товар','Количество','Сумма (UZS)','Добавить строку','Создать заказ','Принять','Срок оплаты','Оплачено','Наличные','Карта','Перевод','Партия','Годен до','Ошибка. Проверьте данные.','Готово','Заказов нет','Загрузка'],
   en: ['Purchase orders','Supplier','Document number','Product','Quantity','Total (UZS)','Add line','Create order','Receive','Due date','Paid','Cash','Card','Transfer','Batch','Expiry','Operation failed. Review the details.','Saved','No orders','Loading'],
 };
-export function PurchaseOrders({client,business,store,user,suppliers,products,lang,done}: {
+export function PurchaseOrders({client,business,store,user,suppliers,products,lang,done,suggestion,clear}: {
+  suggestion?:import('./SmartPlanning').DraftLine[];clear:()=>void;
   client:SupabaseClient;business:string;store:string;user:string;suppliers:Item[];products:Item[];lang:Language;done:()=>void;
 }) {
   const t=copy[lang];
   const [rows,setRows]=useState(1);
+  const [draft,fill]=useState<typeof suggestion>();
   const [orders,setOrders]=useState<Order[]>();
   const [revision,setRevision]=useState(0);
   const [busy,setBusy]=useState(false);
@@ -53,20 +55,25 @@ export function PurchaseOrders({client,business,store,user,suppliers,products,la
         {...payload,p_request:operationIntent(intent,payload)});
       resolveIntent(intent,result.error);
       if (result.error) throw result.error;
-      form.reset();if(!order)setRows(1);
+      form.reset();if(!order){setRows(1);fill(undefined);}
       setRevision(n=>n+1);setStatus('saved');done();
     } catch {setStatus('error');}
     finally {sending.current=false;setBusy(false);}
   }
-  return <details><summary>{t[0]}</summary>
+  return <details open={suggestion||draft?true:undefined}><summary>{t[0]}</summary>
+    {suggestion&&<button disabled={busy} onClick={()=>{
+      if(window.confirm({uz:'Qoralamani almashtirish?',ru:'Заменить черновик?',en:'Replace order draft?'}[lang])){
+        fill(suggestion);setRows(suggestion.length);clear()
+      }
+    }}>{t[0]} · {suggestion.length}</button>}
     {status&&<p role={status==='error'?'alert':'status'}>{t[status==='error'?16:17]}</p>}
     {!orders&&!status&&<p role="status">{t[19]}</p>}
     {orders?.length===0&&<p>{t[18]}</p>}
-    <form onSubmit={event=>void submit(event)}>
+    <form key={JSON.stringify(draft)} onSubmit={event=>void submit(event)}>
       <label>{t[1]} <select required name="supplier" aria-label={t[1]}><option value="">—</option>{suppliers.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
       <label>{t[2]} <input name="reference" maxLength={100} required/></label>
       {Array.from({length:rows},(_,index)=><fieldset className="controls" key={index}>
-        <label>{t[3]} <select required name="product" aria-label={t[3]}><option value="">—</option>{products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label>{t[3]} <select defaultValue={draft?.[index]?.product} required name="product" aria-label={t[3]}><option value="">—</option>{products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <label>{t[4]} <input name="qty" type="number" min=".001" step=".001" max="1000000" required/></label>
         <label>{t[5]} <input name="total" type="number" min="1" max="1000000000000" step="1" required/></label>
       </fieldset>)}
