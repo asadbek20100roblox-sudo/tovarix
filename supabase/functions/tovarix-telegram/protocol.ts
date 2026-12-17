@@ -14,3 +14,18 @@ export function readPairing(update: unknown) {
   const command = /^\/(?:start|pair) ([0-9a-f]{32})$/.exec(event.message.text.trim());
   return command ? { p_update: event.update_id!, p_chat: chat.id!, p_token: command[1] } : null;
 }
+
+// Retry only a definite rate-limit refusal. Reauthorize after the wait.
+export async function deliver(allowed:()=>Promise<boolean>,send:()=>Promise<Response>,
+  wait:(ms:number)=>Promise<void>=ms=>new Promise(resolve=>setTimeout(resolve,ms))) {
+  for(let attempt=0;attempt<2;attempt++){
+    if(!await allowed())return false;
+    const result=await send();
+    const data=await result.json();
+    if(result.ok)return data.ok===true;
+    const delay=data?.parameters?.retry_after;
+    if(attempt||result.status!==429||data.ok!==false||!Number.isInteger(delay)||delay<1||delay>10)return false;
+    await wait(delay*1000);
+  }
+  return false;
+}

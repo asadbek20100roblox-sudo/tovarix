@@ -1,0 +1,93 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {PGlite} from '@electric-sql/pglite';
+import {bootstrap,login,migrate} from './bootstrap.mjs';
+import {quote,margin,searchKey} from '../src/units.ts';
+import {deliver} from '../supabase/functions/tovarix-telegram/protocol.ts';
+
+test('decimal quantity, money, tare, integer precision and local search',()=>{
+ assert.equal(quote(15000,'3','',false,false).total,45000);
+ assert.equal(quote(12500,'1,350','',false,true).total,16875);
+ assert.equal(quote(9000,'1.5','',false,true).total,13500);
+ assert.equal(quote(12500,'10000','',true,true).quantity,.8);
+ assert.equal(quote(12500,'2.350','.150',false,true),null);
+ assert.equal(quote(12500,'2.350','0.150',false,true).quantity,2.2);
+ assert.equal(quote(12500,'2','2',false,true),null);
+ assert.equal(quote(12500,'1.2','',false,false),null);
+ assert.equal(quote(12500,'10001','',true,true).difference,-1);
+ assert.equal(margin(0,0).markup,null);
+ assert.deepEqual(margin(15000,12000),{gain:3000,markup:25,margin:20});
+ assert.equal(searchKey('Ўрик'),searchKey('O‘RIK'));
+});
+test('Telegram mock rate limit, revocation and uncertain transmission',async()=>{
+ let attempts=0;
+ const send=async()=>++attempts%2?Response.json({ok:false,parameters:{retry_after:1}},{status:429}):Response.json({ok:true});
+ assert.ok(await deliver(async()=>true,send,async ms=>assert.equal(ms,1000)));
+ assert.equal(attempts,2);
+ assert.equal(await deliver(async()=>attempts===2,send,async()=>{}),false);
+ assert.equal(attempts,3);
+ await assert.rejects(deliver(async()=>true,async()=>{attempts++;throw Error('timeout')}),/timeout/);
+ assert.equal(attempts,4);
+});
+test('filled upgrade, fractional stock, package snapshot, tiers, promo, return and replay',async t=>{
+ const db=new PGlite();t.after(()=>db.close());
+ await bootstrap(sql=>db.exec(sql),'20261217090000');
+ await db.exec(login(1));
+ const one=async(sql,args=[])=>(await db.query(sql,args)).rows[0];
+ const {b}=await one("select public.open_business('Shop','Main') b");
+ const {id:s}=await one('select id from public.stores');
+ await one('select public.change_shift($1,$2,0,false)',[b,s]);
+ async function product(unit,price){
+  const {id}=await one("insert into public.products(business_id,name,barcode,price,cost,attributes) values ($1,$2,$2,$3,3000,$4) returning id",[b,unit,price,{unit}]);
+  await one("select public.adjust_stock($1,$2,$3,120,'Initial')",[b,s,id]);return id;
+ }
+ const sell=async(product_id,quantity,total,discount=0,extra={},request=crypto.randomUUID())=>(await one('select public.checkout($1,$2,$3,$4,$5,0,$6,$5) id',[b,s,request,JSON.stringify([{product_id,quantity,...extra}]),total,discount])).id;
+ const stock=async p=>Number((await one('select quantity from public.stock where product_id=$1',[p])).quantity);
+ const piece=await product('dona',15000);
+ const old=await sell(piece,3,45000);
+ const items=async id=>{await db.exec("reset role");try{return (await one('select items from public.sales where id=$1',[id])).items}finally{await db.exec(login(1))}};
+ const before=await items(old);
+ await db.exec('reset role');
+ await migrate(sql=>db.exec(sql),{after:'20261217090000'});
+ await db.exec(login(1));
+ assert.deepEqual(await items(old),before);
+ assert.equal(await stock(piece),117);
+ await assert.rejects(sell(piece,.5,7500),/fractional/);
+ const kg=await product('kg',12500),milk=await product('litr',9000);
+ const request=crypto.randomUUID();
+ const retry=()=>sell(kg,1.35,16875,0,{expected_price:12500},request);
+ assert.equal(await retry(),await retry());
+ assert.equal(await stock(kg),118.65);
+ await sell(milk,1.5,13500);
+ assert.equal(await stock(milk),118.5);
+ await assert.rejects(sell(milk,1,9000,0,{expected_price:8500}),/price changed/);
+ await assert.rejects(one("update public.products set attributes='{}' where id=$1",[milk]),/unit locked/);
+ const bottle=await product('butilka',10000);
+ await db.exec('reset role');
+ await one("insert into commerce_private.retail_rules(product_id,pack_size,pack_price,pack_name) values($1,6,57000,'Six')",[bottle]);
+ await one("insert into commerce_private.retail_rules(product_id,promo) values($1,tstzrange(now()-interval '1 day',now()+interval '1 day'))",[piece]);
+ await one('insert into commerce_private.retail_tiers values($1,5,14000)',[piece]);
+ await db.exec(login(1));
+ const pack=await sell(bottle,8,77000,3000,{packs:1});
+ assert.equal(await stock(bottle),112);
+ await db.exec('reset role;update commerce_private.retail_rules set pack_size=12 where pack_size=6;'+login(1));
+ assert.equal((await items(pack))[0].pricing.factor,6);
+ await sell(piece,5,70000,5000);
+ await assert.rejects(sell(piece,3,29000,16000),/quote mismatch/);
+ const promo=await sell(piece,3,30000,15000);
+ await one("select public.partial_return($1,$2,gen_random_uuid(),$3,1,'Return')",[b,promo,piece]);
+ assert.equal(await stock(piece),110);
+ await db.exec('reset role');
+ assert.equal(Number((await one('select total from public.partial_returns where sale_id=$1',[promo])).total),10000);
+});
+
+import {decodeScale,validCode,validScale} from '../src/barcode-lookup.ts';
+test('EAN-13 configurable weight and amount, bad check digit, unrelated code',()=>{
+ const p={mask:'20PPPPPVVVVV',unit:'kg',digits:3};
+ const code=Array.from({length:10},(_,i)=>'200123401350'+i).find(s=>validCode(s,'ean13'));
+ assert.deepEqual(decodeScale(code,p),{sku:'01234',raw:'1.35',amount:false});
+ assert.equal(decodeScale(code.slice(0,-1)+(Number(code.at(-1))+1)%10,p),false);
+ assert.equal(decodeScale('12345',p),null);
+ assert.equal(validScale({...p,mask:'20'}),false);
+ assert.deepEqual(decodeScale(code,{mask:'20VVVVVPPPPP',unit:'UZS',digits:0}),{sku:'01350',raw:'1234',amount:true});
+});

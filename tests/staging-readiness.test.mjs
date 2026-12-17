@@ -36,7 +36,7 @@ test('staging target guard rejects production and migration plan never masks gap
 
 test('all migrations form a secure callable catalog and direct client RPC keys match SQL', async () => {
   const files = readdirSync('supabase/migrations').filter(name => /^\d{14}_.+\.sql$/.test(name)).sort();
-  assert.equal(files.length,72);
+  assert.equal(files.length,73);
   assert.ok(files.includes('20261212100000_privacy_account.sql'));
   assert.ok(files.includes('20261210100000_control_retail_metrics.sql'));
   assert.ok(files.includes('20261210100100_stocktake_replay.sql'));

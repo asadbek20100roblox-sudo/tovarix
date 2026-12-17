@@ -24,7 +24,8 @@ import { internalBarcode, saleTotal } from './commerce';
 import { collectByKey } from './keyset';
 import { canCorrectSale, checkoutConflict, importLegacySale, listSales, removeSale, replaceRejectedSale, saveSale } from './sale-queue';
 import { barcodeCopy } from './barcode-copy';
-import { barcodeIndex, validCode, detectedFormat, repeatScan, formatNames, formats, type Format } from './barcode-lookup';
+import {ScaleSettings,scaleProfile} from "./ScaleSettings";
+import { decodeScale, barcodeIndex, validCode, detectedFormat, repeatScan, formatNames, formats, type Format } from './barcode-lookup';
 import { receiptText } from './receipt-text';
 import { holdCart, readHeldCart, takeHeldCart } from './pos-draft';
 import { clearAccountCache } from './account-cache';
@@ -479,6 +480,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
   const [productDraft,draftProduct]=useState({name:'',unit:'dona',price:'',cost:''});
   const productForm=useRef<HTMLFormElement>(null);
   const [weigh,measure]=useState<Product>();
+  const [scaleInput,prefill]=useState<{raw:string;amount:boolean}>();
   const [tender,receive]=useState('');
   const [barcode, setBarcode] = useState('');
   const [cart, setCart] = useState<Record<string, number>>({});
@@ -783,7 +785,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
   function add(id: string) {
     const product = snapshot.products.find(p => p.id === id);
     if (!product) return;
-    if(isWeighted(product)&&product.price>0){setScanning(false);measure(product);return}
+    if(isWeighted(product)&&product.price>0){setScanning(false);prefill(undefined);measure(product);return}
     const limit = isWeighted(product) ? quantity(id) : Math.floor(quantity(id));
     setCart(old => ({ ...old, [id]: Math.min(limit, Math.round(((old[id] || 0) + 1) * 1000) / 1000) }));
   }
@@ -797,6 +799,17 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
     if (repeatScan(lastScan.current,key,at,scanDelay)) {setQuery('');return;}
     lastScan.current={key,at};
     setScanInfo(undefined);
+    const profile=tab===1&&scaleProfile(scope);
+    const scale=profile?decodeScale(code,profile):null;
+    if(scale!==null){
+      const matches=scale?snapshot.products.filter(p=>p.attributes?.sku===scale.sku):[];
+      const match=matches[0];
+      if(!scale||product||ambiguous||matches.length!==1||unitName(match.attributes?.unit)!=='kg'||match.price<=0){
+        setError(({uz:'Tarozi kodi yoki artikul noto‘g‘ri',ru:'Проверьте код весов и артикул',en:'Check scale code and SKU'})[lang]);
+        return;
+      }
+      setError('');setQuery('');setScanning(false);prefill(scale);measure(match);return;
+    }
     if (ambiguous) {
       setError(({uz:'Kod bir nechta mahsulotga mos',ru:'Код соответствует нескольким товарам',en:'Ambiguous barcode'})[lang]);
       return;
@@ -1234,7 +1247,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
         {matchingProducts.length === 0 && <p className="pos-empty">{posText[2]}</p>}
         {matchingProducts.slice(shownCatalogPage * 30, (shownCatalogPage + 1) * 30).map(p => <article className={tab === 1 ? 'product-row' : 'inventory-card'} key={p.id}>
           <span className="product-icon blue"><Package size={20} /></span>
-          <div className="product-name"><b>{p.name}</b>{tab === 2 && <small>{attributeKeys.map((key, i) => p.attributes?.[key] ? attributeNames[lang][i] + ': ' + p.attributes[key] : '').filter(Boolean).join(' · ')}</small>}<small>{p.barcode} · <span className={quantity(p.id) <= stockFloor(p.attributes?.minimum) ? "stock-low" : "stock-ok"}>{t[13]} {quantity(p.id)}</span>{tab === 3 && quantity(p.id) <= stockFloor(p.attributes?.minimum) && ' · ' + lifecycle[5]}</small></div><strong>{money(p.price)}<small> / {unitName(p.attributes?.unit)}</small></strong>
+          <div className="product-name"><b>{p.name}</b>{tab === 2 && <small>{attributeKeys.map((key, i) => key !== 'unit' && p.attributes?.[key] ? attributeNames[lang][i] + ': ' + p.attributes[key] : '').filter(Boolean).join(' · ')}</small>}<small>{p.barcode} · <span className={quantity(p.id) <= stockFloor(p.attributes?.minimum) ? "stock-low" : "stock-ok"}>{t[13]} {quantity(p.id)}</span>{tab === 3 && quantity(p.id) <= stockFloor(p.attributes?.minimum) && ' · ' + lifecycle[5]}</small></div><strong>{money(p.price)}<small> / {unitName(p.attributes?.unit)}</small></strong>
           {tab === 1 && <div className="pos-item-actions"><button type="button" className="icon-button" aria-label={posText[1] + ': ' + p.name}
             aria-pressed={favorites.includes(p.id)} onClick={() => toggleFavorite(p.id)}><Star size={17} /></button>
             <button type="button" className="icon-button add-product" aria-label={'+' + p.name} disabled={(cart[p.id] || 0) >= (isWeighted(p) ? quantity(p.id) : Math.floor(quantity(p.id)))} onClick={() => add(p.id)}><Plus size={17} /></button></div>}
@@ -1404,7 +1417,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
     {tab===5&&activeTab===5&&<SettingsHub {...{lang,prefs,profile,role}} shop={businessName+' · '+branchName}
       plan={billing?.plan} unsynced={!queueReady||queue.some(q=>q.status!=='confirmed')}
       actions={{4:()=>window.dispatchEvent(new Event('tv-notice-settings')),
-        ...(access(9)==='open'?{9:()=>change(9)}:{}),12:()=>change(2)}}
+        ...(access(9)==='open'?{9:()=>change(9)}:{})}}
       sections={{
         1:<><button onClick={showBusiness}>{businessLabel[lang]}</button>
           {[4,8].filter(n=>access(n)==='open').map(n=><button key={n} onClick={()=>change(n)}>{pages[n]}</button>)}</>,
@@ -1414,6 +1427,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
         <a href={`/legal#${lang}`}>{lang === 'uz' ? 'Huquqiy markaz' : lang === 'ru' ? 'Правовой центр' : 'Legal center'}</a>
       </nav></>,
         7:<><p>{online?'Online':'Offline'} · {pending.length}</p>{queue.length>0&&<button onClick={()=>{const el=document.querySelector<HTMLDetailsElement>('#sale-queue');if(el){el.open=true;el.scrollIntoView()}}}>{queueText[0]}</button>}</>,
+        12:<>{access(2)==='open'&&<button onClick={()=>change(2)}>{pages[2]}</button>}<ScaleSettings scope={scope} lang={lang}/></>,
         10:<HardwareDiagnostics lang={lang}/>,
         11:owner&&extendedRetail&&<TelegramSettings {...{client,lang,business}}/>,
         13:<><ReleaseNews history {...{lang,user}}/><button onClick={()=>change(13)}>{pages[13]}</button></>
@@ -1662,7 +1676,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
     </>;
   }
   return <>
-    {weigh&&<QuantityDialog item={weigh} available={Math.round((quantity(weigh.id)-(cart[weigh.id]||0))*1000)/1000} scope={scope} lang={lang} close={()=>measure(undefined)} save={q=>setCart(old=>({...old,[weigh.id]:Math.round(((old[weigh.id]||0)+q)*1000)/1000}))}/>}
+    {weigh&&<QuantityDialog item={weigh} initial={scaleInput?.raw} byAmount={scaleInput?.amount} available={Math.round((quantity(weigh.id)-(cart[weigh.id]||0))*1000)/1000} scope={scope} lang={lang} close={()=>measure(undefined)} save={q=>setCart(old=>({...old,[weigh.id]:Math.round(((old[weigh.id]||0)+q)*1000)/1000}))}/>}
     <span hidden data-update-blocked={unsafeUpdate||activeTab===1}/>
     <AppNavigation quick={[1,...canEdit?[2]:[],6,...features?.expenses?[12]:[],15,...features?.purchases?[10]:[]]} scan={()=>{change(1);setScanning(true)}} showBusiness={showBusiness} desktop account={user} canUpgrade={owner} access={access} tab={activeTab} {...{ pages, lang, profile, role, online }} go={change}
       noticeScope={scope} alerts={[

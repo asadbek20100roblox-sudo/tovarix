@@ -67,7 +67,7 @@ test('HTML opens offline from file with no adjacent assets', { timeout: 90000 },
     }
     async function employees(){
       await page.locator('.bottom-navigation button').last().click();
-      await page.locator('.feature-hub[open]').getByRole('button',{name:/^(Сотрудники|Employees)$/}).click();
+      await page.locator('.feature-hub[open]').getByRole('button',{name:/^(Сотрудники|Employees)$/}).first().click();
     }
     assert.equal(await page.locator('.brand-strip').count(),0);
     await settings(3);

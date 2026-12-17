@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
-import { matchesTelegramSecret, readPairing } from './protocol.ts';
+import { deliver, matchesTelegramSecret, readPairing } from './protocol.ts';
 
 type Notice = { id: string; chat_id: number; event: string; detail: Record<string, unknown> };
 const titles: Record<string, string> = {
@@ -58,11 +58,13 @@ Deno.serve(async request => {
     const results = await Promise.all((claimed.data as Notice[]).map(async notice => {
       let sent = false;
       try {
-        const result = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
+        sent = await deliver(async()=>{
+          const permission=await client.rpc('telegram_allowed',{p_id:notice.id,p_chat:notice.chat_id});
+          return !permission.error&&permission.data===true;
+        },()=>fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ chat_id: notice.chat_id, text: message(notice) }), signal: AbortSignal.timeout(7000),
-        });
-        sent = result.ok && (await result.json()).ok === true;
+        }));
       } catch { /* A provider timeout can mean accepted delivery. Do not send again automatically. */ }
       const updated = await client.rpc('telegram_delivery', { p_id: notice.id, p_sent: sent });
       return { sent: sent && !updated.error };

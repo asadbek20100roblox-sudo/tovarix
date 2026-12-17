@@ -39,3 +39,17 @@ export function matchBarcode<T extends {barcode:string}>(products:T[],input:stri
 export function repeatScan(last:{key:string;at:number}|null,key:string,now:number,delay:number) {
   return last?.key===key && now-last.at<delay;
 }
+
+export type ScaleProfile={mask:string;digits:number;unit:'kg'|'UZS'};
+export function validScale(p:ScaleProfile){
+ return typeof p?.mask==='string'&&p.mask.length===12&&/^2\d+(?:P+V+|V+P+)$/.test(p.mask)
+  &&Number.isInteger(p.digits)&&p.digits>=0&&p.digits<=(p.unit==='kg'?3:0)&&['kg','UZS'].includes(p.unit);
+}
+export function decodeScale(code:string,p:ScaleProfile){
+ if(!validScale(p)||code.length!==13||!code.startsWith(p.mask.match(/^\d+/)![0]))return null;
+ if(!validCode(code,'ean13'))return false;
+ const read=(symbol:string)=>code.slice(p.mask.indexOf(symbol),p.mask.lastIndexOf(symbol)+1);
+ const value=Number(read('V'))/10**p.digits;
+ if(!value||(p.unit==='kg'&&value>1000000))return false;
+ return {sku:read('P'),raw:String(value),amount:p.unit==='UZS'};
+}

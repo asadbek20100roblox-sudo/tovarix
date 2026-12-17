@@ -8,12 +8,12 @@ const copy={
  ru:['Количество','По сумме','Общий вес','Тара','Чистый вес','Итого','Разница','В корзину','Закрыть','Остаток','Сохранить','Получено','Сдача','Не хватает','Точная сумма','К оплате','Наценка','Маржа','Валовая прибыль','Рассчитать цену','Количество'],
  en:['By quantity','By amount','Gross weight','Tare','Net weight','Total','Difference','Add to cart','Close','Stock','Save preset','Received','Change','Shortfall','Exact amount','Due','Markup','Margin','Gross profit','Calculate price','Quantity']
 };
-export function QuantityDialog({item,available,scope,close,save,lang,initial=''}:{
- item:{name:string;price:number;attributes?:Record<string,string>};available:number;scope:string;close:()=>void;save:(q:number)=>void;lang:Language;initial?:string
+export function QuantityDialog({item,available,scope,close,save,lang,initial='',byAmount=false}:{
+ item:{name:string;price:number;attributes?:Record<string,string>};available:number;scope:string;close:()=>void;save:(q:number)=>void;lang:Language;initial?:string;byAmount?:boolean
 }){
  const unit=unitName(item.attributes?.unit),weight=unit==='kg',t=copy[lang];
  const ref=useRef<HTMLDialogElement>(null),sent=useRef(false);
- const [money,mode]=useState(false),[raw,input]=useState(initial),[tare,box]=useState('');
+ const [money,mode]=useState(byAmount),[raw,input]=useState(initial),[tare,box]=useState('');
  const key='tovarix.tare.'+scope;
  const [presets,set]=useState<string[]>(()=>{try{const a=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(a)?a.filter(v=>typeof v==='string'&&milli(v)).slice(0,6):[]}catch{return []}});
  useEffect(()=>{ref.current?.showModal()},[]);
