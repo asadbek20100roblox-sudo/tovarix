@@ -48,6 +48,7 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
       }
       await page.setViewportSize({width:390,height:844});
     };
+    await page.locator('.app-bar .menu-button').waitFor();
     await noOverflow('overview');
     assert.equal(await page.locator('.brand-strip').count(),0);
     assert.equal(await page.locator('.app-bar').count(),1);
