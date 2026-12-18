@@ -39,3 +39,7 @@ Compatible Client subscription summary and application review. CONTROL displays 
 - Compact header and accordion sidebar with profile, preferences and logout. Dashboard plan distribution and weekly registration comparison.
 - Account sheet, ID copy, scoped selection, activity, filters, shop drilldown, independent suspension and session actions. Native dialog elements replace browser prompts in CONTROL workflows.
 - Gated directory and summary migration, isolated tests and synthetic screenshots. No billing, PWA identity or Client deployment changes.
+
+### CONTROL 1.0.2.1 · build 21
+- Reject empty and mismatched action responses. Separate neutral session feedback from verified status changes.
+- Prepared checked server receipts, atomic archive, restore and test-only purge, plus mobile reload tests. These require the updated migration 76 and VITE_CONTROL_DIRECTORY_76=1.
