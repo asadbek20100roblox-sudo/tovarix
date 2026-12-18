@@ -28,6 +28,7 @@ done
 [[ -d "$destination" && $(stat -c '%a' -- "$destination") == 700 ]]
 [[ -f "$secrets" && $(stat -c '%a' -- "$secrets") == 600 ]]
 
+command -v psql >/dev/null
 command -v pg_dump >/dev/null
 command -v gpg >/dev/null
 archive="$destination/tvx-$(date -u +%Y%m%dT%H%M%SZ).dump.gpg"
@@ -38,9 +39,22 @@ trap 'rm -f -- "$partial"' EXIT
 unset PGHOSTADDR PGSERVICE PGPASSWORD PGOPTIONS
 export PGPASSFILE="$secrets" PGSSLMODE=verify-full PGCONNECT_TIMEOUT=15
 export PGSSLROOTCERT="${PGSSLROOTCERT:-system}" PGOPTIONS="-c default_transaction_read_only=on"
-pg_dump --no-password --host="$TOVARIX_BACKUP_HOST" --port=5432 --username="$TOVARIX_BACKUP_USER" \
-  --dbname=postgres --format=custom --no-owner --lock-wait-timeout=10s \
+source "$repo/scripts/tvx-integrity.sh"
+conn=(--no-password --host="$TOVARIX_BACKUP_HOST" --port=5432 --username="$TOVARIX_BACKUP_USER" --dbname=postgres)
+# Keep a single consistent source snapshot alive until pg_dump has finished.
+coproc SOURCE { psql -XqAt -v ON_ERROR_STOP=1 "${conn[@]}" 2>/dev/null; }
+pid=$SOURCE_PID
+exec {input}>&"${SOURCE[1]}" {output}<&"${SOURCE[0]}"
+printf '%s\n' 'begin isolation level repeatable read read only;' 'select pg_export_snapshot();' >&"$input"
+read -r -t 30 snapshot <&"$output" || { echo 'Cannot open read-only snapshot' >&2; exit 1; }
+[[ "$snapshot" =~ ^[[:xdigit:]]+-[[:xdigit:]]+-[[:digit:]]+$ ]]
+pg_dump "${conn[@]}" --snapshot="$snapshot" --format=custom --no-owner --lock-wait-timeout=10s 2>/dev/null \
   | gpg --batch --yes --trust-model always --encrypt --recipient "$TOVARIX_BACKUP_RECIPIENT" --output "$partial"
 test -s "$partial"
+tvx_checks >&"$input"
+printf 'rollback;\n\\q\n' >&"$input"
+digest=$(tvx_digest <&"$output")
+wait "$pid"
 ln -- "$partial" "$archive"
-printf 'Encrypted backup created. Verify by restoring in the approved isolated environment before release.\n'
+printf 'Encrypted archive %s\n' "$(basename "$archive")"
+printf 'Ciphertext SHA256 %s\nIntegrity SHA256 %s\n' "$(sha256sum "$archive" | cut -d' ' -f1)" "$digest"
