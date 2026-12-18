@@ -22,7 +22,7 @@ try {
     const context=await browser.newContext({...(mobile ? devices['Pixel 7'] : {}),viewport:{width,height:820},
       reducedMotion:'reduce',serviceWorkers:'block'});
     const unexpected=[];
-    let banned=false,operations=0;
+    let reads=0;let banned=false,operations=0;
     await context.addInitScript(()=>localStorage.setItem('control.language','en'));
     await context.addInitScript(value=>sessionStorage.setItem('tovarix-control-tab-auth',JSON.stringify(value)),session);
     await context.route('**/*',async route=>{
@@ -59,7 +59,7 @@ try {
         if(cmd==='restore'||cmd==='suspend')banned=cmd==='suspend';
         const area=request.postDataJSON().p_area;
         const data=area==='dashboard'?dashboard:area==='users'?(request.postDataJSON().p_search==='no-match'?[]:[{id,banned,email:long+'@example.test'}]):
-          ['subscriptions','businesses'].includes(area)?[{id,name:'Synthetic',branches:1,employees:0,products:2,effective_plan:'FREE'}]:area==='flags'?{ai:false,registration_open:false}:area==='security'?[{id,actor:id,action:long,detail:{description:long}}]:[];
+          ['subscriptions','businesses'].includes(area)?[{id,name:'Synthetic',branches:1,employees:0,products:2,effective_plan:'FREE'}]:area==='flags'?(++reads===1?{ai:true,registration_open:false}:{registration_open:true}):area==='security'?[{id,actor:id,action:long,detail:{description:long}}]:[];
         return route.fulfill({headers,json:data});
       }
       unexpected.push(request.method()+' '+path.pathname);
@@ -170,6 +170,18 @@ try {
         await page.waitForTimeout(220);
         assert.ok(await noOverflow(),width+' overflow section '+i);
         assert.equal(await nav.locator('[aria-current=page]').getAttribute('data-index'),String(i));
+        if(i===11){
+          const states=page.locator('.feature-state');
+          await states.first().waitFor();
+          assert.deepEqual(await states.allTextContents(),['Invite only','Enabled']);
+          await shot('flags');
+          await page.locator('.feature-refresh').click();
+          await page.getByText('Open',{exact:true}).waitFor();
+          assert.deepEqual(await states.allTextContents(),['Open','Unavailable']);
+          assert.ok(await noOverflow());
+          await page.locator('.feature-row button').click();
+          await page.locator('.cp-bar h2').getByText('AI Control').waitFor();
+        }
         if(i===5){
           await page.locator('.control-content article form button').first().click();
           await page.locator('dialog.cp-sheet').waitFor();
