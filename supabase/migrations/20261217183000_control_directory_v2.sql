@@ -35,8 +35,14 @@ begin
    if (entry.test_fixture and entry.archived and target.email like '%@example.invalid'
       and target.last_sign_in_at is null) is not true
       or exists(select from commerce_private.platform_audit where actor=p_target)
-      or exists(select from commerce_private.wallet_log where actor=p_target)
+
       then raise exception 'account unavailable' using errcode='42501';end if;
+   -- On the 52-migration baseline there is no wallet. On newer schemas
+   -- protect even ledger actors that do not have a foreign key.
+   if to_regclass('commerce_private.wallet_log') is not null then
+    select exists(select from commerce_private.wallet_log where actor=p_target) into linked;
+    if linked then raise exception 'account unavailable' using errcode='42501';end if;
+   end if;
    -- Fail closed on ANY referencing record, including profiles, invitations,
    -- businesses, MFA, identities and sessions, even if the FK has CASCADE.
    for fk in select c.conrelid::regclass rel,a.attname col from pg_catalog.pg_constraint c
@@ -74,6 +80,8 @@ grant execute on function public.control_directory(text,int,int,boolean,uuid,tex
 create function public.control_summary() returns jsonb language plpgsql stable security definer set search_path='' as $$
 begin
  if not coalesce(commerce_private.is_super_admin(),false) then raise exception 'permission denied' using errcode='42501';end if;
+ -- Never invent zero balances when the financial module is absent.
+ if to_regclass('commerce_private.wallets') is null then return null;end if;
  return jsonb_build_object(
   'stores',(select count(*) from public.stores),
   'pending',(select count(*) from commerce_private.subscription_requests where status in ('PENDING','CONTACTED','AWAITING_PAYMENT','PAYMENT_VERIFIED')),

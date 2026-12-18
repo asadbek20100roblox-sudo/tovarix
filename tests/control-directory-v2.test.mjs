@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PGlite} from '@electric-sql/pglite';
-import {bootstrap,user,login} from './bootstrap.mjs';
-test('AAL2 directory, independent suspension, session revoke, archive and guarded fixture purge',async t=>{
+import {bootstrap,user,login,migrate} from './bootstrap.mjs';
+for(const baseline of [true,false])test((baseline?'Tvx 52 + directory':'Full schema')+' AAL2 directory, independent suspension, session revoke, archive and guarded fixture purge',async t=>{
  const db=new PGlite();t.after(()=>db.close());
- await bootstrap(sql=>db.exec(sql));
+ await bootstrap(sql=>db.exec(sql),baseline?'20261208010000':undefined);
+ if(baseline)await migrate(sql=>db.exec(sql),{after:'20261217182959',until:'20261217183000'});
  const sid='83000000-0000-0000-0000-000000000001';
  const query=async(sql,args=[])=>(await db.query(sql,args)).rows[0];
  await query("insert into commerce_private.platform_admins(user_id,role) values($1,'SUPER_ADMIN')",[user(1)]);
@@ -17,7 +18,7 @@ test('AAL2 directory, independent suspension, session revoke, archive and guarde
  await session('aal1');await assert.rejects(act(3,'archive'),/permission denied/);
  await assert.rejects(query('select public.control_summary()'),/permission denied/);
  await session('aal2');await assert.rejects(act(1,'archive'),/unavailable/);
- assert.equal((await query('select public.control_summary() data')).data.cash,'0');
+ assert.equal((await query('select public.control_summary() data')).data?.cash,baseline?undefined:'0');
  assert.equal((await act(2,'revoke-sessions')).ok.revoked,1);await act(2,'suspend');
  const get=async n=>(await query('select public.control_directory($1) r',[user(n)])).r;
  assert.equal((await get(2))[0].banned,true);

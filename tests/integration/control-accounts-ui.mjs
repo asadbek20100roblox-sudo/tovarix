@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PGlite} from '@electric-sql/pglite';
-import {bootstrap,user,login} from '../bootstrap.mjs';
+import {bootstrap,user,login,migrate} from '../bootstrap.mjs';
 import {chromium} from 'playwright';
 import {createServer} from 'vite';
 
 test('mobile CONTROL persists archive, restore and atomic fixture deletion across reloads',async t=>{
  const db=new PGlite();t.after(()=>db.close());
- await bootstrap(sql=>db.exec(sql));
+ await bootstrap(sql=>db.exec(sql),'20261208010000');
+ await migrate(sql=>db.exec(sql),{after:'20261217182959',until:'20261217183000'});
  const query=async(sql,args=[])=>(await db.query(sql,args)).rows[0];
  const sid='83000000-0000-0000-0000-000000000001';
  await query("insert into commerce_private.platform_admins(user_id,role) values($1,'SUPER_ADMIN')",[user(1)]);

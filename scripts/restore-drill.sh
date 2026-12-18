@@ -89,6 +89,47 @@ printf 'Financial snapshot: %s\n' "$restored_finance"
 printf 'RPO measured for frozen fixture: 0 committed rows before backup; live-service RPO/RTO are NOT measured.\n'
 
 if [[ -n "$baseline" ]]; then
+  # Independently rehearse only the pending account migration, without
+  # applying any wallet or sales migrations. Use ephemeral synthetic keys.
+  scratch=$(mktemp -d)
+  trap 'GNUPGHOME="$scratch" gpgconf --kill gpg-agent || true; rm -rf -- "$scratch"; cleanup' EXIT
+  export GNUPGHOME="$scratch"
+  gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key \
+    'Synthetic restore <drill@example.invalid>' rsa2048 encr 1d
+  docker exec -u postgres "$container" cat /tmp/tovarix.dump |
+    gpg --batch --encrypt --recipient drill@example.invalid --output "$scratch/fixture.gpg"
+  [[ "$(gpg --batch --decrypt "$scratch/fixture.gpg" | sha256sum | cut -d' ' -f1)" == "$archive_sha" ]]
+  docker exec -u postgres "$container" createdb -T template0 directory_only
+  gpg --batch --decrypt "$scratch/fixture.gpg" |
+    docker exec -i -u postgres "$container" pg_restore --exit-on-error --no-owner -d directory_only
+  local_sql() {
+    docker exec -i -u postgres "$container" psql -X -At -v ON_ERROR_STOP=1 -d directory_only "$@"
+  }
+  [[ "$(local_sql < tests/restore-snapshot.sql)" == "$source_snapshot" ]]
+  [[ "$(local_sql < tests/restore-security.sql)" == "$source_security" ]]
+  local_sql -q -1 -f - < supabase/migrations/20261217183000_control_directory_v2.sql
+  local_sql <<'SQL'
+begin;
+update auth.users set email_confirmed_at=now() where id='00000000-0000-0000-0000-000000000002';
+insert into commerce_private.platform_admins(user_id,role) values('00000000-0000-0000-0000-000000000002','SUPER_ADMIN');
+insert into auth.sessions values ('83000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002');
+set local role authenticated;
+set local request.jwt.claim.sub='00000000-0000-0000-0000-000000000002';
+set local request.jwt.claims='{"aal":"aal2","session_id":"83000000-0000-0000-0000-000000000001"}';
+do $$
+declare ids uuid[]:=array['00000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000004']::uuid[];
+begin
+ if public.control_summary() is not null or has_function_privilege('anon','public.control_accounts(uuid[],text,text,boolean)','EXECUTE')
+ then raise exception 'unexpected summary or grant';end if;
+ perform public.control_accounts(ids,'archive','Synthetic batch',true);
+ if jsonb_array_length(public.control_directory(p_filter=>16))<>2 then raise exception 'missing archive';end if;
+ perform public.control_accounts(ids,'unarchive','Synthetic restore',true);
+ if jsonb_array_length(public.control_directory(p_filter=>16))<>0 then raise exception 'restore failed';end if;
+end $$;
+rollback;
+SQL
+  [[ "$(local_sql < tests/restore-finance.sql)" == "$source_finance" ]]
+  echo 'PASS: synthetic OpenPGP restore and isolated directory-only upgrade without wallet'
   node --input-type=module -e 'import {migrate} from "./tests/bootstrap.mjs"; await migrate(async sql => process.stdout.write("begin;\n" + sql + "\ncommit;\n"), {after: process.argv[1]});' "$baseline" |
     docker exec -i -u postgres "$container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d tovarix_restored >/dev/null
   upgraded_finance=$(docker exec -i -u postgres "$container" psql -X -At -v ON_ERROR_STOP=1 -U postgres -d tovarix_restored < tests/restore-finance.sql)
