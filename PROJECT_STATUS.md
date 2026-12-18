@@ -91,3 +91,6 @@ Local checks passed: typecheck, lint, builds with and without flag, 4 PGlite/rea
 
 ## 2026-12-18 · Client signup entry released
 Client 1.0.2 web patch a815cbd71a4382e5edb0fc901c9295d0b28e98ee. CI 50264194472 passed all four jobs. Preview dpl_6J6yGBEKV7BesycS3T5SwNhnKZi7 lacked production-only Supabase env. Production dpl_2zZoqiFFCR4Yi1NzzRdTvCmNkQFC READY, 119 source hashes matched. Rollback dpl_H1GDjybk2sZUCuC2qoW2KCNA6SN5. Verified production in Chromium at 360px, login and invite-only signup entry, no installability errors. Manifest, service worker and sampled icons matched local build. Trial choice remains disabled pending migration and approval. No production database, CONTROL or registration policy changes.
+
+## CONTROL feature status hotfix
+b23c281 on codex/control-feature-status. CI 50285470577 passed. Mocked authenticated Chromium checks passed on seven widths (320–1440). Preview dpl_8ouQef7FS2qob7sPJxXVWVPtfoRr and production dpl_3MJW8QC4NYS77kymCKfaRa5NLYGM matched 111 source hashes, reusing the existing CONTROL deployment inputs except ControlConsole.tsx and premium.css. Prior dpl_LFzXvuCSTcvA8zWGjp9fUyvfg8E1. Verified live bundle, manifest, icons and worker. Tvx read-only check found invite-only registration and enabled AI. No policy change or database writes.
