@@ -269,3 +269,35 @@
   .menu-drawer .drawer-links button:focus-visible {outline:2px solid #9ecaff;outline-offset:1px}
   .menu-drawer .drawer-profile div {min-width:0;overflow-wrap:anywhere}
 }
+
+/* Client registration */
+main:has(> .signup){display:flex;flex-direction:column;padding-bottom:max(22px,env(safe-area-inset-bottom))}
+main:has(> .signup)>a{order:2;align-self:center;margin-top:15px;color:var(--muted);font-size:13px}
+.auth-card.signup{width:100%;max-width:530px;margin:clamp(12px,3vh,36px) auto 0;padding:0;overflow:hidden;border-radius:22px;box-shadow:0 18px 60px #102a5c12}
+.signup-head{display:flex;align-items:center;padding:20px 24px;background:linear-gradient(112deg,#10295c,#1549ae 62%,#2768e6);color:white;min-height:134px;position:relative;isolation:isolate}
+.signup-head:before{content:"";position:absolute;inset:0;background:radial-gradient(#ffffff45 1px,transparent 1px) 0 0/14px 14px;mask-image:linear-gradient(90deg,transparent 30%,black);z-index:-1}
+.signup-head h1{color:white;font-size:clamp(21px,5.7vw,28px);letter-spacing:-.035em;margin:0;line-height:1.16}
+.signup-head p{font-size:14px;color:#d4e6ff;line-height:1.4;margin:7px 0 0;max-width:25ch}
+.signup-head svg{width:32%;flex:none;margin:-14px -7px -12px auto}
+.signup form{padding:20px 24px 6px;display:grid;grid-template-columns:minmax(0,1fr);gap:13px}
+.signup-names{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.signup-names label:last-child{grid-column:1/-1}
+.signup .access-field{font-size:13px;color:var(--text);min-width:0;gap:5px}
+.signup .signup-input{position:relative;display:flex;align-items:center;color:var(--muted)}
+.signup .signup-input>svg{position:absolute;left:13px;pointer-events:none}
+.signup .signup-input button{position:absolute;right:1px;width:44px;min-height:42px;border:none;background:transparent;color:var(--muted);padding:0}
+.signup .access-field input{min-width:0;min-height:44px;background:var(--surface);font-size:16px;border-radius:11px}
+.signup .signup-input input{padding-inline:39px 8px}
+.signup div.signup-input input{padding-right:44px}
+.signup .access-field input:focus{outline:3px solid #377cff24;border-color:#4281fd;background:var(--card)}
+.signup details{border:none;margin:0;padding:0}
+.signup summary{display:flex;align-items:center;gap:7px;color:var(--blue-text);min-height:32px}
+.signup summary:after{content:'+';margin-left:auto;font-size:18px}
+.signup details[open] summary:after{content:'−'}
+.signup .permission{padding:0;gap:10px;min-height:34px;color:var(--text)}
+.signup .permission input{width:19px;height:19px;min-height:0;flex:none;accent-color:#2563eb;margin:0}
+.signup .primary-button{border-radius:13px;background:#2462ec;color:white;font-size:15px;gap:10px;box-shadow:0 5px 13px #2865e92b}
+.signup>.controls{padding:4px 12px 14px;display:flex;flex-direction:column-reverse;gap:0}
+.signup>.controls button:first-child:not(:only-child){color:var(--muted);font-weight:500}
+.signup>p{padding-inline:20px}
+@media(max-width:540px){.signup-head{padding:17px;min-height:110px}.signup-head p{font-size:13px}.signup form{padding:16px 16px 5px;gap:10px}.signup-names{gap:10px}}

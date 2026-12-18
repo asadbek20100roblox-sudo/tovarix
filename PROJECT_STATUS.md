@@ -80,3 +80,6 @@ Remaining gate: obtain the approved encrypted Tvx dump and verify a real isolate
 
 ### Local recovery tooling · publication deferred
 See docs/TVX_RECOVERY.md. Backup capture now records source integrity and ciphertext digests against one read-only exported snapshot. The new isolated verifier checks a supplied archive before rehearsing the directory migration. PostgreSQL 17 synthetic roundtrip passed with disposable OpenPGP credentials. Truncated ciphertext and incorrect source digest were rejected. Test clients used local container shims. No production host, verified key recipient, PGPASSFILE or encrypted Tvx archive available in this workspace. Real recovery remains unverified. No production changes or publication.
+
+### Client registration · local only
+Branch codex/client-signup-polish. Responsive storefront illustration, persistent labels, optional password visibility and language switching without losing inputs. No server signup or rollout changes. TypeScript, lint and Client build passed. Chromium checked seven widths × three languages × two themes and required fields with synthetic registration availability. Run Vite on 127.0.0.1:4312 and node tests/integration/signup-layout.mjs. No real signup, production deployment or physical device test. Screens in docs/screens/signup.

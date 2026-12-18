@@ -1,3 +1,5 @@
+import {ArrowRight,Eye,EyeOff,Mail,Phone,LockKeyhole,ShieldCheck} from 'lucide-react';
+import {SignupHeader} from './SignupHeader';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -115,34 +117,40 @@ export function AccountAccess({ client, lang, recovery, finishRecovery }: {
     }
   }
 
+  const [shown,reveal]=useState('');
+  const hints={uz:['Kamida 8 ta belgi','Parolni ko‘rsatish','Parolni yashirish'],ru:['Минимум 8 символов','Показать пароль','Скрыть пароль'],en:['At least 8 characters','Show password','Hide password']}[lang];
   const title = recovery ? t[7] : registering ? l[25] : resetting ? t[5] : resending ? messages[0] : l[24];
   function field(label: string, input: React.ReactElement) {
+    const visible=shown===label;
+    if(registering)return <div className="access-field">
+      <span>{label}</span><div className="signup-input"><LockKeyhole size={17}/>{input}
+      <button type="button" aria-label={hints[visible?2:1]+' · '+label} aria-pressed={visible} onClick={()=>reveal(visible?'':label)}>{visible?<EyeOff size={18}/>:<Eye size={18}/>}</button></div></div>;
     return recovery ? input : <label className="access-field">{label}{input}</label>;
   }
-  return <section className="auth-card page-enter">
-    <div className="auth-title"><Brand /><h1>{title}</h1></div>
-    <form key={title} onSubmit={e => void submit(e)}>
+  return <section className={registering?"auth-card signup page-enter":"auth-card page-enter"}>
+    {registering?<SignupHeader {...{title,lang}}/>:<div className="auth-title"><Brand /><h1>{title}</h1></div>}
+    <form key={recovery?'recovery':mode} onSubmit={e => void submit(e)}>
       {registering && <>
-        {['given_name','family_name','middle_name'].map((name,i) => <input key={name} name={name} aria-label={t[i]} placeholder={t[i]} maxLength={80} required={i<2} />)}
-        {previewSignup&&<input name="shop" aria-label={previewCopy[0]} placeholder={previewCopy[0]} minLength={2} maxLength={100} required/>}
-        <input type="tel" name="contact_phone" aria-label={t[3]} placeholder={t[3]} pattern={previewSignup?'\\+998[1-9][0-9]{8}':'\\+[1-9][0-9]{7,14}'} required maxLength={16} />
+        <div className="signup-names">{['given_name','family_name','middle_name'].map((name,i) => <label className="access-field" key={name}>{t[i]}<input autoComplete={['given-name','family-name','additional-name'][i]} name={name} aria-label={t[i]} maxLength={80} required={i<2} /></label>)}</div>
+        {previewSignup&&<label className="access-field">{previewCopy[0]}<input name="shop" aria-label={previewCopy[0]} placeholder={previewCopy[0]} minLength={2} maxLength={100} required/></label>}
+        <label className="access-field">{t[3]}<span className="signup-input"><Phone size={17}/><input autoComplete="tel" type="tel" name="contact_phone" aria-label={t[3]} placeholder="+998901234567" pattern={previewSignup?'\\+998[1-9][0-9]{8}':'\\+[1-9][0-9]{7,14}'} required maxLength={16} /></span></label>
       </>}
-      {!recovery && <label className="access-field">Email<input name="email" defaultValue={lastEmail} type="email" placeholder="Email" aria-label="Email" autoComplete="email" required /></label>}
-      {!resetting && !resending && field(l[26], <input name="password" type="password" placeholder={l[26]} aria-label={l[26]} autoComplete={registering || recovery ? 'new-password' : 'current-password'} minLength={8} required />)}
-      {(registering || recovery) && field(t[4], <input name="confirmation" type="password" placeholder={t[4]} aria-label={t[4]} autoComplete="new-password" minLength={8} required />)}
+      {!recovery && <label className="access-field">Email<span className={registering?"signup-input":undefined}>{registering&&<Mail size={17}/>}<input name="email" defaultValue={lastEmail} type="email" placeholder={registering?"name@example.com":"Email"} aria-label="Email" autoComplete="email" required /></span></label>}
+      {!resetting && !resending && field(l[26], <input name="password" type={registering&&shown===l[26]?'text':'password'} placeholder={registering?hints[0]:l[26]} aria-label={l[26]} autoComplete={registering || recovery ? 'new-password' : 'current-password'} minLength={8} required />)}
+      {(registering || recovery) && field(t[4], <input name="confirmation" type={registering&&shown===t[4]?'text':'password'} placeholder={registering?'••••••••':t[4]} aria-label={t[4]} autoComplete="new-password" minLength={8} required />)}
       {registering && <>
-        <details><summary>{t[11]}</summary><p>{t[12]}</p></details>
+        <details><summary><ShieldCheck size={16}/>{t[11]}</summary><p>{t[12]}</p></details>
         <label className="permission"><input type="checkbox" required name="terms" />{t[13]}</label>
       </>}
       {requiresCaptcha&&<PreviewCaptcha key={mode+challenge} siteKey={previewCaptchaKey} onToken={setCaptcha} errorText={previewCopy[1]}/>}
-      <button className="primary-button" disabled={busy||(requiresCaptcha&&!captcha)}>{resetting ? t[6] : title}</button>
+      <button className="primary-button" disabled={busy||(requiresCaptcha&&!captcha)}>{resetting ? t[6] : title}{registering&&<ArrowRight size={18}/>}</button>
     </form>
     {invalidLink && <p role="alert">{messages[2]}</p>}
     {status && <p role="status">{status}</p>}
     {!recovery && <div className="controls">
       {!previewSignup&&mode !== 'resend' && <button onClick={() => { setStatus(''); setMode('resend'); }}>{messages[0]}</button>}
       {mode === 'sign-in' ? <>
-        {registrationOpen && <button onClick={() => { setStatus(''); setCaptcha(''); setMode('register'); }}>{l[25]}</button>}
+        {registrationOpen && <button onClick={() => { setStatus(''); setCaptcha(''); reveal(''); setMode('register'); }}>{l[25]}</button>}
         <button onClick={() => { setStatus(''); setCaptcha(''); setMode('reset'); }}>{t[5]}</button>
       </> : <button onClick={() => { setStatus(''); setCaptcha(''); setMode('sign-in'); }}>{t[10]}</button>}
     </div>}
