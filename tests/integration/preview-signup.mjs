@@ -17,7 +17,7 @@ test('isolated Auth starts a session immediately and provisions one FREE shop', 
     const page=await browser.newPage({...devices['Pixel 7']});
     await page.goto(web);
     await page.getByLabel('Language').selectOption('en');
-    await page.getByRole('button',{name:'Register',exact:true}).click();
+    await page.getByRole('button',{name:'Register for free',exact:true}).click();
     await page.getByRole('textbox',{name:'Shop name',exact:true}).fill(name);
     await page.getByRole('textbox',{name:'First name',exact:true}).fill('Synthetic');
     await page.getByRole('textbox',{name:'Last name',exact:true}).fill('Owner');

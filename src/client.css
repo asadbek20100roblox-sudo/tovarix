@@ -301,3 +301,31 @@ main:has(> .signup)>a{order:2;align-self:center;margin-top:15px;color:var(--mute
 .signup>.controls button:first-child:not(:only-child){color:var(--muted);font-weight:500}
 .signup>p{padding-inline:20px}
 @media(max-width:540px){.signup-head{padding:17px;min-height:110px}.signup-head p{font-size:13px}.signup form{padding:16px 16px 5px;gap:10px}.signup-names{gap:10px}}
+
+/* Public account entry */
+main:has(> .auth-card .signup-entry), main:has(> .auth-card .signup-closed){display:flex;flex-direction:column}
+main:has(> .auth-card) > a{order:2;align-self:center;margin-top:16px;color:var(--muted);font-size:13px}
+.auth-card:has(.signup-entry,.signup-closed){width:100%}
+.auth-card:has(.signup-entry,.signup-closed) .auth-title>:first-child{display:none}
+.auth-card .signup-entry{width:100%;display:flex;justify-content:center;align-items:center;gap:8px;min-height:50px;padding:10px;margin-bottom:20px;border-radius:14px;border:1px solid #508eff;background:var(--blue-soft);color:var(--blue-text);font-size:15px;font-weight:700;line-height:1.35}
+.signup-entry svg{flex:none}
+.signup-closed{line-height:1.5;text-align:center}
+
+dialog.trial-welcome{position:fixed;inset:0;margin:auto;isolation:isolate;width:min(420px,94vw);max-width:none;max-height:92dvh;overflow:auto;padding:42px clamp(16px,5vw,32px) 24px;border:1px solid #ffffff38;border-radius:28px;color:#fff;text-align:center;background:radial-gradient(ellipse at 50% 12%,#456dff 0%,transparent 42%),radial-gradient(ellipse at 105% 20%,#6336cb,transparent 54%),linear-gradient(156deg,#123497,#081739 72%);box-shadow:0 24px 80px #02071866}
+.trial-welcome::backdrop{background:#030c22ac;backdrop-filter:blur(6px)}
+.trial-welcome::before{content:"";position:absolute;inset:0 0 auto;height:164px;z-index:-1;background:radial-gradient(circle,#ffebad 1px,transparent 2px) 0 0/87px 65px,radial-gradient(circle,#ffffff90 1px,transparent 1.6px) 9px 6px/53px 41px;mask-image:linear-gradient(black,transparent)}
+.trial-welcome .trial-crown{display:grid;place-items:center;width:94px;height:94px;margin:0 auto 20px;color:#fff5bc;border-radius:50%;border:1px solid #ffdd8c;background:linear-gradient(145deg,#ffffff50,#ffffff06);box-shadow:inset 0 2px 9px #fff6,0 0 0 10px #ffffff0d,0 12px 30px #10226666}
+.trial-welcome strong{color:#ffdf78;font-size:16px}
+.trial-welcome h2{font-size:clamp(24px,6vw,30px);line-height:1.15;letter-spacing:-.03em;color:white;margin:10px 0}
+.trial-welcome p{color:#dbe6ff;line-height:1.5;margin:0 auto 22px;max-width:32ch}
+.trial-welcome button{display:flex;align-items:center;justify-content:center;background:none;color:white;border:none;min-height:44px;font-weight:650}
+.trial-welcome .trial-x{position:absolute;top:12px;right:12px;width:44px;height:44px;background:#04113c44;border-radius:50%}
+.trial-welcome .trial-start{width:100%;gap:7px;background:linear-gradient(#ffdf5b,#ffc526);color:#121c3b;border-radius:15px;min-height:54px;box-shadow:0 6px 22px #ffc52626;font-size:16px;font-weight:750}
+.trial-welcome .trial-skip{margin:6px auto}
+.trial-welcome small{display:block;color:#b9c9e8;line-height:1.45;font-size:13px}
+@media(prefers-reduced-motion:no-preference){
+ .trial-welcome[open]{animation:trial-in 260ms cubic-bezier(.22,1,.36,1)}
+ .trial-welcome button,.signup-entry{transition:transform 100ms}
+ .trial-welcome button:active,.signup-entry:active{transform:scale(.97)}
+}
+@keyframes trial-in{from{opacity:0;transform:translateY(15px)}}

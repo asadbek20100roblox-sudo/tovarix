@@ -83,3 +83,8 @@ See docs/TVX_RECOVERY.md. Backup capture now records source integrity and cipher
 
 ### Client registration · local only
 Branch codex/client-signup-polish. Responsive storefront illustration, persistent labels, optional password visibility and language switching without losing inputs. No server signup or rollout changes. TypeScript, lint and Client build passed. Chromium checked seven widths × three languages × two themes and required fields with synthetic registration availability. Run Vite on 127.0.0.1:4312 and node tests/integration/signup-layout.mjs. No real signup, production deployment or physical device test. Screens in docs/screens/signup.
+
+## Signup entry and voluntary PREMIUM · local only
+Branch codex/client-signup-polish. Sign-in always shows free registration in UZ/RU/EN. Tvx registration_open returned false on inspection. The entry explains invitation access and allows retry. No change to registration policy.
+Migration 20261218060000_signup_choice.sql adds an eligibility check and replay-safe choice on first business creation. After verified backup restoration, upgrade testing and separate owner approval, apply the reviewed migration before building the client with VITE_TRIAL_CHOICE_77=1. With flag off, existing automatic trial rules remain. Preview self-signup remains separate. Eligible users can accept 720 hours or continue FREE via X, Escape or skip. No billing changes.
+Local checks passed: typecheck, lint, builds with and without flag, 4 PGlite/readiness tests and Chromium signup-layout (stubbed availability, 42 registration layouts, isolated dialog interactions). No live signup, deployment or production database changes. Screens in docs/screens/signup.

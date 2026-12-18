@@ -1,3 +1,4 @@
+import {PremiumWelcome} from './PremiumWelcome';
 import {enabled as policies,PolicyEditor,usePolicy} from './RetailPolicy';
 import {UnitPreferences,readUnits} from './UnitPreferences';
 import {Balance,walletEnabled} from './Balance';
@@ -287,20 +288,32 @@ function BusinessPicker({ client, user, lang, profile,prefs,strip }: {prefs:Pref
   }, [business, client, revision, user]);
 
   const [shopType,chooseType]=useState(onboardingDraft?.p_type??'other');
+  const [offer,setOffer]=useState<HTMLFormElement|null>(null);
   async function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const form = e.currentTarget;
+    const saved=operationDraft<{p_premium?:boolean}>(onboardingKey);
+    const checkOffer=import.meta.env.VITE_TRIAL_CHOICE_77==='1'&&!previewSignup&&!businesses.length&&!saved;
+    await finishBusiness(e.currentTarget,saved?.p_premium,checkOffer);
+  }
+  async function finishBusiness(form:HTMLFormElement,premium?:boolean,checkOffer=false) {
     const data = new FormData(form);
     if (creating.current) return;
     if (!navigator.onLine) { setError(({uz:'Internetga ulaning.',ru:'Подключитесь к интернету.',en:'Connect to the internet.'})[lang]); return; }
     creating.current = true; setCreateBusy(true); setError('');
     try {
+      if(checkOffer){
+        const eligibility=await client.rpc('signup_trial_available');
+        if(eligibility.error || typeof eligibility.data!=='boolean')throw new Error('Trial eligibility unavailable');
+        if(eligibility.data){setOffer(form);return}
+        premium=false;
+      }
       const payload = {
         p_name: String(data.get('name')), p_store: String(data.get('store')), p_type: serverType(shopType),
         p_address: String(data.get('businessAddress')), p_unit: String(data.get('unit')), p_register: String(data.get('register')),
       };
-      const request = operationIntent(onboardingKey,payload);
-      const { data:created, error } = await client.rpc('onboard_business', { ...payload, p_request: request });
+      const request = operationIntent(onboardingKey,premium===undefined?payload:{...payload,p_premium:premium});
+      const { data:created, error } = premium===undefined?await client.rpc('onboard_business', { ...payload, p_request: request }):
+        await client.rpc('onboard_with_choice',{...payload,p_request:request,p_premium:premium});
       resolveIntent(onboardingKey,error);
       if (error) throw error;
       if(created)rememberPreset(user,created,shopType);
@@ -349,7 +362,7 @@ function BusinessPicker({ client, user, lang, profile,prefs,strip }: {prefs:Pref
       <button disabled={createBusy} aria-busy={createBusy}>{t[27]}</button>
     </form></details>
   </>;
-  if(!business||!store) return <>{strip}{choices}</>;
+  if(!business||!store) return <>{strip}{choices}{offer&&<PremiumWelcome lang={lang} choose={premium=>{setOffer(null);void finishBusiness(offer,premium)}}/>}</>;
   return <>
     <dialog className="notice-dialog business-dialog" ref={picker} aria-label={businessLabel[lang]}>
       <header className="notice-title"><h2>{businessLabel[lang]}</h2>

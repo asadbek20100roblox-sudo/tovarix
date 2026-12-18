@@ -30,15 +30,21 @@ function callbackFailure() {
 export function AccountAccess({ client, lang, recovery, finishRecovery }: {
   client: SupabaseClient; lang: Language; recovery: boolean; finishRecovery: () => void;
 }) {
-  const [registrationOpen, setRegistrationOpen] = useState(false);
+  const [registrationOpen, setRegistrationOpen] = useState<boolean|null>(null);
+  const [retry,check]=useState(0);
+  const signupCopy={
+    uz:['Bepul ro‘yxatdan o‘tish','Hozircha faqat taklif orqali. Taklif xatidagi havolani oching.','Qayta tekshirish'],
+    ru:['Зарегистрироваться бесплатно','Пока регистрация доступна по приглашению. Откройте ссылку в письме с приглашением.','Проверить снова'],
+    en:['Register for free','Registration is currently by invitation. Open the link in your invitation email.','Check again']
+  }[lang];
   useEffect(() => {
     if (recovery) return;
     let active = true;
     void client.rpc(previewSignup?'preview_self_signup_open':'registration_open').then(result => {
-      if (active) setRegistrationOpen(result.data === true);
+      if(active){setRegistrationOpen(result.data===true);if(result.error)setStatus(authError(result.error,lang))}
     });
     return () => { active = false; };
-  },[client,recovery]);
+  },[client,recovery,retry,lang]);
   const [mode, setMode] = useState<'sign-in' | 'register' | 'reset' | 'resend'>('sign-in');
   const sending = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -119,7 +125,7 @@ export function AccountAccess({ client, lang, recovery, finishRecovery }: {
 
   const [shown,reveal]=useState('');
   const hints={uz:['Kamida 8 ta belgi','Parolni ko‘rsatish','Parolni yashirish'],ru:['Минимум 8 символов','Показать пароль','Скрыть пароль'],en:['At least 8 characters','Show password','Hide password']}[lang];
-  const title = recovery ? t[7] : registering ? l[25] : resetting ? t[5] : resending ? messages[0] : l[24];
+  const title = recovery ? t[7] : mode==='register' ? l[25] : resetting ? t[5] : resending ? messages[0] : l[24];
   function field(label: string, input: React.ReactElement) {
     const visible=shown===label;
     if(registering)return <div className="access-field">
@@ -129,7 +135,12 @@ export function AccountAccess({ client, lang, recovery, finishRecovery }: {
   }
   return <section className={registering?"auth-card signup page-enter":"auth-card page-enter"}>
     {registering?<SignupHeader {...{title,lang}}/>:<div className="auth-title"><Brand /><h1>{title}</h1></div>}
-    <form key={recovery?'recovery':mode} onSubmit={e => void submit(e)}>
+    {!recovery&&mode==='sign-in'&&<>
+      <button className="signup-entry" disabled={busy} onClick={()=>{setStatus('');setCaptcha('');reveal('');setMode('register')}}>{signupCopy[0]}<ArrowRight size={17}/></button>
+    </>}
+    {!recovery&&mode==='register'&&!registrationOpen?<div className="signup-closed" role="status">
+      {registrationOpen===null?<progress/>:<><p>{signupCopy[1]}</p><button onClick={()=>{setRegistrationOpen(null);setStatus('');check(n=>n+1)}}>{signupCopy[2]}</button></>}
+    </div>:<form key={recovery?'recovery':mode} onSubmit={e => void submit(e)}>
       {registering && <>
         <div className="signup-names">{['given_name','family_name','middle_name'].map((name,i) => <label className="access-field" key={name}>{t[i]}<input autoComplete={['given-name','family-name','additional-name'][i]} name={name} aria-label={t[i]} maxLength={80} required={i<2} /></label>)}</div>
         {previewSignup&&<label className="access-field">{previewCopy[0]}<input name="shop" aria-label={previewCopy[0]} placeholder={previewCopy[0]} minLength={2} maxLength={100} required/></label>}
@@ -144,13 +155,13 @@ export function AccountAccess({ client, lang, recovery, finishRecovery }: {
       </>}
       {requiresCaptcha&&<PreviewCaptcha key={mode+challenge} siteKey={previewCaptchaKey} onToken={setCaptcha} errorText={previewCopy[1]}/>}
       <button className="primary-button" disabled={busy||(requiresCaptcha&&!captcha)}>{resetting ? t[6] : title}{registering&&<ArrowRight size={18}/>}</button>
-    </form>
+    </form>}
     {invalidLink && <p role="alert">{messages[2]}</p>}
     {status && <p role="status">{status}</p>}
     {!recovery && <div className="controls">
       {!previewSignup&&mode !== 'resend' && <button onClick={() => { setStatus(''); setMode('resend'); }}>{messages[0]}</button>}
       {mode === 'sign-in' ? <>
-        {registrationOpen && <button onClick={() => { setStatus(''); setCaptcha(''); reveal(''); setMode('register'); }}>{l[25]}</button>}
+
         <button onClick={() => { setStatus(''); setCaptcha(''); setMode('reset'); }}>{t[5]}</button>
       </> : <button onClick={() => { setStatus(''); setCaptcha(''); setMode('sign-in'); }}>{t[10]}</button>}
     </div>}

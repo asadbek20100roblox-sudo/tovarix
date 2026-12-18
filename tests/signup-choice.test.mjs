@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {PGlite} from '@electric-sql/pglite';
+import {bootstrap,login} from './bootstrap.mjs';
+for(const premium of [false,true])test('first store PREMIUM opt-in '+premium, async t=>{
+ const db=new PGlite();t.after(()=>db.close());
+ await bootstrap(sql=>db.exec(sql));
+ await db.exec("update auth.users set email='synthetic@example.invalid' where email_confirmed_at is not null;"+login(1));
+ const id=crypto.randomUUID();
+ const create=async(choice,key=id)=>(await db.query("select public.onboard_with_choice($1,'Store','Main','grocery','','piece','POS',$2) id",[key,choice])).rows[0].id;
+ const available=async()=>(await db.query("select public.signup_trial_available() ok")).rows[0].ok;
+ assert.equal(await available(),true);
+ const first=await create(premium);
+ assert.equal(await available(),false);
+ assert.equal(await create(premium),first);
+ await assert.rejects(create(!premium),/mismatch/);
+ const days=async b=>(await db.query("select extract(epoch from trial_until-trial_started_at)/86400 days from public.subscriptions where business_id=$1",[b])).rows[0].days;
+ if(premium)assert.equal(Number(await days(first)),30);else assert.equal(await days(first),null);
+ assert.equal(await days(await create(true,crypto.randomUUID())),null);
+});
