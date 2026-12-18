@@ -1,3 +1,4 @@
+import {ControlTerm} from './ControlTerm';
 import {ask,Navigation,Distribution} from './ControlUI';
 import {ControlPeople} from './ControlPeople';
 import {businessId,findTerm} from './subscription-guard';
@@ -273,27 +274,11 @@ export function ControlConsole({client,lang,passwordChanged,preferences,admin,lo
           <strong>{row.name} · {row.effective_plan}</strong>
           <small>{row.business_type}</small>
           <small>{t[20]} {row.branches} · {t[21]} {row.employees} · {t[22]} {row.products}</small>
-          {row.paid_until&&<time>{new Date(String(row.paid_until)).toLocaleDateString(lang)}</time>}
+          {section!=='subscriptions'&&row.paid_until&&<time>{new Date(String(row.paid_until)).toLocaleDateString(lang)}</time>}
           {section==='subscriptions'&&walletEnabled&&<details open={walletShop===String(row.id)} onToggle={e=>{const opened=e.currentTarget.open;openWallet(old=>opened?String(row.id):old===String(row.id)?undefined:old)}}><summary>{{uz:'Balans va obuna',ru:'Баланс и подписка',en:'Balance and subscription'}[lang]}</summary>
             {walletShop===String(row.id)&&<Balance admin shopName={String(row.name)} business={String(row.id)} client={client} lang={lang}/>}</details>}
-          {section==='subscriptions'&&!walletEnabled&&<details><summary>{nav[4]}</summary><form onSubmit={async e=>{
-            e.preventDefault();const values=new FormData(e.currentTarget);
-            const action=(e.nativeEvent as SubmitEvent).submitter?.getAttribute('value')??'grant-plan';
-            const until=String(values.get('until')||'');
-            if(action==='grant-plan'&&(!until||Date.parse(until+'T23:59:00+05:00')<=Date.now())){setError(true);return}
-            if(action==='grant-plan'&&row.paid_until&&Date.parse(String(row.paid_until))>Date.now()&&
-             (row.plan!==values.get('plan')||Date.parse(until+'T23:59:00+05:00')<Date.parse(String(row.paid_until)))){
-              notify({uz:'To‘langan muddatni qisqartirib bo‘lmaydi',ru:'Нельзя сокращать оплаченный срок или менять активный тариф без перерасчёта',en:'Cannot shorten a paid term or change an active plan without proration'}[lang]);return;
-            }
-            const label=action==='grant-plan'?t[10]+' · '+values.get('plan')+' · '+until:action==='cancel-plan'?t[11]:t[12];
-            if(await ask(lang,[row.name,row.effective_plan,row.paid_until,label,values.get('reason')].join('\n')))void change(action,{id:row.id,reason:values.get('reason'),plan:values.get('plan'),until:until?until+'T23:59:00+05:00':null});
-          }}>
-            <label>{t[6]}<input name="reason" minLength={4} maxLength={300} required/></label>
-            <select name="plan" aria-label={nav[selected]}>{plans.filter(plan=>plan.id!=='FREE').map(plan=><option key={plan.id}>{plan.id}</option>)}</select>
-            <input name="until" type="date" aria-label={t[10]}/>
-            <button disabled={busy} value="grant-plan">{t[10]}</button><button disabled={busy} value="cancel-plan">{t[11]}</button>
-            <button disabled={busy} value="end-trial">{t[12]}</button>
-          </form></details>}
+          {section==='subscriptions'&&!walletEnabled&&<ControlTerm key={[row.id,row.plan,row.paid_until,row.trial_until].join('/')}
+            {...{client,row,lang,search,offset,busy,setBusy,notify}} update={setResult}/> }
         </>}
         {section==='finance'&&<><strong>{row.amount_uzs} UZS · {row.plan}</strong><small>{row.business_id} · {row.created_at}</small></>}
         {section==='promos'&&<>

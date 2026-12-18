@@ -3,10 +3,10 @@ import test from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import { bootstrap, login, user } from './bootstrap.mjs';
 
-test('CONTROL directory and writes require confirmed AAL2 SUPER_ADMIN',async()=>{
+for(const baseline of [true,false])test('CONTROL directory and writes require confirmed AAL2 SUPER_ADMIN '+(baseline?'Tvx':'full'),async()=>{
   const db=new PGlite();
   try {
-    await bootstrap(sql=>db.exec(sql));
+    await bootstrap(sql=>db.exec(sql),baseline?'20261208010000':undefined);
     await db.exec(login(1));
     const {rows:[{id:business}]}=await db.query("select public.open_business('Synthetic Directory','Main') id");
     const area=(section,command=null,payload={})=>db.query("select public.control_platform($1,'',0,$2,$3) result",[section,command,payload]);
@@ -21,6 +21,17 @@ test('CONTROL directory and writes require confirmed AAL2 SUPER_ADMIN',async()=>
       ()=>assert.fail('unbounded date'),error=>assert.match(error.message,/invalid subscription/));
     const until=new Date(Date.now()+86400000).toISOString();
     assert.equal((await area('subscriptions','grant-plan',{id:business,plan:'PLUS',until,reason:'Synthetic grant'})).rows[0].result[0].effective_plan,'PLUS');
+    const mutate=async (command,extra={})=>(await area('subscriptions',command,{id:business,reason:'Synthetic test',...extra})).rows[0].result[0];
+    await assert.rejects(mutate('grant-plan',{plan:'FREE',until}),/invalid subscription/);
+    assert.equal((await mutate('cancel-plan')).effective_plan,'FREE');
+    await db.exec(`reset role; update public.subscriptions set trial_started_at=now()-interval '1 day',trial_until=now()+interval '2 days' where business_id='${business}'; ${login(2)}`);
+    assert.equal((await mutate('grant-plan',{plan:'START',until})).effective_plan,baseline?'PREMIUM':'START');
+    const afterTrial=await mutate('end-trial');
+    assert.equal(afterTrial.effective_plan,'START');
+    assert.equal(Date.parse(afterTrial.paid_until),Date.parse(until));
+    assert.equal((await mutate('cancel-plan')).effective_plan,'FREE');
+    await db.exec(`reset role; update public.subscriptions set trial_until=now()+interval '1 day' where business_id='${business}'; ${login(2)}`);
+    assert.equal((await mutate('end-trial')).effective_plan,'FREE');
     await area('notifications','publish',{title:'Maintenance',message:'Synthetic announcement',kind:'maintenance'});
     const session='b43a87db-4971-4813-8e54-0ee126da0000';
     await db.exec(`reset role; insert into auth.sessions(id,user_id) values('${session}','${user(1)}'); ${login(1)}

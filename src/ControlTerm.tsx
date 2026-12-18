@@ -1,0 +1,95 @@
+import {useRef,useState} from 'react';
+import type {SupabaseClient} from '@supabase/supabase-js';
+import {ask} from './ControlUI';
+import type {Language} from './labels';
+import {plans} from './plans';
+import {businessId,findTerm} from './subscription-guard';
+
+type Row=Record<string,unknown>;
+const labels={
+ uz:['Tarif','Tanlang','Sabab (kamida 4 belgi)','Amal qilish sanasi','Tasdiqlash','Sinov muddatini hozir tugatish','To‘langan muddat hozir tugaydi. Pul avtomatik qaytarilmaydi.','Avval sinov muddatini tugating.','To‘langan muddatni qisqartirish yoki boshqa pullik tarifga almashtirish mumkin emas.','Tarif o‘zgardi. Qayta tekshiring.','Natija tasdiqlanmadi. Holatni tekshiring.','Amaldagi tarif','Kelajakdagi sanani tanlang (5 yilgacha).','Amalga oshirildi','Sinov','Tarifni tekshirish'],
+ ru:['Тариф','Выберите','Причина (от 4 символов)','Действует до','Подтвердить','Завершить пробный период сейчас','Оплаченный срок закончится сейчас. Автоматического возврата денег нет.','Сначала завершите пробный период.','Нельзя сокращать оплаченный срок или менять платный тариф без перерасчёта.','Условия изменились. Проверьте тариф ещё раз.','Результат не подтверждён. Проверьте статус.','Текущий тариф','Выберите будущую дату в пределах пяти лет.','Выполнено','Пробный период','Проверить тариф'],
+ en:['Plan','Select','Reason (at least 4 characters)','Valid until','Confirm','End trial now','Paid access will end immediately. No automatic refund.','End the trial first.','Cannot shorten or replace a paid plan without proration.','Terms changed. Review the plan again.','Unconfirmed. Check the current status.','Current plan','Choose a future date within five years.','Done','Trial','Check plan']
+};
+export function ControlTerm({client,row,lang,search,offset,busy,setBusy,update,notify}:{
+ client:SupabaseClient;row:Row;lang:Language;search:string;offset:number;busy:boolean;setBusy:(b:boolean)=>void;update:(rows:Row[])=>void;notify:(s:string)=>void
+}){
+ const t=labels[lang], id=String(row.id);
+ const [plan,select]=useState(''),[error,fail]=useState('');
+ const lock=useRef(false);
+ const paid=Date.parse(String(row.paid_until))>Date.now();
+ const trial=Date.parse(String(row.trial_until))>Date.now();
+ const free=plan==='FREE';
+ const date=(value:unknown)=>new Date(String(value)).toLocaleString(lang,{timeZone:'Asia/Tashkent',dateStyle:'medium',timeStyle:'short'});
+ async function read(){
+   const page=async(n:number,q='')=>{
+     const r=await client.rpc('control_platform',{p_area:'subscriptions',p_search:q,p_offset:n});
+     if(r.error||!Array.isArray(r.data))throw Error();
+     return r.data;
+   };
+   const rows:Row[]=businessId(search)?[await findTerm(id,page)]:await page(offset,search);
+   const current=rows.find(r=>r?.id===id);
+   if(!current)throw Error();
+   return {rows,current};
+ }
+ async function submit(form:HTMLFormElement,end=false,refresh=false){
+   if(lock.current||busy)return;
+   fail('');
+   const values=new FormData(form),reason=String(values.get('reason')??'').trim();
+   const until=String(values.get('until'))+'T23:59:59+05:00';
+   const action=end||free&&trial?'end-trial':free?'cancel-plan':'grant-plan';
+   const target=end?(paid?String(row.plan):'FREE'):plan;
+   if(!refresh){
+     if(reason.length<4||reason.length>300)return fail(t[2]);
+     if(!end&&trial&&(!free||paid))return fail(t[7]);
+     if(action==='grant-plan'){
+       const max=new Date();max.setUTCFullYear(max.getUTCFullYear()+5);
+       if(!plans.some(p=>p.id===plan)||!(Date.parse(until)>Date.now()&&Date.parse(until)<=max.getTime()))return fail(t[12]);
+       if(paid&&(plan!==row.plan||Date.parse(until)<Date.parse(String(row.paid_until))))return fail(t[8]);
+     }
+   }
+   lock.current=true;
+   try{
+     const warning=action==='end-trial'?t[5]:action==='cancel-plan'?t[6]:date(until)+' (Tashkent)';
+     if(!refresh&&!await ask(lang,[row.name,row.effective_plan+' → '+target,paid?date(row.paid_until):'',warning,reason].filter(Boolean).join(' · '),t[0]))return;
+     setBusy(true);
+     const before=await read();
+     if(refresh){update(before.rows);return}
+     if(['name','paid_until','plan','trial_until','effective_plan'].some(k=>before.current[k]!==row[k])||
+        paid!==(Date.parse(String(row.paid_until))>Date.now())||trial!==(Date.parse(String(row.trial_until))>Date.now())){
+       update(before.rows);notify(t[9]);return;
+     }
+     const result=await client.rpc('control_platform',{p_area:'subscriptions',p_search:'',p_offset:0,p_command:action,
+       p_payload:action==='grant-plan'?{id,reason,plan,until}:{id,reason}});
+     if(result.error)throw Error();
+     const {rows,current}=await read();
+     update(rows);
+     if(current.effective_plan!==target||
+        (action==='grant-plan'&&(current.plan!==plan||Date.parse(String(current.paid_until))!==Date.parse(until)))||
+        (action==='cancel-plan'&&(current.paid_until!==null||current.plan!=='FREE'))||
+        (action==='end-trial'&&!(Date.parse(String(current.trial_until))<=Date.now()+5000))){
+       notify(t[10]);return;
+     }
+     form.reset();select('');notify(t[13]+' · '+target);
+   }catch{fail(t[10])}finally{lock.current=false;setBusy(false)}
+ }
+ return <details className="term-editor"><summary>{t[0]}{trial?' · '+t[14]+' · '+date(row.trial_until):paid?' · '+date(row.paid_until):''}</summary>
+   <form onSubmit={e=>{e.preventDefault();void submit(e.currentTarget)}}>
+     <strong>{t[11]} · {String(row.effective_plan)}</strong>
+     {trial&&<span>{t[14]} · {date(row.trial_until)}</span>}
+     {paid&&<span>{String(row.plan)} · {date(row.paid_until)}</span>}
+     <label>{t[0]}<select name="plan" required disabled={busy} value={plan} onChange={e=>{select(e.target.value);fail('')}}>
+       <option value="" disabled>{t[1]}</option>{plans.map(p=><option key={p.id}>{p.id}</option>)}
+     </select></label>
+     {plan&&!free&&<label>{t[3]} · Tashkent<input name="until" type="date" required disabled={busy}/></label>}
+     {free&&!trial&&!paid&&<small>FREE · {t[11]}</small>}
+     {free&&paid&&!trial&&<p>{t[6]}</p>}
+     {trial&&plan&&(!free||paid)&&<p>{t[7]}</p>}
+     <label>{t[2]}<input name="reason" minLength={4} maxLength={300} required disabled={busy}/></label>
+     <button type="submit" disabled={busy||!plan||(free&&!trial&&!paid)||(trial&&(!free||paid))}>{t[4]} {plan}</button>
+     {trial&&(!free||paid)&&<button type="button" disabled={busy} onClick={e=>void submit(e.currentTarget.form!,true)}>{t[5]} → {paid?String(row.plan):'FREE'}</button>}
+     {error&&<span role="alert">{error}</span>}
+     <button type="button" disabled={busy} onClick={e=>void submit(e.currentTarget.form!,false,true)}>{t[15]}</button>
+   </form>
+ </details>
+}

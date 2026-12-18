@@ -143,3 +143,11 @@
  .feature-state{grid-column:2}
  .feature-row p{grid-column:1/-1;margin-top:4px}
 }
+.control-content .term-editor form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:12px}
+.term-editor label{display:grid;gap:6px;color:var(--muted)}
+.term-editor :is(input,select,button){width:100%;min-height:44px;white-space:normal}
+.term-editor button[type=button]{color:var(--blue-text);background:var(--blue-soft)}
+.term-editor p{margin:0;line-height:1.45}
+.control-record .term-editor{width:100%;min-width:0;grid-column:1/-1;flex-basis:100%}
+.control-content .term-editor form label{width:100%}
+.term-editor button[type=submit]:enabled{background:#2254d3;color:#fff;border-color:transparent}
