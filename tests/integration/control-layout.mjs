@@ -22,7 +22,7 @@ try {
     const context=await browser.newContext({...(mobile ? devices['Pixel 7'] : {}),viewport:{width,height:820},
       reducedMotion:'reduce',serviceWorkers:'block'});
     const unexpected=[];
-    let reads=0;let banned=false,operations=0;
+    let mode=true,writes=0,reads=0;let banned=false,operations=0;
     await context.addInitScript(()=>localStorage.setItem('control.language','en'));
     await context.addInitScript(value=>sessionStorage.setItem('tovarix-control-tab-auth',JSON.stringify(value)),session);
     await context.route('**/*',async route=>{
@@ -53,13 +53,18 @@ try {
         manage_manual_subscription:{handle:'synthetic',rows:[{id,business_id:id,plan:'START',months:1,amount_uzs:39000,status:'PENDING'}]}};
       if(path.pathname.startsWith('/rest/v1/rpc/')&&mocks[path.pathname.split('/').at(-1)])return route.fulfill({headers,json:mocks[path.pathname.split('/').at(-1)]});
       if(path.pathname==='/rest/v1/rpc/control_shop_list')return route.fulfill({headers,json:[]});
+      if(path.pathname==='/rest/v1/rpc/control_registration'){
+        writes++;
+        mode=request.postDataJSON().p_enabled;
+        return route.fulfill({headers,json:mode});
+      }
       if(path.pathname==='/rest/v1/rpc/control_platform'){
         const cmd=request.postDataJSON().p_command;
         if(cmd)operations++;
         if(cmd==='restore'||cmd==='suspend')banned=cmd==='suspend';
         const area=request.postDataJSON().p_area;
         const data=area==='dashboard'?dashboard:area==='users'?(request.postDataJSON().p_search==='no-match'?[]:[{id,banned,email:long+'@example.test'}]):
-          ['subscriptions','businesses'].includes(area)?[{id,name:'Synthetic',branches:1,employees:0,products:2,effective_plan:'FREE'}]:area==='flags'?(++reads===1?{ai:true,registration_open:false}:{registration_open:true}):area==='security'?[{id,actor:id,action:long,detail:{description:long}}]:[];
+          ['subscriptions','businesses'].includes(area)?[{id,name:'Synthetic',branches:1,employees:0,products:2,effective_plan:'FREE'}]:area==='flags'?(++reads===1?{ai:true,registration_open:false}:{registration_open:mode}):area==='security'?[{id,actor:id,action:long,detail:{description:long}}]:[];
         return route.fulfill({headers,json:data});
       }
       unexpected.push(request.method()+' '+path.pathname);
@@ -179,7 +184,20 @@ try {
           await page.getByText('Open',{exact:true}).waitFor();
           assert.deepEqual(await states.allTextContents(),['Open','Unavailable']);
           assert.ok(await noOverflow());
-          await page.locator('.feature-row button').click();
+          if(process.env.TVX_REGISTRATION){
+            const action=page.locator('.signup-mode');
+            await action.click();
+            await page.getByRole('button',{name:'Cancel',exact:true}).click();
+            assert.equal(writes,0);
+            for(const [index,label] of ['Invite only','Open'].entries()){
+              await action.click();
+              await page.getByRole('button',{name:'Confirm',exact:true}).click();
+              await page.locator('.feature-state').filter({hasText:label}).first().waitFor();
+              assert.equal(writes,index+1);
+              assert.ok(await noOverflow());
+            }
+          }
+          await page.getByRole('button',{name:'Manage AI',exact:true}).click();
           await page.locator('.cp-bar h2').getByText('AI Control').waitFor();
         }
         if(i===5){

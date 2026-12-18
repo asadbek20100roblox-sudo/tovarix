@@ -125,6 +125,28 @@ export function ControlConsole({client,lang,passwordChanged,preferences,admin,lo
     },search?150:0);
     return ()=>{active=false;window.clearTimeout(timeout);};
   },[client,hasRpc,offset,search,section,flagsRevision]);
+  const modeLock=useRef(false);
+  const modeCopy={
+    uz:['Hamma uchun ochish','Faqat taklif bilan','Har kim taklifsiz hisob ochishi mumkin.','Yangi hisob ochish uchun taklif kerak bo‘ladi. Mavjud hisoblar saqlanadi.'],
+    ru:['Открыть для всех','Только по приглашению','Любой посетитель сможет создать аккаунт без приглашения.','Для новых регистраций потребуется приглашение. Существующие аккаунты сохранятся.'],
+    en:['Open to everyone','Require invitations','Anyone can create an account without an invitation.','New accounts will require an invitation. Existing accounts remain available.']
+  }[lang];
+  async function setRegistration(enabled:boolean){
+    if(modeLock.current||busy)return;
+    modeLock.current=true;
+    try{
+      if(!await ask(lang,modeCopy[enabled?2:3],modeCopy[enabled?0:1]))return;
+      setBusy(true);
+      const response=await client.rpc('control_registration',{p_enabled:enabled});
+      if(response.error||response.data!==enabled)throw new Error('Unconfirmed');
+      notify(flagText[enabled?0:1]);
+    }catch{notify(t[5])}
+    finally{
+      modeLock.current=false;
+      setBusy(false);
+      reloadFlags(n=>n+1);
+    }
+  }
   async function change(command:string,payload:Record<string,unknown>) {
     if(busy) return;
     setBusy(true);setError(false);
@@ -221,12 +243,14 @@ export function ControlConsole({client,lang,passwordChanged,preferences,admin,lo
               <span className="feature-symbol"><Icon size={21}/></span>
               <strong>{t[24+i]}</strong>
               <span className="feature-state" data-active={known?value:undefined}>{known?flagText[(i?4:0)+(value?0:1)]:flagText[6]}</span>
-              {i===0?known&&<p>{flagText[value?2:3]}</p>:
+              {i===0?known&&<><p>{flagText[value?2:3]}</p>
+                {import.meta.env.VITE_CONTROL_REGISTRATION_78==='1'&&<button type="button" className="signup-mode" disabled={busy}
+                  onClick={()=>void setRegistration(!value)}>{modeCopy[value?1:0]}<ChevronRight size={16}/></button>}</>:
                 <button type="button" onClick={()=>go('ai')}>{flagText[8]}<ChevronRight size={16}/></button>}
             </div>
           })}
         </section>}
-        <button className="feature-refresh" disabled={result===undefined&&!error} onClick={()=>{setError(false);setResult(undefined);reloadFlags(n=>n+1)}}><RefreshCw size={17}/>{flagText[7]}</button>
+        <button className="feature-refresh" disabled={busy||(result===undefined&&!error)} onClick={()=>{setError(false);setResult(undefined);reloadFlags(n=>n+1)}}><RefreshCw size={17}/>{flagText[7]}</button>
       </>}
       {['businesses','subscriptions'].includes(section)&&
         <input type="search" aria-label={t[0]} placeholder={'ID · '+t[0]} value={search} disabled={busy} onChange={e=>{setSearch(e.target.value);setOffset(0);}}/>}

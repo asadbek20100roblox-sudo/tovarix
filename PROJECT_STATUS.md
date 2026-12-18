@@ -94,3 +94,7 @@ Client 1.0.2 web patch a815cbd71a4382e5edb0fc901c9295d0b28e98ee. CI 50264194472 
 
 ## CONTROL feature status hotfix
 b23c281 on codex/control-feature-status. CI 50285470577 passed. Mocked authenticated Chromium checks passed on seven widths (320–1440). Preview dpl_8ouQef7FS2qob7sPJxXVWVPtfoRr and production dpl_3MJW8QC4NYS77kymCKfaRa5NLYGM matched 111 source hashes, reusing the existing CONTROL deployment inputs except ControlConsole.tsx and premium.css. Prior dpl_LFzXvuCSTcvA8zWGjp9fUyvfg8E1. Verified live bundle, manifest, icons and worker. Tvx read-only check found invite-only registration and enabled AI. No policy change or database writes.
+
+## Public signup enabled by owner request
+Tvx public_signup_enabled switched to true using the existing singleton. AI unchanged. public.registration_open returned true, Supabase Auth email enabled, signup allowed and auto-confirm off. Live Client Chromium opened the name fields without invitation. No real account created. CONTROL → Funksiya holati → Yangilash refreshes status.
+Branch codex/control-registration-mode adds confirmation and audited AAL2 SUPER_ADMIN RPC for explicit registration mode. Not deployed. After verified real restore, testing on the restored copy and separate migration approval, review 20261218120000_control_registration.sql independently and enable VITE_CONTROL_REGISTRATION_78=1 in CONTROL only. Does not depend on trial choice or wallet. PGlite baseline and full schema, access denial and idempotent audit tests passed. Browser fixtures use synthetic RPCs.
