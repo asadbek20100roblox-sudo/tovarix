@@ -17,6 +17,8 @@ export function ControlPeople({client,lang,t,manage}:{client:SupabaseClient;lang
  const [query,search]=useState(''),[page,move]=useState(0),[filter,apply]=useState(0),[sort,order]=useState(false);
  const [rows,set]=useState<Person[]>(),[ids,mark]=useState<string[]>([]),[revision,reload]=useState(0);
  const [person,show]=useState<Person>(),[action,choose]=useState(''),[busy,wait]=useState(false),[message,tell]=useState(''),[error,fail]=useState('');
+ const [bulk,batch]=useState<Person[]>([]);
+ const targets=bulk.length?bulk:person?[person]:[];
  const [linked,link]=useState<Shop[]>();
  useEffect(()=>{if(!message)return;const timer=setTimeout(()=>tell(''),3500);return()=>clearTimeout(timer)},[message]);
  useEffect(()=>{
@@ -27,7 +29,7 @@ export function ControlPeople({client,lang,t,manage}:{client:SupabaseClient;lang
     if(advanced){
      const r=await client.rpc('control_directory',{p_query:term,p_offset:page*25,p_filter:filter,p_sort:sort});
      if(r.error)throw r.error;
-     if(active)set(r.data);return;
+     if(active){if(page&&r.data?.length===0)move(page-1);else set(r.data)}return;
     }
     // Legacy RPC searches names and email. Resolve a phone through the shop directory.
     let text=term;
@@ -67,14 +69,39 @@ export function ControlPeople({client,lang,t,manage}:{client:SupabaseClient;lang
  const commands:Record<string,string>={suspend:t[7],restore:t[8],'revoke-sessions':t[9],archive:t[16],unarchive:l[18],purge:l[19]};
  async function copy(value:string){try{await navigator.clipboard.writeText(value);tell(l[7])}catch{fail(t[5])}}
  async function submit(reason:string){
-  if(lock.current||!person||reason.trim().length<4){fail(t[6]+' · 4+');return}
+  if(lock.current)return;
+  if(!person||reason.trim().length<4){fail(t[6]+' · 4+');return}
   lock.current=true;wait(true);fail('');
   try{
-   const response=advanced?await client.rpc('control_directory',{p_target:person.id,p_action:action,p_reason:reason}):
-    await client.rpc('control_platform',{p_area:'users',p_search:'',p_offset:0,p_command:action,p_payload:{id:person.id,reason}});
+   const selected=targets.map(p=>p.id);
+   const response=advanced?await client.rpc('control_accounts',{p_ids:selected,p_action:action,p_reason:reason,p_confirm:true}):
+    await client.rpc('control_platform',{p_area:'users',p_search:person.email||'',p_offset:0,p_command:action,p_payload:{id:person.id,reason}});
    if(response.error){fail(response.error.code==='42501'||response.error.message.includes('account unavailable')?l[8]:t[5]);return}
-   sheet.current?.close();reset(page);tell(commands[action]+' · '+l[7]);
+   const data=response.data;
+   const unverified={uz:'Natija tasdiqlanmadi. Ro‘yxatni yangilang.',ru:'Результат не подтверждён. Обновите список.',en:'Result not confirmed. Refresh the list.'}[lang];
+   let result=commands[action]+' · '+l[7];
+   if(advanced){
+    if(data?.action!==action||data.changed!==selected.length||!Array.isArray(data.ids)||
+       data.ids.length!==selected.length||!selected.every(id=>data.ids.includes(id))){fail(unverified);return}
+    result+=' · '+(action==='revoke-sessions'?data.revoked:data.changed);
+   }else{
+    if(!Array.isArray(data)){fail(unverified);return}
+    if(action==='revoke-sessions'){
+     result={uz:'Server javob berdi. Seanslar soni mavjud emas.',ru:'Сервер ответил. Число отозванных сеансов недоступно.',en:'Server responded. Revocation count unavailable.'}[lang];
+    }else{
+     const row=data.find((p:Person)=>p.id===person.id);
+     if(!row||!Object.hasOwn(row,'banned')||(action==='suspend'?row.banned!==true:row.banned!==null&&row.banned!==false)){
+      fail(unverified);return
+     }
+    }
+   }
+   sheet.current?.close();reset(page);tell(result);
   }catch{fail(l[9])}finally{lock.current=false;wait(false)}
+ }
+ const picked=list.filter(p=>ids.includes(p.id));
+ function openBatch(key:string){
+  if(!picked.length||picked.length!==ids.length)return;
+  batch(picked);show(picked[0]);choose(key);fail('');tell('');sheet.current?.showModal();
  }
  return <>
  <div className="cp-tools">
@@ -83,7 +110,11 @@ export function ControlPeople({client,lang,t,manage}:{client:SupabaseClient;lang
  <button aria-pressed={sort} onClick={()=>{order(!sort);reset()}}>{l[3]} A–Z</button>
  <button onClick={()=>reset(page)}>{l[23]}</button></div>
  {!advanced&&<small>{l[22]} {page+1} · {l[0]} / {l[1]} / {l[2]} · A–Z</small>}
- {ids.length>0&&<div className="controls"><b>{l[6]} · {ids.length}</b><button onClick={()=>void copy(ids.join('\n'))}>{l[5]}</button><button aria-label={l[15]} onClick={()=>mark([])}>×</button></div>}
+ {ids.length>0&&<div className="controls"><b>{l[6]} · {ids.length}</b><button onClick={()=>void copy(ids.join('\n'))}>{l[5]}</button> {advanced&&picked.length>0&&<>
+ {picked.every(p=>!p.archived)&&<button onClick={()=>openBatch('archive')}>{t[16]}</button>}
+ {picked.every(p=>p.archived)&&<button onClick={()=>openBatch('unarchive')}>{l[18]}</button>}
+ {picked.every(p=>p.archived&&p.test&&!p.businesses)&&<button onClick={()=>openBatch('purge')}>{l[19]}</button>}</>}
+ <button aria-label={l[15]} onClick={()=>mark([])}>×</button></div>}
  {message&&!person&&<div className="cp-toast" role="status">{message}</div>}
  {error&&!person&&<p role="alert">{error}</p>}
  {!rows?<div role="status" className="loading-skeleton"/>:!list.length&&!error?<p>{t[3]}</p>:null}
@@ -93,10 +124,11 @@ export function ControlPeople({client,lang,t,manage}:{client:SupabaseClient;lang
  <div><strong>{name(p)}</strong>{p.email&&name(p)!==p.email&&<small>{p.email}</small>}
  <small>{l[10]} · {p.shops?.map(s=>s.name+' / '+s.plan).join(', ')||p.businesses||0}{p.last_sign_in_at&&' · '+l[11]+' '+new Date(p.last_sign_in_at).toLocaleDateString(lang)}</small>
  <span className={p.banned?'cp-bad':'cp-good'}>{l[p.archived?16:p.banned?2:1]}</span></div>
- <button aria-label={l[4]+' · '+name(p)} onClick={()=>{fail('');link(p.shops);show(p);choose('');sheet.current?.showModal()}}><EllipsisVertical size={20}/></button></article>)}
- <dialog ref={sheet} className="cp-sheet" aria-label={l[4]} onCancel={e=>{if(lock.current)e.preventDefault()}} onClose={()=>{show(undefined);fail('')}}>
- {person&&<><button className="cp-close" disabled={busy} aria-label={l[15]} onClick={()=>sheet.current?.close()}><X size={18}/></button><h3>{name(person)}</h3>
- {person.email!==name(person)&&<p>{person.email}</p>}
+ <button aria-label={l[4]+' · '+name(p)} onClick={()=>{tell('');batch([]);fail('');link(p.shops);show(p);choose('');sheet.current?.showModal()}}><EllipsisVertical size={20}/></button></article>)}
+ <dialog ref={sheet} className="cp-sheet" aria-label={l[4]} onCancel={e=>{if(lock.current)e.preventDefault()}} onClose={()=>{batch([]);show(undefined);fail('')}}>
+ {person&&<><button className="cp-close" disabled={busy} aria-label={l[15]} onClick={()=>sheet.current?.close()}><X size={18}/></button><h3>{bulk.length?l[6]+' · '+bulk.length:name(person)}</h3>
+ {!!bulk.length&&<ul>{bulk.map(p=><li key={p.id}>{name(p)} · {p.email||p.id}</li>)}</ul>}
+ {!bulk.length&&person.email!==name(person)&&<p>{person.email}</p>}
  {message&&<p role="status">{message}</p>}{error&&<p role="alert">{error}</p>}
  {!action?<><button onClick={()=>void copy(person.id)}><Copy size={16}/>{l[5]}</button>
  <h4>{l[10]}</h4>{linked?.map(s=><button key={s.business_id} onClick={()=>manage(s.business_id)}>{s.name} · {s.plan} · {l[21]}</button>)}
@@ -106,7 +138,7 @@ export function ControlPeople({client,lang,t,manage}:{client:SupabaseClient;lang
  <p>{action==='purge'?l[20]:action==='suspend'?l[13]:action==='restore'?l[14]:action==='revoke-sessions'?l[12]:commands[action]}</p>
  <label>{t[6]}<input required minLength={4} maxLength={300} name="reason"/></label>
  {action==='purge'&&<label>DELETE<input required pattern="DELETE"/></label>}
- <button type="button" disabled={busy} onClick={()=>choose('')}>{t[1]}</button><button disabled={busy}>{busy?t[4]:commands[action]}</button></form>}</>}
+ <button type="button" disabled={busy} onClick={()=>bulk.length?sheet.current?.close():choose('')}>{t[1]}</button><button disabled={busy}>{busy?t[4]:commands[action]}</button></form>}</>}
  </dialog>
  {(page>0||(rows?.length??0)>25)&&<div className="controls"><button disabled={!page} onClick={()=>reset(page-1)}>{t[1]}</button>{page+1}<button disabled={(rows?.length??0)<26} onClick={()=>reset(page+1)}>{t[2]}</button></div>}
  </>

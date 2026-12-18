@@ -156,7 +156,38 @@ test('disposable Chromium CONTROL validates aliases, recovery, AAL2 and session 
     const business=await shopOwner.from('businesses').select('id').eq('name','CONTROL mobile fixture').single();
     assert.ifError(business.error);
     assert.ifError((await shopOwner.from('products').insert({business_id:business.data.id,name:'First product',barcode:'SHOP-'+nonce,price:100,cost:50})).error);
+    const session=(await shopOwner.auth.getSession()).data.session;
+    const stale=createClient(base,key,{accessToken:async()=>session.access_token});
+    const account=async action=>{
+      const result=await authorized.rpc('control_accounts',{p_ids:[session.user.id],p_action:action,p_reason:'Loopback integration',p_confirm:true});
+      assert.ifError(result.error);
+      assert.equal(result.data.changed,1);
+      return result.data;
+    };
+    const read=async()=>stale.from('products').select('id').eq('business_id',business.data.id);
+    assert.equal((await read()).data.length,1);
+    assert.ok((await account('revoke-sessions')).revoked>=1);
+    const denied=await read();
+    assert.ok(denied.error||denied.data.length===0,'revoked JWT must not read products');
+    assert.ok((await shopOwner.auth.refreshSession({refresh_token:session.refresh_token})).error);
+    const signIn=()=>shopOwner.auth.signInWithPassword({email:shopEmail,password:ownerPassword});
+    assert.ifError((await signIn()).error);
+    await account('suspend');
+    assert.ok((await signIn()).error);
+    await account('restore');
+    assert.ifError((await signIn()).error);
+    await account('archive');
+    const directory=async filter=>{
+      const result=await authorized.rpc('control_directory',{p_query:shopEmail,p_filter:filter});
+      assert.ifError(result.error);
+      return result.data.length;
+    };
+    assert.equal(await directory(0),0);
+    assert.equal(await directory(16),1);
+    await account('unarchive');
+    assert.equal(await directory(0),1);
     await shopOwner.auth.signOut({scope:'local'});
+    console.log('PASS disposable Auth session revocation, ban, re-login and directory persistence');
     await ownerPage.close();
     await db.query('update commerce_private.platform_settings set public_signup_enabled=true where singleton');
     console.log('PASS mobile CONTROL assisted invitation, Mailpit, password, isolated tenant and first product');

@@ -83,3 +83,44 @@ begin
 end $$;
 revoke all on function public.control_summary() from public,anon;
 grant execute on function public.control_summary() to authenticated;
+
+-- Only the batch endpoint can mutate the staged directory from the API.
+alter function public.control_directory(text,int,int,boolean,uuid,text,text) set schema commerce_private;
+revoke all on function commerce_private.control_directory(text,int,int,boolean,uuid,text,text) from authenticated;
+create function public.control_directory(p_query text default '',p_offset int default 0,p_filter int default 0,p_sort boolean default false)
+returns jsonb language sql security definer set search_path='' as $$
+ select commerce_private.control_directory(p_query,p_offset,p_filter,p_sort)
+$$;
+revoke all on function public.control_directory(text,int,int,boolean) from public,anon;
+grant execute on function public.control_directory(text,int,int,boolean) to authenticated;
+
+create function public.control_accounts(p_ids uuid[],p_action text,p_reason text,p_confirm boolean)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare target_id uuid; n int:=cardinality(p_ids); revoked int:=0; prior int; blocked boolean;
+begin
+ if not coalesce(commerce_private.is_super_admin(),false) then raise exception 'permission denied' using errcode='42501';end if;
+ if p_confirm is not true or n is null or n not between 1 and 25
+    or n<>(select count(distinct id) from unnest(p_ids) id)
+    or p_action is null or (n>1 and p_action not in ('archive','unarchive','purge'))
+    then raise exception 'invalid selection';end if;
+ for target_id in select id from unnest(p_ids) id order by id loop
+  select banned_until>now() into strict blocked from auth.users where id=target_id for update;
+  if p_action in ('suspend','restore') and coalesce(blocked,false)=(p_action='suspend') then raise exception 'unchanged';end if;
+  if p_action in ('suspend','revoke-sessions') then
+    perform 1 from auth.sessions where user_id=target_id order by id for update;
+    get diagnostics prior=row_count;
+    revoked:=revoked+prior;
+  end if;
+  perform commerce_private.control_directory(''::text,0,0,false,target_id,p_action,p_reason);
+  if (p_action in ('suspend','revoke-sessions') and exists(select from auth.sessions where user_id=target_id))
+    or (p_action in ('suspend','restore') and not exists(select from auth.users where id=target_id
+      and coalesce(banned_until>now(),false)=(p_action='suspend')))
+    or (p_action='purge' and exists(select from auth.users where id=target_id))
+    or (p_action in ('archive','unarchive') and not exists(select from commerce_private.directory_state
+      where account=target_id and archived=(p_action='archive')))
+    then raise exception 'unconfirmed change';end if;
+ end loop;
+ return jsonb_build_object('action',p_action,'ids',p_ids,'changed',n,'revoked',revoked);
+end $$;
+revoke all on function public.control_accounts(uuid[],text,text,boolean) from public,anon;
+grant execute on function public.control_accounts(uuid[],text,text,boolean) to authenticated;
