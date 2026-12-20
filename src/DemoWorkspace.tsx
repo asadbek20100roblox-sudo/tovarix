@@ -1,3 +1,5 @@
+import {PublicPresentation,signupUrl} from './PublicPresentation';
+import {unitName,units,milli,searchKey} from './units';
 import {SettingsHub,useAppearance} from './SettingsHub';
 import {stockNotice} from './NoticeCenter';
 import { CartJump } from './CartJump';
@@ -11,17 +13,18 @@ import { internalBarcode,saleTotal } from './commerce';
 import { PlanCarousel } from './PlanCarousel';
 
 const productsSeed = [
-  { id: '1', names: ['Sut, 1 l', 'Молоко, 1 л', 'Milk, 1 L'], code: '4780011200013', price: 14500, cost: 11000, stock: 42, tone: 'blue' },
-  { id: '2', names: ['Bug‘doy noni', 'Пшеничный хлеб', 'Wheat bread'], code: '4780011200020', price: 6000, cost: 3700, stock: 28, tone: 'amber' },
-  { id: '3', names: ['Qora choy, 100 g', 'Чёрный чай, 100 г', 'Black tea, 100 g'], code: '4780011200037', price: 24000, cost: 17500, stock: 3, tone: 'violet' },
-  { id: '4', names: ['Mineral suv, 1,5 l', 'Минеральная вода, 1,5 л', 'Mineral water, 1.5 L'], code: '4780011200044', price: 8500, cost: 4800, stock: 64, tone: 'blue' },
-  { id: '5', names: ['Shakar, 1 kg', 'Сахар, 1 кг', 'Sugar, 1 kg'], code: '4780011200051', price: 16000, cost: 12600, stock: 2, tone: 'green' },
-  { id: '6', names: ['Kofe, 95 g', 'Кофе, 95 г', 'Coffee, 95 g'], code: '4780011200068', price: 54000, cost: 39000, stock: 18, tone: 'amber' },
+  { id: '1', names: ['Sut, 1 l', 'Молоко, 1 л', 'Milk, 1 L'], code: 'TVX-DEMO-1', price: 14500, cost: 11000, stock: 42, tone: 'blue' },
+  { id: '2', names: ['Bug‘doy noni', 'Пшеничный хлеб', 'Wheat bread'], code: 'TVX-DEMO-2', price: 6000, cost: 3700, stock: 28, tone: 'amber' },
+  { id: '3', names: ['Qora choy, 100 g', 'Чёрный чай, 100 г', 'Black tea, 100 g'], code: 'TVX-DEMO-3', price: 24000, cost: 17500, stock: 3, tone: 'violet' },
+  { id: '4', names: ['Mineral suv, 1,5 l', 'Минеральная вода, 1,5 л', 'Mineral water, 1.5 L'], code: 'TVX-DEMO-4', price: 8500, cost: 4800, stock: 64, tone: 'blue' },
+  { id: '5', names: ['Shakar, 1 kg', 'Сахар, 1 кг', 'Sugar, 1 kg'], code: 'TVX-DEMO-5', price: 16000, cost: 12600, stock: 2, tone: 'green' },
+  { id: '7', names: ['Samarqand olmasi', 'Самаркандские яблоки', 'Samarkand apples'], code: 'TVX-DEMO-7', price: 12500, cost: 8400, stock: 24.75, tone: 'green', unit:'kg' },
+  { id: '6', names: ['Kofe, 95 g', 'Кофе, 95 г', 'Coffee, 95 g'], code: 'TVX-DEMO-6', price: 54000, cost: 39000, stock: 18, tone: 'amber' },
 ];
 type Product = typeof productsSeed[number];
-type Sale = { id: string; date: string; total: number; cost: number };
-type DemoState = { products: Product[]; sales: Sale[] };
-const storageKey = 'tovarix-demo-v030';
+type Sale = { id: string; date: string; total: number; cost: number; payment?:string };
+type DemoState = { products: Product[]; sales: Sale[]; debts?:number[] };
+const storageKey = 'tovarix-demo-market-v1';
 const staff = [
   { name: 'Aziza Karimova', initials: 'AK', role: 0, sales: 24, total: 3465000, tone: 'blue' },
   { name: 'Jasur Rahimov', initials: 'JR', role: 1, sales: 19, total: 2784000, tone: 'green' },
@@ -72,7 +75,17 @@ export function DemoWorkspace({ standalone = false,Studio }: {
   const [query, setQuery] = useState('');
   const cartPanel = useRef<HTMLElement>(null);
   const [cart, setCart] = useState<Record<string, number>>({});
-  const [payment, setPayment] = useState<'cash' | 'card'>('cash');
+  const [payment, setPayment] = useState<'cash' | 'card' | 'credit'>('cash');
+  const saleLock=useRef(false);
+  const [buyer,setBuyer]=useState(0);
+  const [answer,showAnswer]=useState(false);
+  const customers=['Dilshod Mirzayev','Nodira Islomova','Kamola Abdullayeva'];
+  const debts=state.debts??[67500,42000,0];
+  const words={
+    uz:['Navbahor market','O‘lchov birligi','Nasiya','Namuna savdoni boshlash','Qarz qoldig‘i','To‘lovni yozish','Qarz to‘lovi saqlandi','AI yordamchi ulangan do‘konda ishlaydi','Namuna savdoni hisoblash','Demo ma’lumotlaridan hisoblandi','Bu yerda jonli AI so‘rovi yuborilmaydi.','Haqiqiy to‘lov qilinmaydi'],
+    ru:['Магазин Navbahor','Единица измерения','В долг','Начать демопродажу','Остаток долга','Записать оплату','Погашение сохранено','AI работает в подключённом магазине','Посчитать демопродажи','Посчитано по демоданным','Демо не отправляет запросы к AI.','Реальных платежей нет'],
+    en:['Navbahor Market','Unit','On credit','Start a demo sale','Outstanding debt','Record payment','Repayment saved','AI is available in connected shops','Calculate demo sales','Calculated from sample data','The demo does not send AI requests.','No real payments']
+  }[lang];
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const t = copy[lang];
@@ -95,9 +108,9 @@ export function DemoWorkspace({ standalone = false,Studio }: {
   const pages = [l[0], l[1], t[3], l[3], l[4], t[4], lang === 'uz' ? 'Mijozlar' : lang === 'ru' ? 'Клиенты' : 'Customers',
     lang === 'uz' ? 'Yetkazib beruvchilar' : lang === 'ru' ? 'Поставщики' : 'Suppliers', t[5], 'TOVARIX AI',
     lang === 'uz' ? 'Xaridlar' : lang === 'ru' ? 'Закупки' : 'Purchases', t[6], lang === 'uz' ? 'Xarajatlar' : lang === 'ru' ? 'Расходы' : 'Expenses',
-    lang === 'uz' ? 'Yordam' : lang === 'ru' ? 'Поддержка' : 'Support', t[7]];
+    lang === 'uz' ? 'Yordam' : lang === 'ru' ? 'Поддержка' : 'Support', t[7], lang==='uz'?'Moliya':lang==='ru'?'Финансы':'Finance'];
 
-  const critical = state.products.filter(p => p.stock <= 5).map(p => ({ id: p.id, name: p.names[loc], quantity: p.stock }));
+  const critical = state.products.filter(p => p.stock <= 5).map(p => ({ id: p.id, name: p.names[loc], quantity: p.stock, unit:unitName(p.unit) }));
   const start = new Date();
   start.setHours(0, 0, 0, 0);
   start.setDate(start.getDate() - period + 1);
@@ -113,14 +126,16 @@ export function DemoWorkspace({ standalone = false,Studio }: {
   const picked = state.products.filter(p => cart[p.id] > 0);
   let total: number | null;
   try { total = saleTotal(picked.map(p => ({ price: p.price, quantity: cart[p.id] })), 0); } catch { total = null; }
-  const visible = state.products.filter(p => (p.names[loc] + ' ' + p.code).toLowerCase().includes(query.trim().toLowerCase()));
-  const change = (page: number) => { setLabel(undefined); go(page); setVisited(old=>old.includes(page)?old:[...old,page]); setError(''); setStatus(''); window.scrollTo(0, 0); };
+  const visible = state.products.filter(p => searchKey(p.names[loc] + ' ' + p.code).includes(searchKey(query.trim())));
+  const change = (page: number) => { setQuery('');setLabel(undefined); go(page); setVisited(old=>old.includes(page)?old:[...old,page]); setError(''); setStatus(''); window.scrollTo(0, 0); };
   const add = (p: Product) => setCart(old => ({ ...old, [p.id]: Math.min(p.stock, (old[p.id] || 0) + 1) }));
 
   function submitSale() {
-    if (total === null || !picked.length || picked.some(p => cart[p.id] > p.stock)) return;
-    save({ products: state.products.map(p => ({ ...p, stock: p.stock - (cart[p.id] || 0) })), sales: [...state.sales, {
-      id: 'demo-' + Date.now() + '-' + (state.sales.length + 1), date: new Date().toISOString(), total,
+    if (saleLock.current || total === null || !picked.length || picked.some(p => cart[p.id] > p.stock)) return;
+    saleLock.current=true;
+    window.setTimeout(()=>{saleLock.current=false},300);
+    save({ debts:payment==='credit'?debts.map((debt,index)=>index===buyer?debt+total:debt):debts,products: state.products.map(p => ({ ...p, stock: Math.round((p.stock - (cart[p.id] || 0))*1000)/1000 })), sales: [...state.sales, {
+      id: 'demo-' + Date.now() + '-' + (state.sales.length + 1), date: new Date().toISOString(), total, payment,
       cost: picked.reduce((sum, p) => sum + p.cost * cart[p.id], 0),
     }] });
     setCart({});
@@ -129,7 +144,7 @@ export function DemoWorkspace({ standalone = false,Studio }: {
 
   function renderPage(tab:number, pageVisible:boolean) {
     return <>
-    {(tab === 0 || tab === 11) && <Dashboard lang={lang} days={period} setDays={setPeriod} storeName={t[2]} money={money} go={change} data={{
+    {(tab === 0 || tab === 11 || tab === 15) && <Dashboard lang={lang} days={period} setDays={setPeriod} storeName={words[0]} money={money} go={change} data={{
       revenue: sales.reduce((sum, s) => sum + s.total, 0),
       profit: sales.reduce((sum, s) => sum + s.total - s.cost, 0), count: sales.length,
       inventoryValue: state.products.reduce((sum, p) => sum + p.cost * p.stock, 0),
@@ -146,13 +161,15 @@ export function DemoWorkspace({ standalone = false,Studio }: {
         const code = String(data.get('barcode')).trim();
         const price = Number(data.get('price'));
         const stock = Number(data.get('stock'));
-        if (!name || !code || !Number.isSafeInteger(price) || price < 0 || !Number.isSafeInteger(stock) || stock < 0 || state.products.some(p => p.code === code)) { setError(t[36]); return; }
-        save({ ...state, products: [...state.products, { id: 'local-' + Date.now(), names: [name, name, name], code, price, stock, cost: 0, tone: 'blue' }] });
+        const unit=String(data.get('unit'));
+        if (!name || !code || !Number.isSafeInteger(price) || price < 0 || (milli(String(stock))===null || (unit!=='kg'&&!Number.isInteger(stock))) || stock < 0 || state.products.some(p => p.code === code)) { setError(t[36]); return; }
+        save({ ...state, products: [...state.products, { id: 'local-' + Date.now(), names: [name, name, name], code, price, stock, unit, cost: 0, tone: 'blue' }] });
         form.reset();
         setError('');
       }}>
         {[['name', t[27]], ['barcode', t[28]], ['price', t[29]], ['stock', t[30]]].map(([key, label]) =>
-          <input key={key} name={key} required placeholder={label} aria-label={label} type={key === 'price' || key === 'stock' ? 'number' : 'text'} min={0} />)}
+          <input key={key} name={key} required placeholder={label} aria-label={label} type={key === 'price' || key === 'stock' ? 'number' : 'text'} step={key==='stock'?'0.001':undefined} min={0} />)}
+        <label>{words[1]}<select name="unit">{units.filter(u=>u.digits===0||u.id==='kg').map(u=><option key={u.id}>{u.id}</option>)}</select></label>
         <button type="button" onClick={e=>{
           const field=e.currentTarget.form?.elements.namedItem('barcode');
           if(field instanceof HTMLInputElement&&!field.value)field.value=internalBarcode();
@@ -168,18 +185,22 @@ export function DemoWorkspace({ standalone = false,Studio }: {
         <div className="catalog-list">{visible.map(p => <article className="product-row" key={p.id}>
           <span className={'product-icon ' + p.tone}><Package size={21} /></span>
           <div className="product-name"><strong>{p.names[loc]}</strong><small>{p.code}</small></div>
-          <div className="product-number"><strong>{money(p.price)}</strong><small className={p.stock <= 5 ? 'warning-text' : ''}>{t[16]} · {p.stock}</small></div>
+          <div className="product-number"><strong>{money(p.price)} / {unitName(p.unit)}</strong><small className={p.stock <= 5 ? 'warning-text' : ''}>{t[16]} · {p.stock} {unitName(p.unit)}</small></div>
           {tab===2&&Studio&&<button className="icon-button" aria-label={l[41]+' · '+p.names[loc]} onClick={()=>setLabel(p)}><Barcode size={19}/></button>}
           {tab === 1 && <button aria-label={'+' + p.names[loc]} className="icon-button add-product" disabled={(cart[p.id] || 0) >= p.stock} onClick={() => add(p)}><Plus size={17} /></button>}
         </article>)}</div>
         {tab === 1 && <section className="cart-panel" ref={cartPanel} tabIndex={-1}><div className="panel-heading"><div><span className="panel-icon blue"><ShoppingCart size={17} /></span><h2>{l[14]}</h2></div><span className="status-chip neutral">{picked.length}</span></div>
           {picked.length === 0 && <p className="empty-state">{t[10]}</p>}
-          {picked.map(p => <div className="cart-line" key={p.id}><strong>{p.names[loc]}</strong><input aria-label={p.names[loc]} type="number" min="0" max={p.stock}
-            value={cart[p.id]} onChange={e => setCart(old => ({ ...old, [p.id]: Math.max(0, Math.min(p.stock, Math.trunc(Number(e.target.value) || 0))) }))} /></div>)}
+          {picked.map(p => <div className="cart-line" key={p.id}><strong>{p.names[loc]}</strong><input aria-label={p.names[loc]} type="number" min="0" max={p.stock} step={p.unit==='kg'?.001:1}
+            value={cart[p.id]} onChange={e => setCart(old => ({ ...old, [p.id]: Math.max(0, Math.min(p.stock, (p.unit==='kg'?Number(milli(e.target.value)??0n)/1000:Math.trunc(Number(e.target.value)||0)))) }))} /></div>)}
           <span className="section-caption">{t[11]}</span><div className="payment-choice">
             <button aria-pressed={payment === 'cash'} onClick={() => setPayment('cash')}><Wallet size={16} />{t[12]}</button>
             <button aria-pressed={payment === 'card'} onClick={() => setPayment('card')}><CreditCard size={16} />{t[13]}</button>
+            <button aria-pressed={payment==='credit'} onClick={()=>setPayment('credit')}><Wallet size={16}/>{words[2]}</button>
           </div>
+          {payment==='credit'&&<select aria-label={pages[6]} value={buyer} onChange={e=>setBuyer(Number(e.target.value))}>
+            {customers.map((customer,index)=><option key={customer} value={index}>{customer}</option>)}
+          </select>}
           <div className="cart-total"><span>{t[32]}</span><strong>{total === null ? '—' : money(total)}</strong></div>
           <button className="primary-button block" disabled={!picked.length || total === null} onClick={submitSale}>{t[14]}</button>
         </section>}
@@ -195,22 +216,47 @@ export function DemoWorkspace({ standalone = false,Studio }: {
         <details><summary>{t[23]}<ChevronRight size={16} /></summary><p>{t[24]}</p></details>
       </article>)}</div>
     </div>}
-    {tab===5&&pageVisible&&<SettingsHub lang={lang} prefs={{dark,theme:setDark,language:setLang}} shop={t[2]} profile="Aziza" role={t[19]} actions={{4:()=>window.dispatchEvent(new Event('tv-notice-settings'))}}>
+    {tab===5&&pageVisible&&<SettingsHub lang={lang} prefs={{dark,theme:setDark,language:setLang}} shop={words[0]} profile="Aziza" role={t[19]} actions={{4:()=>window.dispatchEvent(new Event('tv-notice-settings'))}}>
       {!standalone && <a className="download-link" href="/downloads/TOVARIX.html" download><Download size={17} />{t[26]}</a>}
       <PlanCarousel lang={lang}/>
     </SettingsHub>}
     {tab === 14 && <div className="page-enter"><h1>{t[7]}</h1>{[...state.sales].reverse().slice(0, 24).map(s => <article className="activity-row" key={s.id}><span className="panel-icon green"><ReceiptText size={17} /></span><div><strong>{t[33]}</strong><small>{new Date(s.date).toLocaleString(lang)}</small></div><strong>{money(s.total)}</strong></article>)}</div>}
-    {[4, 6, 7, 9, 10, 12, 13].includes(tab) && <div className="page-enter"><h1>{pages[tab]}</h1><p className="empty-state">{t[24]}</p></div>}
+    {(tab===4||tab===6)&&<section className="demo-ledger">
+      <h1>{pages[tab]}</h1>
+      <p>{words[4]} · <strong>{money(debts.reduce((sum,debt)=>sum+debt,0))}</strong></p>
+      {customers.map((customer,index)=><article className="activity-row" key={customer}>
+        <div><strong>{customer}</strong><small>{money(debts[index])}</small></div>
+        {debts[index]>0&&<form onSubmit={e=>{
+          e.preventDefault();
+          const amount=Number(new FormData(e.currentTarget).get('amount'));
+          if(!Number.isSafeInteger(amount)||amount<=0||amount>debts[index])return;
+          save({...state,debts:debts.map((debt,i)=>i===index?debt-amount:debt)});
+          e.currentTarget.reset();setStatus(words[6]);
+        }}>
+          <input name="amount" type="number" min={1} max={debts[index]} required aria-label={words[5]}/>
+          <button>{words[5]}</button>
+        </form>}
+      </article>)}
+    </section>}
+    {tab===9&&<section className="demo-ledger"><h1>TOVARIX AI</h1><p>{words[7]}</p><small>{words[10]}</small>
+      <p><button onClick={()=>showAnswer(true)}>{words[8]}</button></p>
+      {answer&&<article className="activity-row"><div><strong>{d[1]} · {money(sales.reduce((sum,s)=>sum+s.total,0))}</strong><small>{words[9]}</small></div></article>}
+    </section>}
+    {tab===12&&<section className="demo-ledger"><h1>{pages[12]}</h1>{[['Ijara / Аренда / Rent',125000],['Yetkazish / Доставка / Delivery',60000]].map(([title,amount])=>
+      <article className="activity-row" key={title}><strong>{String(title).split(' / ')[loc]}</strong><span>{money(Number(amount))}</span></article>)}
+    </section>}
+    {[7,10,13].includes(tab) && <div className="page-enter"><h1>{pages[tab]}</h1><p className="empty-state">{t[24]}</p></div>}
     </>;
   }
   return <main className={'workspace demo-workspace ' + (dark ? 'dark' : 'light')}>
-    <AppNavigation desktop account="demo" pages={pages} tab={tab} go={change} lang={lang} online={false} profile="Aziza" role={t[19]} noticeScope="demo" alerts={critical.map(p=>stockNotice(lang,p,()=>{change(3);setQuery(p.name)}))} />
-    <div className="demo-banner"><CircleAlert size={16} /><strong>{t[0]}</strong><span>{t[1]}</span></div>
+    <AppNavigation desktop account="demo" pages={pages} tab={tab} go={change} lang={lang} online={false} profile="Aziza" role={t[19]} noticeScope="demo" access={id=>[7,10,13].includes(id)?'hidden':'open'} alerts={critical.map(p=>stockNotice(lang,p,()=>{change(3);setQuery(p.name)}))} />
+    <div className="demo-banner"><CircleAlert size={16} /><strong>{t[0]}</strong><span>{t[1]} · {words[11]}</span></div>
+    {!standalone&&tab===0&&<><PublicPresentation demo={()=>change(1)}/><div className="demo-actions"><button className="primary-button" onClick={()=>change(1)}>{words[3]}</button><a href={signupUrl}>{t[34]}</a></div></>}
     {status && <p className="success-note" role="status">{status}</p>}
     {error && <p role="alert">{error}</p>}
     {visited.map(page=><div key={page} data-screen={page} hidden={page!==tab}>{renderPage(page,page===tab)}</div>)}
     {Studio&&label&&<Suspense fallback={<div className="loading-skeleton"/>}>
-      <Studio key={label.id} items={[{...label,barcode:label.code,name:label.names[loc]}]} shop={t[2]} lang={lang} close={()=>setLabel(undefined)}/>
+      <Studio key={label.id} items={[{...label,barcode:label.code,name:label.names[loc],attributes:{unit:unitName(label.unit)}}]} shop={t[2]} lang={lang} close={()=>setLabel(undefined)}/>
     </Suspense>}
   </main>;
 }

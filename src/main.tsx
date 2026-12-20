@@ -8,11 +8,12 @@ import './barcodes.css';
 
 const root = createRoot(document.getElementById('root')!);
 const params = new URLSearchParams(location.search);
-const mode = params.get('mode');
+const mode = location.hostname === 'tovarix-retail-demo.vercel.app' || import.meta.env.VITE_DEMO_ONLY === '1' ? 'demo' : params.get('mode');
 const invitation = params.get('shop-invite');
+const showPublicPresentation = location.pathname === '/' && !location.hash && !location.search;
 root.render(<main className="workspace light" aria-busy="true"><h1>TOVARIX</h1><div className="loading-skeleton" /></main>);
 void (async () => {
-  if (location.pathname.replace(/\/$/, '') === '/settings/privacy') {
+  if (mode !== 'demo' && location.pathname.replace(/\/$/, '') === '/settings/privacy') {
     const [{ PrivacySettings }, { connectSupabase }] = await Promise.all([
       import('./PrivacySettings'), import('./supabase'),
     ]);
@@ -29,7 +30,7 @@ void (async () => {
     app=<ShopInvitation client={supabase} id={invitation}/>;
   } else if (supabase) {
     const { Workspace } = await import('./Workspace');
-    app = <Workspace client={supabase} />;
+    app = <Workspace client={supabase} showPublicPresentation={showPublicPresentation}/>;
   } else if (mode === 'demo') {
     const { DemoWorkspace } = await import('./DemoWorkspace');
     app = <DemoWorkspace Studio={lazy(()=>import('./LabelStudio'))} />;

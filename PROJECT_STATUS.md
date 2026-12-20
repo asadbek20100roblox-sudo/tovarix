@@ -91,3 +91,6 @@ Local checks passed: typecheck, lint, builds with and without flag, 4 PGlite/rea
 
 ## 2026-12-18 · Client signup entry released
 Client 1.0.2 web patch a815cbd71a4382e5edb0fc901c9295d0b28e98ee. CI 50264194472 passed all four jobs. Preview dpl_6J6yGBEKV7BesycS3T5SwNhnKZi7 lacked production-only Supabase env. Production dpl_2zZoqiFFCR4Yi1NzzRdTvCmNkQFC READY, 119 source hashes matched. Rollback dpl_H1GDjybk2sZUCuC2qoW2KCNA6SN5. Verified production in Chromium at 360px, login and invite-only signup entry, no installability errors. Manifest, service worker and sampled icons matched local build. Trial choice remains disabled pending migration and approval. No production database, CONTROL or registration policy changes.
+
+## Public DEMO and presentation
+Branch codex/demo-presentation is based on the published Client signup update. DEMO uses local fictional catalog, receipts and debt balances. It reuses dashboard, navigation, notification, settings, plan and label components. Cash, card and debt are simulated. Demo AI displays local metrics and explains connected-shop availability. The dedicated Vercel project uses vercel.demo.json as vercel.json, with a demo-only build and same-origin connection policy. Public presentation has six five-second scenes, screenshots of the application, local skip/replay state and registration and demo links.

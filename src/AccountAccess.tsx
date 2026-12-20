@@ -1,3 +1,4 @@
+import {PublicPresentation} from './PublicPresentation';
 import {ArrowRight,Eye,EyeOff,Mail,Phone,LockKeyhole,ShieldCheck} from 'lucide-react';
 import {SignupHeader} from './SignupHeader';
 import { useEffect, useRef, useState } from 'react';
@@ -27,8 +28,8 @@ function callbackFailure() {
   return [url.searchParams, new URLSearchParams(url.hash.slice(1))].some(params => params.has('error_code') || params.has('error'));
 }
 
-export function AccountAccess({ client, lang, recovery, finishRecovery }: {
-  client: SupabaseClient; lang: Language; recovery: boolean; finishRecovery: () => void;
+export function AccountAccess({ client, lang, recovery, finishRecovery, showPublicPresentation }: {
+  client: SupabaseClient; lang: Language; recovery: boolean; finishRecovery: () => void; showPublicPresentation?:boolean;
 }) {
   const [registrationOpen, setRegistrationOpen] = useState<boolean|null>(null);
   const [retry,check]=useState(0);
@@ -45,7 +46,7 @@ export function AccountAccess({ client, lang, recovery, finishRecovery }: {
     });
     return () => { active = false; };
   },[client,recovery,retry,lang]);
-  const [mode, setMode] = useState<'sign-in' | 'register' | 'reset' | 'resend'>('sign-in');
+  const [mode, setMode] = useState<'sign-in' | 'register' | 'reset' | 'resend'>(()=>new URLSearchParams(location.search).get('signup')==='1'&&!recovery?'register':'sign-in');
   const sending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
@@ -165,5 +166,7 @@ export function AccountAccess({ client, lang, recovery, finishRecovery }: {
         <button onClick={() => { setStatus(''); setCaptcha(''); setMode('reset'); }}>{t[5]}</button>
       </> : <button onClick={() => { setStatus(''); setCaptcha(''); setMode('sign-in'); }}>{t[10]}</button>}
     </div>}
+    {!previewSignup&&showPublicPresentation&&!recovery&&!invalidLink&&mode==='sign-in'&&
+      <PublicPresentation signup={()=>setMode('register')}/>}
   </section>;
 }

@@ -121,7 +121,7 @@ function load<T>(key: string, fallback: T): T {
   catch { return fallback; }
 }
 
-export function Workspace({ client }: { client: SupabaseClient }) {
+export function Workspace({ client, showPublicPresentation=false }: { client: SupabaseClient; showPublicPresentation?:boolean }) {
   const [session, setSession] = useState<Session | null>();
   const activeUser = useRef<string | null>(null);
   const [recovering, setRecovering] = useState(false);
@@ -199,7 +199,7 @@ export function Workspace({ client }: { client: SupabaseClient }) {
       <CookieConsent lang={lang}/>
       <a href={`/legal#${lang}`}>{lang === 'uz' ? 'Huquqiy markaz' : lang === 'ru' ? 'Правовой центр' : 'Legal center'}</a>
     </>}
-    {(session === null || recovering) && <AccountAccess client={client} lang={lang} recovery={recovering} finishRecovery={() => setRecovering(false)} />}
+    {(session === null || recovering) && <AccountAccess showPublicPresentation={showPublicPresentation} client={client} lang={lang} recovery={recovering} finishRecovery={() => setRecovering(false)} />}
     {session && !recovering && new URLSearchParams(location.search).get('mode') === 'platform' && <SupportDesk key={session.user.id} client={client} lang={lang} />}
     {session && !recovering && new URLSearchParams(location.search).get('mode') !== 'platform' &&
       (previewSignup && (setup?.uid!==uid || setup?.failed)

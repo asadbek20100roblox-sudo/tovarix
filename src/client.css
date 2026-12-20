@@ -329,3 +329,28 @@ dialog.trial-welcome{position:fixed;inset:0;margin:auto;isolation:isolate;width:
  .trial-welcome button:active,.signup-entry:active{transform:scale(.97)}
 }
 @keyframes trial-in{from{opacity:0;transform:translateY(15px)}}
+
+.presentation{max-width:800px;width:100%;margin:14px auto;color:#f8fbff;background:radial-gradient(ellipse at 95% 0,#214c9f,#101d35 68%);border:1px solid #6b93d35c;border-radius:22px;padding:clamp(12px,3vw,24px);box-shadow:0 12px 40px #10233e22}
+.presentation-top,.presentation-actions{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:9px}
+.presentation-top small,.presentation p{color:#cdddf9}
+.presentation button,.presentation a,.presentation-replay{display:inline-flex;gap:6px;align-items:center;min-height:44px;border-radius:12px}
+.presentation-top button,.presentation-actions>:not(.primary-button){color:#fff;background:#ffffff1a;border:1px solid #ffffff40;padding:8px 10px}
+.presentation progress{display:block;width:100%;height:5px;margin:12px 0;accent-color:#ffe07a}
+.presentation-scene{display:grid;align-items:center;grid-template-columns:1fr 1.2fr;gap:16px}
+.presentation h2{color:inherit;line-height:1.15;margin:0;font-size:clamp(19px,4vw,31px)}
+.presentation p{line-height:1.4;margin:7px 0}
+.presentation-scene img{width:100%;height:auto;aspect-ratio:19/10;object-fit:cover;object-position:top;border-radius:12px;background:#fff1;border:1px solid #fff4}
+.presentation-actions{margin-top:12px;justify-content:flex-start}
+.presentation-actions a{padding:7px 12px;text-decoration:none}
+.presentation-replay{margin:8px auto;color:var(--blue-text)}
+@media(max-width:560px){.presentation-scene{grid-template-columns:1fr}.presentation-scene img{max-height:132px}.presentation-top button{font-size:12px}}
+@media(prefers-reduced-motion:no-preference){.presentation-scene{animation:presentation-in 260ms cubic-bezier(.22,1,.36,1)}.presentation :is(a,button):active{transform:scale(.97)}}
+@keyframes presentation-in{from{opacity:.35;transform:translateY(5px)}}
+.auth-card:has(.presentation){max-width:600px}
+.demo-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px;margin:12px 0}
+.demo-actions a{padding:10px 4px}
+.demo-ledger .activity-row{flex-wrap:wrap}
+.demo-ledger form{display:flex;flex-wrap:wrap;gap:8px}
+.demo-ledger input{width:115px}
+.presentation-brand{display:inline-flex;align-items:center;gap:8px;font-weight:750}
+.presentation-brand img{border-radius:9px}

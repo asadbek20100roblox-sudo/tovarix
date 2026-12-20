@@ -46,7 +46,7 @@ test('HTML opens offline from file with no adjacent assets', { timeout: 90000 },
     await page.getByText('Demo savdosi saqlandi').waitFor();
     await nav.getByRole('button', { name: 'Yana', exact: true }).click();
     await page.getByRole('dialog',{name:'Barcha funksiyalar'}).getByRole('button',{name:'Ombor',exact:true}).click();
-    await page.getByText('Qoldiq · 41').filter({visible:true}).waitFor();
+    await page.getByText('Qoldiq · 41 dona').filter({visible:true}).waitFor();
     await capture('inventory');
     await nav.getByRole('button', { name: 'Yana', exact: true }).click();
     const menu = page.getByRole('dialog', { name: 'Barcha funksiyalar' });
