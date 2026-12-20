@@ -50,7 +50,7 @@ export function PublicPresentation({signup,demo}:{signup?:()=>void;demo?:()=>voi
  const completed=elapsed>=30;
  const [title,description,shot]=scenes[Math.min(5,Math.floor(elapsed/5))];
  const close=()=>setOpen(false);
- if(!open)return <button className="presentation-replay" type="button" onClick={()=>{setElapsed(0);setOpen(true)}}><Play size={16}/> TOVARIX · 30 soniya</button>;
+ if(!open)return <button className="presentation-replay" type="button" onClick={event=>{event.stopPropagation();setElapsed(0);setOpen(true)}}><Play size={16}/> TOVARIX · 30 soniya</button>;
  return <section className="presentation" aria-label="TOVARIX taqdimoti" ref={panel} lang="uz">
    <div className="presentation-top"><span className="presentation-brand"><img src="/app-192.png" alt="" width={36} height={36}/>TOVARIX</span><button type="button" onClick={close}>O‘tkazib yuborish <X size={16}/></button></div>
    <progress max={30} value={elapsed} aria-label="Taqdimot jarayoni"/>
