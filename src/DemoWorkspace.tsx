@@ -105,7 +105,7 @@ export function DemoWorkspace({ standalone = false,Studio }: {
     setState(value);
     try { localStorage.setItem(storageKey, JSON.stringify(value)); } catch { /* Session remains usable. */ }
   }
-  const pages = [l[0], l[1], t[3], l[3], l[4], t[4], lang === 'uz' ? 'Mijozlar' : lang === 'ru' ? 'Клиенты' : 'Customers',
+  const pages = [l[0], l[1], t[3], l[3], {uz:"Qarzlar",ru:"Долги",en:"Debts"}[lang], t[4], lang === 'uz' ? 'Mijozlar' : lang === 'ru' ? 'Клиенты' : 'Customers',
     lang === 'uz' ? 'Yetkazib beruvchilar' : lang === 'ru' ? 'Поставщики' : 'Suppliers', t[5], 'TOVARIX AI',
     lang === 'uz' ? 'Xaridlar' : lang === 'ru' ? 'Закупки' : 'Purchases', t[6], lang === 'uz' ? 'Xarajatlar' : lang === 'ru' ? 'Расходы' : 'Expenses',
     lang === 'uz' ? 'Yordam' : lang === 'ru' ? 'Поддержка' : 'Support', t[7], lang==='uz'?'Moliya':lang==='ru'?'Финансы':'Finance'];
