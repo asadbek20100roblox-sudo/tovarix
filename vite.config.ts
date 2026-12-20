@@ -23,7 +23,7 @@ export default defineConfig({
         source: `
           const namespace = 'tovarix-shell-';
           const cache = namespace + 'v4-${brand.revision}-' + ${JSON.stringify(version)};
-          const assets = ${JSON.stringify(['/', ...brand.urls, ...assets.map(name => '/' + name)])};
+          const assets = ${JSON.stringify(['/', '/legal-center.html', ...brand.urls, ...assets.map(name => '/' + name)])};
           self.addEventListener('install', event => event.waitUntil(caches.open(cache).then(store => store.addAll(assets))));
           self.addEventListener('message', event => {
             if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
