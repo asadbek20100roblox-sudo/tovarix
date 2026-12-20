@@ -1,3 +1,6 @@
+import Markdown from 'react-markdown';
+import checklist from './control-legal-checklist.md?raw';
+import {resolveDocument, legalRevision} from './legal/catalog';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -38,6 +41,13 @@ const copy = {
       'Retention','Security','Public offer','Legal contacts','DPA','Subprocessors','AI'],
   },
 };
+const bundled = import.meta.glob<string>('./legal/*.md', {query:'?raw',import:'default'});
+const work = {
+  uz:['Ichki nashr tekshiruvi','Hujjatlarga qaytish','UZ loyihasini yuklash','Loyihani yuklab olish','Serverda saqlash mavjud emas. Tahrirni Markdown fayli sifatida yuklab oling.'],
+  ru:['Внутренняя проверка публикации','Вернуться к документам','Загрузить узбекский проект','Скачать проект','Сохранение на сервере недоступно. Скачайте редакцию в формате Markdown.'],
+  en:['Internal release checklist','Back to documents','Load Uzbek draft','Download draft','Server saving is unavailable. Download your revision as a Markdown file.'],
+} as const;
+
 type DeletionRequest = { id: string; account_id: string; created_at: string; reviewed_at: string | null };
 type Revision = { id: number; body: string; created_at: string };
 
@@ -45,11 +55,27 @@ export function ControlPrivacy({ client, lang }: { client: SupabaseClient; lang:
   const t = copy[lang];
   const [document, setDocument] = useState<(typeof documents)[number]>('privacy');
   const [language, setLanguage] = useState<Language>(lang);
+  const [checklistOpen,showChecklist]=useState(()=>location.hash==='#legal-release-checklist');
+  useEffect(()=>{
+    const sync=()=>showChecklist(location.hash==='#legal-release-checklist');
+    window.addEventListener('hashchange',sync);
+    return ()=>window.removeEventListener('hashchange',sync);
+  },[]);
+  function openChecklist(open:boolean) {
+    history.replaceState(null,'',location.pathname+location.search+(open?'#legal-release-checklist':''));
+    showChecklist(open);
+  }
+  if(checklistOpen)return <section>
+    <button type="button" onClick={()=>openChecklist(false)}>{work[lang][1]}</button>
+    <h3>{work[lang][0]}</h3>
+    <div lang="uz"><Markdown>{checklist}</Markdown></div>
+  </section>;
   return <>
     <h3>{t.requests}</h3>
     <DeletionRequests client={client} lang={lang}/>
     <h3>{t.drafts}</h3>
-    <p>{t.draftOnly}</p>
+    <p>{t.draftOnly} · {legalRevision}</p>
+    <button type="button" onClick={()=>openChecklist(true)}>{work[lang][0]}</button>
     <div className="toolbar">
       <label>{t.document}<select value={document} onChange={event => setDocument(event.target.value as typeof document)}>
         {documents.map((value, index) => <option key={value} value={value}>{t.documents[index]}</option>)}
@@ -145,13 +171,32 @@ function LegalDrafts({ client, lang, document, language }: {
   const [body, setBody] = useState('');
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [serverAvailable, setServerAvailable] = useState<boolean|null>(null);
   const [refresh, setRefresh] = useState(0);
   const busy = useRef(false);
-  const load = useCallback((offset: number) => client.rpc('control_legal_drafts', {
-    p_document: document, p_language: language, p_offset: offset,
-  }), [client, document, language]);
+  const load = useCallback(async (offset: number) => {
+    const response = await client.rpc('control_legal_drafts', {
+      p_document: document, p_language: language, p_offset: offset,
+    });
+    setServerAvailable(!response.error && Array.isArray(response.data));
+    return response;
+  }, [client, document, language]);
+  async function loadUzbekDraft() {
+    const slug=resolveDocument(document);
+    if (!slug) return;
+    const text=await bundled['./legal/'+slug+'.md']?.();
+    if(text)setBody(text);
+  }
+  function download() {
+    const url=URL.createObjectURL(new Blob([body],{type:'text/markdown;charset=utf-8'}));
+    const link=window.document.createElement('a');
+    link.href=url;
+    link.download='tovarix-'+document+'-'+language+'-draft.md';
+    link.click();
+    window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
   async function save() {
-    if (busy.current || !body.trim()) return;
+    if (busy.current || !serverAvailable || !body.trim()) return;
     busy.current = true;
     setPending(true);
     setFailed(false);
@@ -172,8 +217,11 @@ function LegalDrafts({ client, lang, document, language }: {
   return <>
     <form onSubmit={event => { event.preventDefault(); void save(); }}>
       <label>{t.text}<textarea required maxLength={20000} disabled={pending} value={body} onChange={event => setBody(event.target.value)}/></label>
-      <button disabled={pending || !body.trim()}>{t.save}</button>
+      {language==='uz'&&<button type="button" disabled={Boolean(body)||pending} onClick={()=>void loadUzbekDraft()}>{work[lang][2]}</button>}
+      <button type="button" disabled={pending || !body.trim()} onClick={download}>{work[lang][3]}</button>
+      {serverAvailable&&<button disabled={pending || !body.trim()}>{t.save}</button>}
     </form>
+    {serverAvailable===false&&<p>{work[lang][4]}</p>}
     {pending && <p role="status">{t.pending}</p>}
     {failed && <p role="alert">{t.error}</p>}
     <RowList<Revision> key={refresh} lang={lang} size={10} load={load}>{rows =>

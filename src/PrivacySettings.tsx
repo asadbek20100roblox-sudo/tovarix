@@ -1,3 +1,4 @@
+import {telegram} from './legal/catalog';
 import { useEffect, useRef, useState } from 'react';
 import { CookieConsent } from './CookieConsent';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -6,7 +7,7 @@ const labels = {
   uz: {
     title: 'Maxfiylik sozlamalari', back: 'Ilovaga qaytish', legal: 'Huquqiy markaz',
     login: 'Sozlamalarni boshqarish uchun hisobingizga kiring.', pending: 'Yuklanmoqda…',
-    error: 'Amalni bajarib bo‘lmadi. Qayta urinib ko‘ring.', saved: 'Tanlov saqlandi.',
+    error: 'Hisob sozlamalari hozir mavjud emas yoki amal bajarilmadi.', saved: 'Tanlov saqlandi.',
     consent: 'Rozilik sozlamalari', analytics: 'Ixtiyoriy tahlil', marketing: 'Marketing xabarlari',
     accept: 'Barchasini qabul qilish', reject: 'Barchasini rad etish', save: 'Tanlovni saqlash',
     history: 'So‘nggi o‘zgarishlar', allowed: 'Ruxsat berilgan', declined: 'Rad etilgan',
@@ -18,7 +19,7 @@ const labels = {
   ru: {
     title: 'Настройки конфиденциальности', back: 'Вернуться в приложение', legal: 'Правовой центр',
     login: 'Войдите в аккаунт, чтобы управлять настройками.', pending: 'Загрузка…',
-    error: 'Не удалось выполнить действие. Попробуйте ещё раз.', saved: 'Настройки сохранены.',
+    error: 'Настройки аккаунта недоступны или действие не выполнено.', saved: 'Настройки сохранены.',
     consent: 'Настройки согласия', analytics: 'Необязательная аналитика', marketing: 'Маркетинговые сообщения',
     accept: 'Принять всё', reject: 'Отклонить всё', save: 'Сохранить выбор',
     history: 'Последние изменения', allowed: 'Разрешено', declined: 'Отклонено',
@@ -30,7 +31,7 @@ const labels = {
   en: {
     title: 'Privacy settings', back: 'Back to the app', legal: 'Legal center',
     login: 'Sign in to manage your settings.', pending: 'Loading…',
-    error: 'The action failed. Please try again.', saved: 'Preferences saved.',
+    error: 'Account settings are unavailable or the action could not be completed.', saved: 'Preferences saved.',
     consent: 'Consent preferences', analytics: 'Optional analytics', marketing: 'Marketing messages',
     accept: 'Accept all', reject: 'Reject all', save: 'Save preferences',
     history: 'Recent changes', allowed: 'Allowed', declined: 'Declined',
@@ -66,6 +67,11 @@ export function PrivacySettings({ client }: { client: SupabaseClient | null }) {
     <nav><a href="/">{t.back}</a>{' · '}<a href={`/legal#${lang}`}>{t.legal}</a></nav>
     <h1>{t.title}</h1>
     <CookieConsent lang={lang} settings/>
+    <p>{{
+      uz:'Hisob ma’lumotlari yoki o‘chirish bo‘yicha yordam kerak bo‘lsa, Telegram orqali murojaat qiling.',
+      ru:'По вопросам данных аккаунта и удаления обращайтесь в Telegram.',
+      en:'For help with account data or deletion, contact us on Telegram.',
+    }[lang]} <a href={telegram} target="_blank" rel="noreferrer">@uzPixelForge</a></p>
     {!client ? <p role="alert">{t.error}</p>
       : account === undefined ? <p role="status">{t.pending}</p>
       : account === null ? <p>{t.login}</p>

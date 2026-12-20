@@ -68,7 +68,30 @@ try {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const response = await page.goto(new URL('/legal-center.html', base).href);
   assert.equal(response.status(), 200);
-  await page.getByRole('heading', { name: 'Правовой центр' }).waitFor();
+  await page.getByRole('heading', { name: 'Huquqiy markaz', exact:true }).waitFor();
+  const documents=await page.locator('.legal-grid a').evaluateAll(links=>links.map(link=>link.href));
+  assert.equal(documents.length,13);
+  for(const url of documents){
+    assert.equal((await page.goto(url)).status(),200);
+    await page.locator('.legal-prose[aria-busy=false]').waitFor();
+    assert.ok((await page.locator('.legal-prose').innerText()).length>180);
+  }
+  await page.goto(new URL('/legal/privacy?lang=ru',base).href);
+  await page.getByRole('heading',{name:'Политика конфиденциальности',exact:true}).waitFor();
+  await page.getByRole('link',{name:'English',exact:true}).click();
+  await page.getByRole('heading',{name:'Privacy policy',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Change theme'}).click();
+  assert.equal(await page.locator('html').getAttribute('data-legal-theme'),'dark');
+  await page.reload();
+  await page.locator('.legal-shell.dark').waitFor();
+  for(const width of [320,360,390,412,768,1440]){
+    await page.setViewportSize({width,height:830});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  await page.goto(new URL('/legal/release-checklist',base).href);
+  await page.getByRole('heading',{name:'Hujjat topilmadi'}).waitFor();
+  await page.goto(new URL('/legal?lang=uz',base).href);
+  await page.getByRole('link',{name:'@uzPixelForge'}).waitFor();
   assert.equal(await page.locator('meta[name=robots]').getAttribute('content'), 'noindex,nofollow');
   await context.close();
   console.log('PASS mobile privacy preferences, export, request and draft legal page (mocked Auth/RPC)');

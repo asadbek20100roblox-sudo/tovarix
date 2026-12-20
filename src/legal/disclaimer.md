@@ -1,0 +1,5 @@
+TOVARIX hisob-kitob va boshqaruv vositasi. AI tavsiyalari xato yoki eskirgan bo‘lishi mumkin; muhim xarid, narx, soliq, buxgalteriya va huquqiy qarordan oldin raqamlar hamda hujjatlar mustaqil tekshirilishi lozim. TOVARIX cheki qonuniy fiskal chek bilan aynan bir xil deb taqdim etilmaydi, agar tegishli fiskal integratsiya tasdiqlanmagan bo‘lsa.
+
+AI faol bo‘lsa, vakolatli do‘kon ma’lumotlaridan tanlangan vazifa uchun zarur hajmda foydalaniladi. Google Gemini tashqi xizmatining amaldagi shartlari va ma’lumotlardan foydalanish holati tekshirilgach, aniq ma’lumot beriladi. Maxfiy kalitlar, parollar, shaxsiy hujjatlar va bank rekvizitlari AI ga yuborilmasligi kerak. AI mustaqil tarzda to‘lov yoki muhim ombor o‘zgarishini amalga oshirmasligi kerak.
+
+Xizmatda uzilish va uchinchi tomon integratsiyalarida muammo yuz berishi mumkin. Mas’uliyat faqat qonun ruxsat bergan chegaralarda belgilanadi; majburiy huquqlar, qonuniy kafolatlar va xizmat ko‘rsatuvchining javobgarligi ushbu matn bilan bekor qilinmaydi.

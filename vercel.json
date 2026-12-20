@@ -88,6 +88,10 @@
       "destination": "/legal-center.html"
     },
     {
+      "source": "/legal/:document",
+      "destination": "/legal-center.html"
+    },
+    {
       "source": "/settings/privacy",
       "destination": "/index.html"
     }

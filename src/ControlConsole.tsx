@@ -52,7 +52,7 @@ export function ControlConsole({client,lang,passwordChanged,preferences,admin,lo
     desktop.addEventListener('change',closeAtDesktop);
     return ()=>desktop.removeEventListener('change',closeAtDesktop);
   },[]);
-  const [section,setSection]=useState<Section>('dashboard');
+  const [section,setSection]=useState<Section>(()=>location.hash==='#legal-release-checklist'?'privacy':'dashboard');
   const [offset,setOffset]=useState(0);
   const [walletShop,openWallet]=useState<string>();
   const [search,setSearch]=useState('');
@@ -145,7 +145,7 @@ export function ControlConsole({client,lang,passwordChanged,preferences,admin,lo
     } catch {setError(true);}
     finally{setBusy(false);}
   }
-  function go(next:Section) {review(false);setSection(next);setOffset(0);setSearch('');setResult(undefined);setError(false);}
+  function go(next:Section) {if(location.hash==='#legal-release-checklist')history.replaceState(null,'',location.pathname+location.search);review(false);setSection(next);setOffset(0);setSearch('');setResult(undefined);setError(false);}
   const records=Array.isArray(result)?result as RecordRow[]:[];
   const object=(result??{}) as Record<string,number|string|Record<string,number>>;
   const flags=(result??{}) as Record<string,unknown>;

@@ -1,0 +1,7 @@
+To‘lov faqat tasdiqlangan xizmat ko‘rsatuvchi rekvizitlari va ruxsat etilgan to‘lov kanali orqali amalga oshiriladi. Tizimda tasdiqlash uchun haqiqiy to‘lov ma’lumotlari solishtiriladi. To‘lov tasdiqlanmasdan pullik huquq faollashtirilmaydi, bundan alohida belgilangan sovg‘a va bepul sinov mustasno.
+
+Noto‘g‘ri, takroriy yoki xato summa bilan amalga oshirilgan to‘lov bo‘yicha foydalanuvchi Telegram yoki tasdiqlangan email orqali murojaat qiladi. Murojaatda to‘lov qachon qilingani, summa, to‘lov ma’lumotnomasi va tegishli hisob ko‘rsatiladi. Bank karta maxfiy rekvizitlari so‘ralmaydi. Operator tranzaksiyani, aktivatsiya muddatini va xizmatdan foydalanish holatini tekshiradi. Qaytarish huquqi va muddati tatbiq etiladigan qonunchilik hamda tasdiqlangan shartnoma asosida belgilanadi. Qonun bilan kafolatlangan huquqlar cheklanmaydi.
+
+**Rejalashtirilgan balans qoidasi (hali faol emas):** biznes balansiga tasdiqlangan oldindan to‘lov kiritiladi. Mablag‘ faqat TOVARIX xizmatlari uchun ishlatiladi. Bonuslar va to‘langan mablag‘ alohida hisoblanadi. Qaytarish va tuzatishlar kuzatiladigan tranzaksiyalar bilan qayd etiladi. Balansni boshqa shaxsga o‘tkazish, naqdlashtirish yoki to‘lov vositasi sifatida ishlatish ko‘zda tutilmagan; bu shartning huquqiy bahosi tasdiqlanishi kerak.
+
+Operator tasdiqlashi kerak: amaldagi to‘lov kanallari; qaytarish usuli va qonuniy muddatlari; oldindan to‘langan davrni hisoblash va bonus qoidalari; xato to‘lov, bekor qilish va nizolarni ko‘rib chiqish jarayoni.

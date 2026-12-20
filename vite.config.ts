@@ -1,9 +1,18 @@
 import { brandAssets } from './brand-assets.ts';
-import { defineConfig } from 'vite';
+import { defineConfig, type Connect } from 'vite';
 
+const legalRoutes: Connect.NextHandleFunction = (req,_res,next) => {
+  if (/^\/legal(?:\/[^/?]*)?\/?(?:\?|$)/.test(req.url??'')) req.url='/legal-center.html';
+  next();
+};
 const brand = brandAssets(false);
 export default defineConfig({
+  build: {rollupOptions:{input:{index:'index.html',legal:'legal-center.html'}}},
   plugins: [{
+    name:'legal-routes',
+    configureServer(server){server.middlewares.use(legalRoutes)},
+    configurePreviewServer(server){server.middlewares.use(legalRoutes)},
+  }, {
     name: 'tovarix-offline-shell',
     generateBundle(_options, bundle) {
       const assets = Object.keys(bundle);
@@ -39,7 +48,7 @@ export default defineConfig({
                 return response;
               }).catch(() => caches.open(cache).then(store => store.match(url.pathname, { ignoreVary: true }))));
             } else if (event.request.mode === 'navigate') {
-              event.respondWith(fetch(event.request).catch(() => caches.open(cache).then(store => store.match('/', { ignoreVary: true }))));
+              event.respondWith(fetch(event.request).catch(() => caches.open(cache).then(store => store.match(/^\\/legal(?:[/-]|$)/.test(url.pathname) ? '/legal-center.html' : '/', { ignoreVary: true }))));
             } else if (assets.includes(url.pathname + url.search)) {
               event.respondWith(caches.open(cache).then(store => store.match(url.pathname + url.search, { ignoreVary: true })).then(res => res || fetch(event.request)));
             }

@@ -163,6 +163,13 @@ try {
     await page.getByRole('button',{name:'Mark as reviewed',exact:true}).click();
     await page.getByText('Reviewed',{exact:true}).waitFor();
     await page.locator('.control-record summary').first().click();
+    if(width===390){
+      await page.getByRole('button',{name:'Internal release checklist'}).click();
+      await page.getByRole('heading',{name:'Internal release checklist'}).waitFor();
+      assert.equal(new URL(page.url()).hash,'#legal-release-checklist');
+      await page.getByRole('button',{name:'Back to documents'}).click();
+      await page.getByText('Drafts are visible in CONTROL.',{exact:false}).waitFor();
+    }
     assert.ok(await noOverflow(),width+' privacy sections overflow');
     if(mobile)await toggle.click();
     await nav.getByRole('button',{name:'Dark theme'}).click();

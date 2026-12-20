@@ -33,6 +33,11 @@ export function AccountAccess({ client, lang, recovery, finishRecovery, showPubl
 }) {
   const [registrationOpen, setRegistrationOpen] = useState<boolean|null>(null);
   const [retry,check]=useState(0);
+  const legal = {
+    uz:['Foydalanish shartlari loyihasi','Maxfiylik siyosati loyihasi','Mos yangi do‘konlar uchun 30 kun PREMIUM bepul. Sinov uchun avtomatik pul yechilmaydi.'],
+    ru:['Проект условий использования','Проект политики конфиденциальности','Подходящие новые магазины получают 30 дней PREMIUM бесплатно. Автоматического списания за пробный период нет.'],
+    en:['Draft terms of service','Draft privacy policy','Eligible new shops get 30 days of PREMIUM free. There is no automatic charge for the trial.'],
+  }[lang];
   const signupCopy={
     uz:['Bepul ro‘yxatdan o‘tish','Hozircha faqat taklif orqali. Taklif xatidagi havolani oching.','Qayta tekshirish'],
     ru:['Зарегистрироваться бесплатно','Пока регистрация доступна по приглашению. Откройте ссылку в письме с приглашением.','Проверить снова'],
@@ -151,6 +156,11 @@ export function AccountAccess({ client, lang, recovery, finishRecovery, showPubl
       {!resetting && !resending && field(l[26], <input name="password" type={registering&&shown===l[26]?'text':'password'} placeholder={registering?hints[0]:l[26]} aria-label={l[26]} autoComplete={registering || recovery ? 'new-password' : 'current-password'} minLength={8} required />)}
       {(registering || recovery) && field(t[4], <input name="confirmation" type={registering&&shown===t[4]?'text':'password'} placeholder={registering?'••••••••':t[4]} aria-label={t[4]} autoComplete="new-password" minLength={8} required />)}
       {registering && <>
+        <div className="signup-legal">
+          <a href={'/legal/terms?lang='+lang} target="_blank" rel="noreferrer">{legal[0]}</a>
+          <a href={'/legal/privacy?lang='+lang} target="_blank" rel="noreferrer">{legal[1]}</a>
+          {!previewSignup&&<p>{legal[2]}</p>}
+        </div>
         <details><summary><ShieldCheck size={16}/>{t[11]}</summary><p>{t[12]}</p></details>
         <label className="permission"><input type="checkbox" required name="terms" />{t[13]}</label>
       </>}

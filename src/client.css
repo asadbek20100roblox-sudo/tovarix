@@ -353,3 +353,6 @@ dialog.trial-welcome{position:fixed;inset:0;margin:auto;isolation:isolate;width:
 .demo-ledger input{width:115px}
 .presentation-brand{display:inline-flex;align-items:center;gap:8px;font-weight:750}
 .presentation-brand img{border-radius:9px}
+.signup-legal{display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center;font-size:14px}
+.signup-legal a{min-height:44px;display:inline-flex;align-items:center}
+.signup-legal p{flex-basis:100%;margin:0;background:var(--blue-soft);color:var(--blue-text);border-radius:12px;padding:10px 12px}
