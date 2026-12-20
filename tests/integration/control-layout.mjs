@@ -22,7 +22,9 @@ try {
     const context=await browser.newContext({...(mobile ? devices['Pixel 7'] : {}),viewport:{width,height:820},
       reducedMotion:'reduce',serviceWorkers:'block'});
     const unexpected=[];
-    let banned=false,operations=0;
+    const term={plan:'FREE',paid_until:null,trial_until:new Date(Date.now()+86400000).toISOString(),effective_plan:'PREMIUM'};
+    let ignore=false;
+    let reads=0;let banned=false,operations=0;
     await context.addInitScript(()=>localStorage.setItem('control.language','en'));
     await context.addInitScript(value=>sessionStorage.setItem('tovarix-control-tab-auth',JSON.stringify(value)),session);
     await context.route('**/*',async route=>{
@@ -58,8 +60,15 @@ try {
         if(cmd)operations++;
         if(cmd==='restore'||cmd==='suspend')banned=cmd==='suspend';
         const area=request.postDataJSON().p_area;
+        if(area==='subscriptions'&&cmd&&!ignore){
+          const payload=request.postDataJSON().p_payload;
+          assert.equal(payload.id,id);
+          if(cmd==='end-trial')Object.assign(term,{trial_until:new Date(Date.now()-5000).toISOString(),effective_plan:'FREE'});
+          else if(cmd==='cancel-plan')Object.assign(term,{plan:'FREE',effective_plan:'FREE',paid_until:null});
+          else if(cmd==='grant-plan')Object.assign(term,{plan:payload.plan,effective_plan:payload.plan,paid_until:payload.until});
+        }
         const data=area==='dashboard'?dashboard:area==='users'?(request.postDataJSON().p_search==='no-match'?[]:[{id,banned,email:long+'@example.test'}]):
-          ['subscriptions','businesses'].includes(area)?[{id,name:'Synthetic',branches:1,employees:0,products:2,effective_plan:'FREE'}]:area==='flags'?{ai:false,registration_open:false}:area==='security'?[{id,actor:id,action:long,detail:{description:long}}]:[];
+          ['subscriptions','businesses'].includes(area)?[{id,name:'Synthetic',branches:1,employees:0,products:2,...term}]:area==='flags'?(++reads===1?{ai:true,registration_open:false}:{registration_open:true}):area==='security'?[{id,actor:id,action:long,detail:{description:long}}]:[];
         return route.fulfill({headers,json:data});
       }
       unexpected.push(request.method()+' '+path.pathname);
@@ -170,6 +179,54 @@ try {
         await page.waitForTimeout(220);
         assert.ok(await noOverflow(),width+' overflow section '+i);
         assert.equal(await nav.locator('[aria-current=page]').getAttribute('data-index'),String(i));
+        if(i===4){
+          const editor=page.locator('.term-editor');
+          const open=async()=>{
+            if(!await editor.locator('select').isVisible())await editor.locator('summary').click();
+            await editor.locator('[name=reason]').fill('Fixture reason');
+          };
+          await open();
+          await editor.locator('select').selectOption('FREE');
+          assert.equal(await editor.locator('[name=until]').count(),0);
+          const submit=editor.getByRole('button',{name:'Confirm FREE'});
+          const confirm=page.locator('dialog.cp-sheet').getByRole('button',{name:'Confirm',exact:true});
+          await shot('free');assert.ok(await noOverflow());
+          const before=operations;
+          await submit.click();await page.keyboard.press('Escape');
+          assert.equal(operations,before);
+          await submit.click();await confirm.click();
+          await page.getByText('Synthetic · FREE',{exact:true}).waitFor();
+          assert.equal(operations,before+1);
+          if(width===390){
+            await open();await editor.locator('select').selectOption('START');
+            await editor.locator('[name=until]').fill(new Date(Date.now()+86400000*5).toISOString().slice(0,10));
+            await editor.getByRole('button',{name:'Confirm START'}).click();await confirm.click();
+            await page.getByText('Synthetic · START',{exact:true}).waitFor();
+            await open();await editor.locator('select').selectOption('FREE');
+            await submit.click();term.paid_until=new Date(Date.now()+86400000*9).toISOString();await confirm.click();
+            await page.getByText('Terms changed. Review the plan again.').waitFor();
+            assert.equal(operations,before+2);
+            await open();await editor.locator('select').selectOption('FREE');
+            ignore=true;await submit.click();await confirm.click();
+            await page.getByText('Unconfirmed. Check the current status.').waitFor();
+            ignore=false;await submit.click();
+            await confirm.evaluate(b=>{b.click();b.click()});
+            await page.getByText('Synthetic · FREE',{exact:true}).waitFor();
+            assert.equal(operations,before+4);
+          }
+        }
+        if(i===11){
+          const states=page.locator('.feature-state');
+          await states.first().waitFor();
+          assert.deepEqual(await states.allTextContents(),['Invite only','Enabled']);
+          await shot('flags');
+          await page.locator('.feature-refresh').click();
+          await page.getByText('Open',{exact:true}).waitFor();
+          assert.deepEqual(await states.allTextContents(),['Open','Unavailable']);
+          assert.ok(await noOverflow());
+          await page.locator('.feature-row button').click();
+          await page.locator('.cp-bar h2').getByText('AI Control').waitFor();
+        }
         if(i===5){
           await page.locator('.control-content article form button').first().click();
           await page.locator('dialog.cp-sheet').waitFor();

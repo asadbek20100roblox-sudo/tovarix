@@ -1,9 +1,10 @@
+import {ControlTerm} from './ControlTerm';
 import {ask,Navigation,Distribution} from './ControlUI';
 import {ControlPeople} from './ControlPeople';
 import {businessId,findTerm} from './subscription-guard';
 import {Balance,TopupInbox,walletEnabled} from './Balance';
 import { useEffect, useRef, useState } from 'react';
-import { Menu, X, Users, Building2, Clock, UserPlus, Calendar, Timer, BadgeCheck, Layers, Wallet, Bot, Headphones, ShieldCheck } from 'lucide-react';
+import { Menu, X, RefreshCw, ChevronRight, Users, Building2, Clock, UserPlus, Calendar, Timer, BadgeCheck, Layers, Wallet, Bot, Headphones, ShieldCheck } from 'lucide-react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ControlShops } from './ControlShops';
 import { ControlPrivacy } from './ControlPrivacy';
@@ -55,6 +56,12 @@ export function ControlConsole({client,lang,passwordChanged,preferences,admin,lo
   const [offset,setOffset]=useState(0);
   const [walletShop,openWallet]=useState<string>();
   const [search,setSearch]=useState('');
+  const [flagsRevision,reloadFlags]=useState(0);
+  const flagText={
+    uz:['Hamma uchun ochiq','Faqat taklif bilan','Yangi mijozlar mustaqil ro‘yxatdan o‘tishi mumkin.','Kirish uchun taklif xatidagi havola kerak.','Yoqilgan','O‘chirilgan','Holat noma’lum','Yangilash','AI boshqaruvi'],
+    ru:['Открыта','По приглашению','Новые клиенты могут зарегистрироваться самостоятельно.','Для регистрации нужна ссылка из письма с приглашением.','Включён','Выключен','Нет данных','Обновить','Управление AI'],
+    en:['Open','Invite only','New customers can sign up independently.','Customers need the link from their invitation email.','Enabled','Disabled','Unavailable','Refresh','Manage AI']
+  }[lang];
   const [result,setResult]=useState<unknown>();
   const [busy,setBusy]=useState(false);
   const [summary,setSummary]=useState<Record<string,string>>();
@@ -118,7 +125,7 @@ export function ControlConsole({client,lang,passwordChanged,preferences,admin,lo
       });
     },search?150:0);
     return ()=>{active=false;window.clearTimeout(timeout);};
-  },[client,hasRpc,offset,search,section]);
+  },[client,hasRpc,offset,search,section,flagsRevision]);
   async function change(command:string,payload:Record<string,unknown>) {
     if(busy) return;
     setBusy(true);setError(false);
@@ -141,6 +148,7 @@ export function ControlConsole({client,lang,passwordChanged,preferences,admin,lo
   function go(next:Section) {review(false);setSection(next);setOffset(0);setSearch('');setResult(undefined);setError(false);}
   const records=Array.isArray(result)?result as RecordRow[]:[];
   const object=(result??{}) as Record<string,number|string|Record<string,number>>;
+  const flags=(result??{}) as Record<string,unknown>;
   const amounts=object.plan_distribution as Record<string,number>|undefined;
   const selected=sections.indexOf(section);
   const links=(mobile:boolean)=><Navigation key={section} {...{busy,selected,preferences,lang,admin,logout}} labels={nav} choose={i=>{
@@ -205,9 +213,22 @@ export function ControlConsole({client,lang,passwordChanged,preferences,admin,lo
         </div>:<p>{healthText[3]}</p>}
         </details>
       </>}
-      {section==='flags'&&result!=null&&<dl>
-        <dt>{t[24]}</dt><dd>{object.registration_open?'ON':'OFF'}</dd><dt>{t[25]}</dt><dd>{object.ai?'ON':'OFF'}</dd>
-      </dl>}
+      {section==='flags'&&<>
+        {!error&&result!==undefined&&<section className="feature-list" aria-live="polite">
+          {[UserPlus,Bot].map((Icon,i)=>{
+            const value=i?flags.ai:flags.registration_open;
+            const known=typeof value==='boolean';
+            return <div key={i} className="feature-row">
+              <span className="feature-symbol"><Icon size={21}/></span>
+              <strong>{t[24+i]}</strong>
+              <span className="feature-state" data-active={known?value:undefined}>{known?flagText[(i?4:0)+(value?0:1)]:flagText[6]}</span>
+              {i===0?known&&<p>{flagText[value?2:3]}</p>:
+                <button type="button" onClick={()=>go('ai')}>{flagText[8]}<ChevronRight size={16}/></button>}
+            </div>
+          })}
+        </section>}
+        <button className="feature-refresh" disabled={result===undefined&&!error} onClick={()=>{setError(false);setResult(undefined);reloadFlags(n=>n+1)}}><RefreshCw size={17}/>{flagText[7]}</button>
+      </>}
       {['businesses','subscriptions'].includes(section)&&
         <input type="search" aria-label={t[0]} placeholder={'ID · '+t[0]} value={search} disabled={busy} onChange={e=>{setSearch(e.target.value);setOffset(0);}}/>}
       {section==='notifications'&&<form onSubmit={async e=>{
@@ -253,27 +274,11 @@ export function ControlConsole({client,lang,passwordChanged,preferences,admin,lo
           <strong>{row.name} · {row.effective_plan}</strong>
           <small>{row.business_type}</small>
           <small>{t[20]} {row.branches} · {t[21]} {row.employees} · {t[22]} {row.products}</small>
-          {row.paid_until&&<time>{new Date(String(row.paid_until)).toLocaleDateString(lang)}</time>}
+          {section!=='subscriptions'&&row.paid_until&&<time>{new Date(String(row.paid_until)).toLocaleDateString(lang)}</time>}
           {section==='subscriptions'&&walletEnabled&&<details open={walletShop===String(row.id)} onToggle={e=>{const opened=e.currentTarget.open;openWallet(old=>opened?String(row.id):old===String(row.id)?undefined:old)}}><summary>{{uz:'Balans va obuna',ru:'Баланс и подписка',en:'Balance and subscription'}[lang]}</summary>
             {walletShop===String(row.id)&&<Balance admin shopName={String(row.name)} business={String(row.id)} client={client} lang={lang}/>}</details>}
-          {section==='subscriptions'&&!walletEnabled&&<details><summary>{nav[4]}</summary><form onSubmit={async e=>{
-            e.preventDefault();const values=new FormData(e.currentTarget);
-            const action=(e.nativeEvent as SubmitEvent).submitter?.getAttribute('value')??'grant-plan';
-            const until=String(values.get('until')||'');
-            if(action==='grant-plan'&&(!until||Date.parse(until+'T23:59:00+05:00')<=Date.now())){setError(true);return}
-            if(action==='grant-plan'&&row.paid_until&&Date.parse(String(row.paid_until))>Date.now()&&
-             (row.plan!==values.get('plan')||Date.parse(until+'T23:59:00+05:00')<Date.parse(String(row.paid_until)))){
-              notify({uz:'To‘langan muddatni qisqartirib bo‘lmaydi',ru:'Нельзя сокращать оплаченный срок или менять активный тариф без перерасчёта',en:'Cannot shorten a paid term or change an active plan without proration'}[lang]);return;
-            }
-            const label=action==='grant-plan'?t[10]+' · '+values.get('plan')+' · '+until:action==='cancel-plan'?t[11]:t[12];
-            if(await ask(lang,[row.name,row.effective_plan,row.paid_until,label,values.get('reason')].join('\n')))void change(action,{id:row.id,reason:values.get('reason'),plan:values.get('plan'),until:until?until+'T23:59:00+05:00':null});
-          }}>
-            <label>{t[6]}<input name="reason" minLength={4} maxLength={300} required/></label>
-            <select name="plan" aria-label={nav[selected]}>{plans.filter(plan=>plan.id!=='FREE').map(plan=><option key={plan.id}>{plan.id}</option>)}</select>
-            <input name="until" type="date" aria-label={t[10]}/>
-            <button disabled={busy} value="grant-plan">{t[10]}</button><button disabled={busy} value="cancel-plan">{t[11]}</button>
-            <button disabled={busy} value="end-trial">{t[12]}</button>
-          </form></details>}
+          {section==='subscriptions'&&!walletEnabled&&<ControlTerm key={[row.id,row.plan,row.paid_until,row.trial_until].join('/')}
+            {...{client,row,lang,search,offset,busy,setBusy,notify}} update={setResult}/> }
         </>}
         {section==='finance'&&<><strong>{row.amount_uzs} UZS · {row.plan}</strong><small>{row.business_id} · {row.created_at}</small></>}
         {section==='promos'&&<>
