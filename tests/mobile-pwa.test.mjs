@@ -22,12 +22,12 @@ test('account change clears disposable snapshots but preserves unresolved financ
 
 test('generated PWA worker accepts explicit updates and never intercepts private API requests', () => {
   let source = '';
-  const plugin = config.plugins?.[0];
+  const plugin = config.plugins?.find(item => item?.name === 'tovarix-offline-shell');
   assert.ok(plugin && typeof plugin === 'object' && 'generateBundle' in plugin);
   plugin.generateBundle.call({ emitFile(asset) { source = String(asset.source); } }, {}, {
     'assets/index.js': { type: 'chunk' },
   });
-  assert.ok(source);
+  assert.match(source, /const assets = \[[^\n]*"\/legal-center\.html"/);
   const handlers = new Map();
   let skipped = 0;
   const worker = { addEventListener(name, handler) { handlers.set(name, handler); }, skipWaiting() { skipped++; }, clients: { claim() {} } };
