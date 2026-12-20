@@ -39,13 +39,13 @@ export function PublicPresentation({signup,demo}:{signup?:()=>void;demo?:()=>voi
    },125);
    function outside(event:Event){
      if(event.target instanceof Node&&!panel.current?.contains(event.target)&&
-       (event.type==='focusin'||(event.target instanceof Element&&event.target.closest('button,a,input,select,summary'))))setOpen(false);
+       (event.target instanceof Element && (event.type==='focusin' ? event.target.matches('input,textarea') : event.target.closest('button,a,input,select,summary'))))setOpen(false);
    }
    function escape(event:KeyboardEvent){if(event.key==='Escape')setOpen(false)}
    document.addEventListener('focusin',outside);
-   document.addEventListener('pointerdown',outside);
+   document.addEventListener('click',outside);
    document.addEventListener('keydown',escape);
-   return ()=>{clearInterval(timer);document.removeEventListener('focusin',outside);document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape)};
+   return ()=>{clearInterval(timer);document.removeEventListener('focusin',outside);document.removeEventListener('click',outside);document.removeEventListener('keydown',escape)};
  },[open]);
  const completed=elapsed>=30;
  const [title,description,shot]=scenes[Math.min(5,Math.floor(elapsed/5))];

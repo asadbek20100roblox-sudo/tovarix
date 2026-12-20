@@ -346,7 +346,6 @@ dialog.trial-welcome{position:fixed;inset:0;margin:auto;isolation:isolate;width:
 @media(max-width:560px){.presentation-scene{grid-template-columns:1fr}.presentation-scene img{max-height:132px}.presentation-top button{font-size:12px}}
 @media(prefers-reduced-motion:no-preference){.presentation-scene{animation:presentation-in 260ms cubic-bezier(.22,1,.36,1)}.presentation :is(a,button):active{transform:scale(.97)}}
 @keyframes presentation-in{from{opacity:.35;transform:translateY(5px)}}
-.auth-card:has(.presentation){max-width:600px}
 .demo-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px;margin:12px 0}
 .demo-actions a{padding:10px 4px}
 .demo-ledger .activity-row{flex-wrap:wrap}

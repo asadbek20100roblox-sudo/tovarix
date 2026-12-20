@@ -54,6 +54,11 @@ try {
     await client.locator('.auth-card [name=email]').fill('fixture@example.test');
     assert.equal(await client.locator('.presentation').count(),0);
     assert.equal(await client.locator('.auth-card [name=email]').inputValue(),'fixture@example.test');
+    await client.evaluate(()=>localStorage.removeItem('tovarix.presentation.2026-12'));
+    await client.reload();
+    await client.locator('.presentation').waitFor();
+    await client.locator('.signup-entry').click();
+    await client.locator('[name=given_name]').waitFor();
     await client.goto(new URL('/?signup=1',base).href);
     await client.locator('[name=given_name]').waitFor();
     assert.equal(await client.locator('.presentation').count(),0);
