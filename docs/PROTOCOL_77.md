@@ -15,3 +15,7 @@ Wallet entries are sensitive. Restrict reads to the owner and confirmed CONTROL 
 
 ## Smart Business 1.0.3
 Pairing does not grant automatic reports. Obtain explicit category consent, recheck ownership before sending and keep private chat IDs and queue payloads out of logs. Telegram may receive the shop name, product and store names, quantities, expiry dates and aggregate financial figures. Never add customer identifiers or contact details. Confirm permitted retention, disclosure and revocation before rollout. See SMART_103.md.
+
+## 1.0.4 AI review
+
+Use server-derived actor and session identity. Recheck shop membership, effective plan and feature permissions when reserving and settling. Keep request UUIDs scoped to the business. A live reservation blocks concurrent overspend for up to three minutes. Failed provider calls and invalid extractions do not consume the shop allowance. Preserve provider-level budget controls. Keep raw photos and OCR rows out of conversation history and the audit trail. The OCR marker, actor, usage and outcome are retained. Verify provider retention terms, redaction guidance, AI data notices, retention schedules and erasure dependencies before production enablement. No automatic inventory, pricing or payment actions.

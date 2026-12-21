@@ -27,3 +27,7 @@ Hosted legacy directory sorts/filters within the page, limits exact ID scans to 
 
 ## 1.0.3 candidate
 The hosted database lacks prerequisite Telegram and FEFO tables. Keep the smart feature build flag off until the backup, upgrade, owner approval and private bot checks in docs/SMART_103.md pass. Expiry write-offs are full-lot only at current catalog cost. Telegram dispatch requires an external schedule and does not backfill missed days. Five moderate advisories remain under ExcelJS archival dependencies. Do not force a breaking dependency downgrade.
+
+## 1.0.4 release gates
+
+Vercel connector requires reauthentication. No deployment IDs verified for this candidate. Tvx is behind the required schema. Two new migrations are unapproved. No real backup restoration or live Gemini OCR validation. Before enabling review mixed baskets, offline policy quotes, provider data retention, the provisional PLUS quota and global AI budget. See docs/SMART_104.md.

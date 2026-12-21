@@ -49,3 +49,7 @@ Compatible Client subscription summary and application review. CONTROL displays 
 - Batch provenance, FEFO visibility, expiry reminders and confirmed stock losses using migration 20261222090000.
 - Telegram opt-in categories, schedules, aggregate reports and test requests. AAL2 controls and aggregate diagnostics.
 - See docs/SMART_103.md for deployment gates, existing-schema behavior and report definitions.
+
+## 1.0.4 Smart AI & Commerce · candidate
+
+Added scheduled percentage and fixed discounts alongside 2+1, pricing suggestions for creation and editing, shared AI quotas, CONTROL configuration and diagnostics, forecast and advisor modes, editable product and invoice photo drafts and a synthetic DEMO. Corrected the distinction between weekly and daily quota notices. Deployment gates are documented in docs/SMART_104.md.
