@@ -113,3 +113,6 @@ Production deployment IDs recorded on submission and previous rollback candidate
 - DEMO dpl_9wCfVAMB3KoYfZTwfZ5r8W2x23pz / dpl_26h8njzW3RJw9meM6zcD36igtvjK
 
 Verified production via Chromium on Client and DEMO at 320px. All 13 documents and both aliases loaded on each. Client signup links and trial notice passed. CONTROL production bundle contains the checklist route. Authenticated CONTROL interactions tested with mocks only. All three domains served standalone manifests, 12 correctly sized PNG icons and workers (/control-sw.js on CONTROL, /sw.js elsewhere). No production migrations. Full RU/EN body translations and legal approval remain pending.
+
+## 1.0.3 Smart Business release candidate
+Branch codex/v1.0.3-smart-business from 846fb6c. Display version 1.0.3, internal 1.3.4, Android 22. No production writes. Added personalized shortcuts, expiry and loss handling, Telegram reports and CONTROL switches plus local DEMO previews. VITE_SMART_103 is off on hosted builds until the schema and dispatch path pass approval. Tvx read-only check found 52 migration records, no stock_lots or telegram_accounts. Do not infer migration mapping from timestamps. Local isolated PostgreSQL 17 concurrent writes and PGlite populated upgrade passed. Publication needs Vercel reconnection.

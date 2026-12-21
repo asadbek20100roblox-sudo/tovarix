@@ -1,3 +1,5 @@
+import {Expiry,useSmartData,expiryNotices,writeOff} from './Expiry';
+import {smart103} from './capabilities';
 import {PremiumWelcome} from './PremiumWelcome';
 import {enabled as policies,PolicyEditor,usePolicy} from './RetailPolicy';
 import {UnitPreferences,readUnits} from './UnitPreferences';
@@ -550,6 +552,8 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
   const [generating,setGenerating]=useState(false);
   const findCode=useMemo(()=>barcodeIndex(snapshot.products),[snapshot.products]);
   const bc=barcodeCopy[lang];
+  const inventoryAccess=owner||!!member?.permissions.includes('inventory');
+  const smart=useSmartData(client,business,store,revision,smart103&&online&&inventoryAccess);
   const canEdit=owner||Boolean(member?.permissions.includes('catalog'));
   const batch=useMemo(()=>snapshot.products.filter(p=>picked.includes(p.id)),[picked,snapshot.products]);
   const [loadingCustomers,setLoadingCustomers]=useState(true);
@@ -1250,6 +1254,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
           {{uz:'Kamerani almashtirish',ru:'Сменить камеру',en:'Switch camera'}[lang]}
         </button>}
       {scanning && tab===activeTab && (tab===1 || tab===2) && <div className="scan-frame"><video ref={video} autoPlay muted playsInline /></div>}
+      {tab===3&&smart?.expiry&&<Expiry key={scope} lots={smart.lots} history={smart.history} lang={lang} discard={owner?async l=>{await writeOff(client,business,store,scope,l);reload(n=>n+1)}:undefined}/>}
       {tab === 3 && categories.length>0 && <select aria-label={attributeNames[lang][7]} value={activeCategory}
         onChange={event=>{setCategory(event.target.value);setCatalogPage(0);}}>
         <option value="">{posText[4]}</option>{categories.map(name=><option key={name}>{name}</option>)}
@@ -1360,7 +1365,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
               defaultValue={operationDraft<{p_reason:string}>('tovarix.stock-adjust.'+scope+'.'+p.id)?.p_reason}/>
             <button>{t[12]}</button>
           </form>}
-          {tab === 3 && extendedRetail && <InventoryLots {...{client,business,store,user,lang}} product={p.id} done={()=>reload(n=>n+1)}/>}
+          {tab === 3 && inventoryAccess && (extendedRetail||smart?.expiry) && <InventoryLots key={scope+p.id} smart={smart?.expiry} {...{client,business,store,user,lang}} product={p.id} done={()=>reload(n=>n+1)}/>}
           {tab === 3 && extendedRetail && (() => {
             const key = 'tovarix.stock-count.' + scope + '.' + p.id;
             const draft = operationDraft<{ p_expected: number; p_count: number; p_reason: string }>(key);
@@ -1476,7 +1481,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
           try{localStorage.setItem(unitKey,JSON.stringify(v));setUnits(v)}catch{setError(t[33])}
         }}/>,
         10:<HardwareDiagnostics lang={lang}/>,
-        11:owner&&extendedRetail&&<TelegramSettings {...{client,lang,business}}/>,
+        11:owner&&(smart103?smart?.reports:extendedRetail)&&<TelegramSettings key={business} expiry={smart?.expiry} smart={smart?.reports} {...{client,lang,business}}/>,
         13:<><ReleaseNews history {...{lang,user}}/><button onClick={()=>change(13)}>{pages[13]}</button></>
       }}>
       {owner&&walletEnabled&&<Balance key={'wallet'+business} client={client} lang={lang} business={business} refresh={()=>reload(n=>n+1)}/>}
@@ -1733,6 +1738,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
     <span hidden data-update-blocked={unsafeUpdate||activeTab===1}/>
     <AppNavigation quick={[1,27,...extendedRetail&&(owner||member?.permissions.includes("inventory"))?[3]:[],...canEdit?[2]:[],6,...features?.expenses?[12]:[],15,...features?.purchases?[10]:[]]} scan={()=>{change(1);setScanning(true)}} showBusiness={showBusiness} desktop account={user} canUpgrade={owner} access={access} tab={activeTab} {...{ pages, lang, profile, role, online }} go={change}
       noticeScope={scope} alerts={[
+        ...expiryNotices(smart?.lots??[],lang,()=>{change(3);requestAnimationFrame(()=>document.querySelector<HTMLElement>('.expiry-panel')?.focus())}),
         ...(smartPlanning&&owner&&online?planNotices.map(n=>({...n,action:()=>{change(0);requestAnimationFrame(()=>n.action?.())}})):[]),
         ...(access(15)==='open'?dueNotices.map(n=>({...n,action:()=>{change(15);requestAnimationFrame(()=>n.action?.())}})):[]),
         ...(aiNotice&&access(9)==='open'?[{id:'ai:'+tashkentDate(),kind:4 as const,title:pages[9],body:aiNotice,label:pages[9],action:()=>change(9)}]:[]),

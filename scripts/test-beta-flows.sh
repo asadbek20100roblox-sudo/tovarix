@@ -21,6 +21,7 @@ npm run build
 npm run build:control
 node --test tests/integration/pwa.mjs
 node --test tests/integration/notices.mjs
+node --test tests/integration/smart103.mjs
 node --test tests/integration/weight-replay.mjs
 node --test tests/integration/balance-ui.mjs
 cp dist-control/control.html dist/control.html

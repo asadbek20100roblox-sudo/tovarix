@@ -37,7 +37,7 @@ test('Telegram tokens are single-use, owner-scoped and produce a single dispatch
     assert.equal(await use(3,202,token), false);
     await db.exec(login(1));
     await db.query("select public.telegram_settings($1,'save',true,false,0::smallint,0::smallint)",[id]);
-    await db.exec('reset role');
+    await db.exec('reset role;update commerce_private.smart_flags set reports=true');
     await db.query("insert into commerce_private.telegram_outbox(business_id,event) values($1,'refund')",[id]);
     await db.exec('set role service_role');
     const { rows } = await db.query('select * from public.telegram_dispatch()');

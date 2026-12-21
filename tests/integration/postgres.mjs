@@ -126,6 +126,14 @@ test('concurrent checkout serializes duplicates and competing stock deductions a
     assert.equal(race.filter(x=>x.status==='fulfilled').length,1);
     assert.match(race.find(x=>x.status==='rejected').reason.message,/stale balance/);
     assert.equal((await wallet(one,{})).cash,11000);
+    await one.query("select public.smart_control('expiry',true)");
+    const lots=(db,action,data)=>db.query('select public.smart_stock($1,$2,$3,$4) result',[business,store,action,data]);
+    const intake={request:crypto.randomUUID(),product,label:'Expired',quantity:2,expires:'2020-01-01'};
+    const received=await Promise.all([one,two].map(db=>lots(db,'receive',intake)));
+    assert.deepEqual(received[0].rows,received[1].rows);
+    const losses=await Promise.allSettled([one,two].map(db=>lots(db,'discard',{request:crypto.randomUUID(),lot:received[0].rows[0].result,quantity:2})));
+    assert.equal(losses.filter(r=>r.status==='fulfilled').length,1);
+    assert.equal((await lots(one,'read',{})).rows[0].result.history.length,1);
   } finally {
     await Promise.all(clients.map(db => db.end()));
   }

@@ -1,3 +1,6 @@
+import {Expiry,expiryNotices,type Lot} from './Expiry';
+import {DemoReports} from './DemoReports';
+import {tashkentDate} from './report-period';
 import {PublicPresentation,signupUrl} from './PublicPresentation';
 import {unitName,units,milli,searchKey} from './units';
 import {SettingsHub,useAppearance} from './SettingsHub';
@@ -23,7 +26,7 @@ const productsSeed = [
 ];
 type Product = typeof productsSeed[number];
 type Sale = { id: string; date: string; total: number; cost: number; payment?:string };
-type DemoState = { products: Product[]; sales: Sale[]; debts?:number[] };
+type DemoState = { extraExpenses?:number[]; products: Product[]; sales: Sale[]; debts?:number[] };
 const storageKey = 'tovarix-demo-market-v1';
 const staff = [
   { name: 'Aziza Karimova', initials: 'AK', role: 0, sales: 24, total: 3465000, tone: 'blue' },
@@ -110,6 +113,13 @@ export function DemoWorkspace({ standalone = false,Studio }: {
     lang === 'uz' ? 'Xaridlar' : lang === 'ru' ? 'Закупки' : 'Purchases', t[6], lang === 'uz' ? 'Xarajatlar' : lang === 'ru' ? 'Расходы' : 'Expenses',
     lang === 'uz' ? 'Yordam' : lang === 'ru' ? 'Поддержка' : 'Support', t[7], lang==='uz'?'Moliya':lang==='ru'?'Финансы':'Finance'];
 
+  const demoDay=(offset:number)=>new Date(Date.parse(tashkentDate())+offset*86400000).toISOString().slice(0,10);
+  const milk=state.products.find(p=>p.id==='1'),stock=milk?.stock??0;
+  const lots:Lot[]=[
+    ...[Math.max(0,stock-30),Math.min(stock,30)].map((quantity,i)=>({id:'milk'+i,name:milk?.names[loc]??'',quantity,label:'M-0'+(i+1),expires_on:demoDay(i?30:3),made:demoDay(-3),supplier:'DEMO Dairy'})),
+    {id:'expired',label:'D-04',name:['Qatiq','Катык','Yogurt'][loc],quantity:2.5,unit:'litr',expires_on:demoDay(-1),supplier:'DEMO Dairy'}
+  ].filter(l=>l.quantity>0);
+  const preview=<DemoReports lang={lang} sales={state.sales} debt={debts.reduce((a,b)=>a+b,0)} expenses={185000+(state.extraExpenses??[]).reduce((a,b)=>a+b,0)}/>;
   const critical = state.products.filter(p => p.stock <= 5).map(p => ({ id: p.id, name: p.names[loc], quantity: p.stock, unit:unitName(p.unit) }));
   const start = new Date();
   start.setHours(0, 0, 0, 0);
@@ -134,7 +144,7 @@ export function DemoWorkspace({ standalone = false,Studio }: {
     if (saleLock.current || total === null || !picked.length || picked.some(p => cart[p.id] > p.stock)) return;
     saleLock.current=true;
     window.setTimeout(()=>{saleLock.current=false},300);
-    save({ debts:payment==='credit'?debts.map((debt,index)=>index===buyer?debt+total:debt):debts,products: state.products.map(p => ({ ...p, stock: Math.round((p.stock - (cart[p.id] || 0))*1000)/1000 })), sales: [...state.sales, {
+    save({...state, debts:payment==='credit'?debts.map((debt,index)=>index===buyer?debt+total:debt):debts,products: state.products.map(p => ({ ...p, stock: Math.round((p.stock - (cart[p.id] || 0))*1000)/1000 })), sales: [...state.sales, {
       id: 'demo-' + Date.now() + '-' + (state.sales.length + 1), date: new Date().toISOString(), total, payment,
       cost: picked.reduce((sum, p) => sum + p.cost * cart[p.id], 0),
     }] });
@@ -153,6 +163,7 @@ export function DemoWorkspace({ standalone = false,Studio }: {
     }} />}
     {(tab === 1 || tab === 2 || tab === 3) && <div className="page-enter">
       <div className="page-heading"><div><p className="section-caption">{t[2]}</p><h1>{pages[tab]}</h1></div><span className="status-chip neutral">{state.products.length} {t[9].toLowerCase()}</span></div>
+      {tab===3&&<Expiry lots={lots} lang={lang}/>}
       {tab === 2 && <details className="demo-add"><summary>{t[31]}</summary><form onSubmit={e => {
         e.preventDefault();
         const form = e.currentTarget;
@@ -216,7 +227,7 @@ export function DemoWorkspace({ standalone = false,Studio }: {
         <details><summary>{t[23]}<ChevronRight size={16} /></summary><p>{t[24]}</p></details>
       </article>)}</div>
     </div>}
-    {tab===5&&pageVisible&&<SettingsHub lang={lang} prefs={{dark,theme:setDark,language:setLang}} shop={words[0]} profile="Aziza" role={t[19]} actions={{4:()=>window.dispatchEvent(new Event('tv-notice-settings'))}}>
+    {tab===5&&pageVisible&&<SettingsHub sections={{11:preview}} lang={lang} prefs={{dark,theme:setDark,language:setLang}} shop={words[0]} profile="Aziza" role={t[19]} actions={{4:()=>window.dispatchEvent(new Event('tv-notice-settings'))}}>
       {!standalone && <a className="download-link" href="/downloads/TOVARIX.html" download><Download size={17} />{t[26]}</a>}
       <PlanCarousel lang={lang}/>
     </SettingsHub>}
@@ -242,6 +253,15 @@ export function DemoWorkspace({ standalone = false,Studio }: {
       <p><button onClick={()=>showAnswer(true)}>{words[8]}</button></p>
       {answer&&<article className="activity-row"><div><strong>{d[1]} · {money(sales.reduce((sum,s)=>sum+s.total,0))}</strong><small>{words[9]}</small></div></article>}
     </section>}
+    {tab===11&&preview}
+    {tab===12&&<form className="expense-entry" onSubmit={e=>{
+      e.preventDefault();
+      const amount=Number(new FormData(e.currentTarget).get('amount'));
+      if(Number.isSafeInteger(amount)&&amount>0&&amount<=1000000000){
+       save({...state,extraExpenses:[...state.extraExpenses??[],amount]});e.currentTarget.reset();
+      }
+    }}><input type="number" name="amount" aria-label="UZS" placeholder="UZS" required min="1" max="1000000000"/><button>+ {pages[12]}</button></form>}
+    {tab===12&&state.extraExpenses?.map((v,i)=><p key={i}>{money(v)}</p>)}
     {tab===12&&<section className="demo-ledger"><h1>{pages[12]}</h1>{[['Ijara / Аренда / Rent',125000],['Yetkazish / Доставка / Delivery',60000]].map(([title,amount])=>
       <article className="activity-row" key={title}><strong>{String(title).split(' / ')[loc]}</strong><span>{money(Number(amount))}</span></article>)}
     </section>}
@@ -249,7 +269,7 @@ export function DemoWorkspace({ standalone = false,Studio }: {
     </>;
   }
   return <main className={'workspace demo-workspace ' + (dark ? 'dark' : 'light')}>
-    <AppNavigation quick={[1,2,15,...Studio?[27]:[]]} desktop account="demo" pages={pages} tab={tab} go={change} lang={lang} online={false} profile="Aziza" role={t[19]} noticeScope="demo" access={id=>[7,10,13].includes(id)?'hidden':'open'} alerts={critical.map(p=>stockNotice(lang,p,()=>{change(3);setQuery(p.name)}))} />
+    <AppNavigation quick={[1,2,12,15,...Studio?[27]:[]]} desktop account="demo" pages={pages} tab={tab} go={change} lang={lang} online={false} profile="Aziza" role={t[19]} noticeScope="demo" access={id=>[7,10,13].includes(id)?'hidden':'open'} alerts={[...expiryNotices(lots,lang,()=>change(3)),...critical.map(p=>stockNotice(lang,p,()=>{change(3);setQuery(p.name)}))]} />
     <div className="demo-banner"><CircleAlert size={16} /><strong>{t[0]}</strong><span>{t[1]} · {words[11]}</span></div>
     {!standalone&&tab===0&&<><PublicPresentation demo={()=>change(1)}/><div className="demo-actions"><button className="primary-button" onClick={()=>change(1)}>{words[3]}</button><a href={signupUrl}>{t[34]}</a></div></>}
     {status && <p className="success-note" role="status">{status}</p>}

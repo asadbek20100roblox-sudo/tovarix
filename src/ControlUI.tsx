@@ -36,7 +36,7 @@ export function Navigation({lang,labels,selected,choose,busy,logout,preferences,
   {i===5&&<div className="cp-pref"><Languages size={16}/>{names[8]}<Palette size={16}/>{names[9]}{preferences}</div>}
   </div></div></div>
  })}
- <div className="cp-foot"><ShieldCheck size={18}/><span>{admin}<small>CONTROL · 1.0.2.1</small></span><button type="button" aria-label={names[6]} title={names[6]} onClick={()=>void ask(lang,names[6]+'?').then(ok=>{if(ok)logout()})}><LogOut size={18}/></button></div>
+ <div className="cp-foot"><ShieldCheck size={18}/><span>{admin}<small>CONTROL · 1.0.3</small></span><button type="button" aria-label={names[6]} title={names[6]} onClick={()=>void ask(lang,names[6]+'?').then(ok=>{if(ok)logout()})}><LogOut size={18}/></button></div>
  </>
 }
 

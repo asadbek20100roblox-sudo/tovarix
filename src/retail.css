@@ -63,3 +63,10 @@
 .quick-grid span{flex:1;white-space:normal;font-size:13px}
 .quick-grid>div button{width:44px;justify-content:center;padding:0}
 @media(max-width:767px){.retail-dialog.shortcuts{margin:auto auto 0;inset:auto 0 0;border-radius:22px 22px 0 0}}
+.expiry-panel{padding:14px;background:var(--card);border:1px solid var(--line);border-radius:18px;margin:14px 0;scroll-margin-top:90px;overflow-wrap:anywhere}
+.expiry-panel h2{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:17px}
+.expiry-panel h2 small,.expiry-panel [aria-pressed=true]{color:var(--blue-text);background:var(--blue-soft);border-radius:12px;padding:7px}
+.expiry-rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;max-height:50dvh;overflow:auto;margin:10px 0}
+.expiry-rows>div{display:grid;align-content:start;background:var(--surface);border-radius:14px;gap:5px;padding:13px;font-size:14px}
+.expiry-rows b{font-size:13px}
+.expiry-panel button{min-height:44px;white-space:normal}

@@ -10,3 +10,5 @@ export const catalogTools = local || import.meta.env.VITE_CATALOG_TOOLS_71 === '
 // Requires the planning RPC and a separately approved database rollout.
 export const smartPlanning = import.meta.env.VITE_SMART_PLANNING_72 === '1';
 export const fractionalUnits = import.meta.env.VITE_FRACTIONAL_UNITS_73 === '1';
+// Enable only on a database upgraded through 20261222090000.
+export const smart103 = local || import.meta.env.VITE_SMART_103 === '1';

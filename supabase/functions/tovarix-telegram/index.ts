@@ -1,25 +1,8 @@
+import { message } from './message.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { deliver, matchesTelegramSecret, readPairing } from './protocol.ts';
 
 type Notice = { id: string; chat_id: number; event: string; detail: Record<string, unknown> };
-const titles: Record<string, string> = {
-  daily: 'Kunlik savdo hisoboti', weekly: 'Haftalik savdo hisoboti', low_stock: 'Omborda mahsulot kam qoldi',
-  shift: 'Kassa smenasi yopildi', discount: 'Chegirma qo‘llandi', refund: 'Savdo qaytarildi', debt: 'Yangi mijoz qarzi',
-};
-
-function message(notice: Notice) {
-  const { event, detail } = notice;
-  const amount = (value: unknown) => typeof value === 'number' && Number.isFinite(value)
-    ? new Intl.NumberFormat('uz').format(value) : '—';
-  const title = 'TOVARIX · ' + (titles[event] ?? 'Bildirishnoma');
-  if (event === 'daily' || event === 'weekly') {
-    return title + '\nDavr oxiri: ' + detail.day + '\nSavdolar: ' + amount(detail.count) + '\nTushum: ' + amount(detail.revenue) + ' UZS';
-  }
-  if (event === 'low_stock') return title + '\nQoldiq: ' + amount(detail.quantity);
-  if (event === 'shift') return title + '\nYopilish: ' + amount(detail.closing) + ' UZS';
-  return typeof detail.amount === 'number' ? title + '\nSumma: ' + amount(detail.amount) + ' UZS' : title;
-}
-
 async function boundedJson(request: Request) {
   const stream = request.body?.getReader();
   if (!stream) return null;
