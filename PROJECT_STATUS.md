@@ -103,3 +103,13 @@ codex/control-free-hotfix 53868ee. GitHub Actions 50291903397 passed. Preview dp
 
 ## Protocol 77 legal center
 Draft bundle 1.0 dated 21.12.2026 integrated as thirteen public Uzbek document pages with localized RU/EN summaries and language navigation. The internal checklist lives in the authenticated CONTROL privacy section with personal details omitted. Aliases cover AI policy and DPA. No effective date is assigned. The old legal-center.html URL remains available. Signup links to the drafts while retaining the existing pilot acceptance revision. Trial information reflects the existing eligible-shop trial and absence of automatic payment. Tvx read-only catalog check found no privacy_account, control_privacy_requests or control_legal_drafts RPC. Browser cookie preferences remain local. Account requests have a Telegram contact path. CONTROL offers a Markdown editor and download when server draft storage is unavailable. Production migrations require the separately approved restore process.
+
+### Protocol 77 production verification
+Release source 70b716e72634325e149af0a380be65b1f8e05382 on codex/legal-center-77. [Actions 50692757770](https://github.com/asadbek20100roblox-sudo/tovarix/actions/runs/50692757770) passed. TypeScript, ESLint, builds, 96/96 local tests, mobile light/dark layouts, offline legal route and synthetic CONTROL/browser privacy checks passed. No physical Android test or live account mutation. [Mobile legal center](docs/screenshots/legal-center-uz.png).
+
+Production deployment IDs recorded on submission and previous rollback candidates respectively. Recheck alias mappings before any rollback as Vercel requested reauthentication on follow-up.
+- Client dpl_FTQLuCTbXnmuaQRM1giGayv5KxRw / dpl_6PFh7xJLCt2bpuwT7YQST7DLuFKL
+- CONTROL dpl_DT29DFYSVD2acELw9X2ZwqGaTXEY / dpl_EHCdhsyjYsKFVhdinzYaxDkgbQwx
+- DEMO dpl_9wCfVAMB3KoYfZTwfZ5r8W2x23pz / dpl_26h8njzW3RJw9meM6zcD36igtvjK
+
+Verified production via Chromium on Client and DEMO at 320px. All 13 documents and both aliases loaded on each. Client signup links and trial notice passed. CONTROL production bundle contains the checklist route. Authenticated CONTROL interactions tested with mocks only. All three domains served standalone manifests, 12 correctly sized PNG icons and workers (/control-sw.js on CONTROL, /sw.js elsewhere). No production migrations. Full RU/EN body translations and legal approval remain pending.
