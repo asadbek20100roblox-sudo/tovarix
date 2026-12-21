@@ -209,17 +209,33 @@ try {
             await editor.locator('[name=until]').fill(new Date(Date.now()+86400000*5).toISOString().slice(0,10));
             await editor.getByRole('button',{name:'Confirm START'}).click();await confirm.click();
             await page.getByText('Synthetic · START',{exact:true}).waitFor();
+            const expires=term.paid_until;
+            await open();await editor.locator('select').selectOption('PRO');
+            const change=editor.getByRole('button',{name:'Confirm PRO'});
+            await editor.locator('[name=until]').fill(new Date(Date.now()+86400000).toISOString().slice(0,10));
+            await change.click();
+            await editor.getByText('Cannot shorten the paid term.').waitFor();
+            assert.equal(operations,before+2);
+            await editor.locator('[name=until]').fill('');
+            await change.click();
+            await page.locator('dialog.cp-sheet').getByText(/START → PRO.*No charge or refund/).waitFor();
+            await page.keyboard.press('Escape');
+            assert.equal(term.plan,'START');
+            await change.click();await confirm.evaluate(b=>{b.click();b.click()});
+            await page.getByText('Synthetic · PRO',{exact:true}).waitFor();
+            assert.equal(term.paid_until,expires);
+            assert.equal(operations,before+3);
             await open();await editor.locator('select').selectOption('FREE');
             await submit.click();term.paid_until=new Date(Date.now()+86400000*9).toISOString();await confirm.click();
             await page.getByText('Terms changed. Review the plan again.').waitFor();
-            assert.equal(operations,before+2);
+            assert.equal(operations,before+3);
             await open();await editor.locator('select').selectOption('FREE');
             ignore=true;await submit.click();await confirm.click();
             await page.getByText('Unconfirmed. Check the current status.').waitFor();
             ignore=false;await submit.click();
             await confirm.evaluate(b=>{b.click();b.click()});
             await page.getByText('Synthetic · FREE',{exact:true}).waitFor();
-            assert.equal(operations,before+4);
+            assert.equal(operations,before+5);
           }
         }
         if(i===11){

@@ -39,8 +39,9 @@ const wording = {
   },
 };
 
-export function ManualSubscriptions({ confirmAction, client, lang, business, activePlan, trial, showPlans = true }: { confirmAction?:(text:string)=>Promise<boolean>; client: SupabaseClient; lang: Language; business?: string; activePlan?: string; trial?: boolean; showPlans?: boolean }) {
+export function ManualSubscriptions({ editTerm, confirmAction, client, lang, business, activePlan, trial, showPlans = true }: { editTerm?:(business:string)=>void; confirmAction?:(text:string)=>Promise<boolean>; client: SupabaseClient; lang: Language; business?: string; activePlan?: string; trial?: boolean; showPlans?: boolean }) {
   const t = wording[lang];
+  const [review,setReview]=useState<string>();
   const [warning,warn]=useState('');
   const checking=useRef(false);
   const [view, setView] = useState<Response>();
@@ -77,7 +78,7 @@ export function ManualSubscriptions({ confirmAction, client, lang, business, act
 
   async function transition(row:RequestRow,next:Status,detail:string){
     if(busy||checking.current)return;
-    checking.current=true;setBusy(true);warn('');
+    checking.current=true;setBusy(true);warn('');setReview(undefined);
     try{
       let shop=row.business_id;
       if(!business){
@@ -90,11 +91,12 @@ export function ManualSubscriptions({ confirmAction, client, lang, business, act
         const risk=!walletEnabled&&(next==='PAYMENT_VERIFIED'||next==='ACTIVATED')?activationRisk(term,row.plan):null;
         if(risk){
           const msg={
-           uz:{paid:'To‘langan muddat tugamagan. Tarifni almashtirish to‘xtatildi.',trial:'Avval faol Trial muddatini tekshiring.',unknown:'Obuna holatini tekshirib bo‘lmadi.'},
-           ru:{paid:'Оплаченный срок ещё действует. Смена тарифа остановлена.',trial:'Сначала проверьте активный Trial.',unknown:'Не удалось проверить подписку.'},
-           en:{paid:'Paid time remains. Plan switch blocked.',trial:'Check the active trial first.',unknown:'Could not check the subscription.'}
+           uz:{paid:'Avval obunalarda tarifni muddatni saqlagan holda o‘zgartiring. Keyin arizaga qayting.',trial:'Avval faol Trial muddatini tekshiring.',unknown:'Obuna holatini tekshirib bo‘lmadi.'},
+           ru:{paid:'Сначала смените тариф в подписках с сохранением срока. Затем вернитесь к заявке.',trial:'Сначала проверьте активный Trial.',unknown:'Не удалось проверить подписку.'},
+           en:{paid:'Change the plan in Subscriptions first to keep paid time. Then return to the request.',trial:'Check the active trial first.',unknown:'Could not check the subscription.'}
           };
-          warn(msg[lang][risk]+' '+row.business_id);return;
+          if(risk==='paid')setReview(row.id);
+          warn(msg[lang][risk]+' '+shop+' · '+row.plan);return;
         }
       }
       if(await (confirmAction??window.confirm)([t.actions[states.indexOf(next)],shop,row.plan,row.months+' '+t.month,row.amount_uzs+' UZS'].join(' · ')))
@@ -151,6 +153,9 @@ export function ManualSubscriptions({ confirmAction, client, lang, business, act
       return <article key={row.id}><strong>{row.plan} · {row.months === 1 ? t.month : t.year}</strong>
         <p>{row.amount_uzs.toLocaleString(lang === 'uz' ? 'uz-UZ' : lang)} UZS · {t.labels[index]}</p>
         {!business && <details><summary>ID</summary><small>{row.business_id} / {row.id}</small></details>}
+        {!business&&editTerm&&(index===4||review===row.id)&&<button type="button" disabled={busy} onClick={()=>editTerm(row.business_id)}>
+          {{uz:'Obunani o‘zgartirish',ru:'Изменить подписку',en:'Edit subscription'}[lang]}
+        </button>}
         {!business && index < 4 && <form onSubmit={event => {
           event.preventDefault();
           const detail = new FormData(event.currentTarget).get('reference');

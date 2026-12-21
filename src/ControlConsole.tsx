@@ -182,7 +182,7 @@ export function ControlConsole({client,lang,passwordChanged,preferences,admin,lo
       {error&&<p role="alert">{t[5]}</p>}
       {hasRpc&&result===undefined&&!error&&<div className="loading-skeleton" role="status" aria-label={t[4]}/>}
       {section==='payments'&&walletEnabled&&<TopupInbox client={client} lang={lang}/>}
-      {section==='payments'&&<ManualSubscriptions client={client} lang={lang} confirmAction={message=>ask(lang,message)}/>}
+      {section==='payments'&&<ManualSubscriptions editTerm={id=>{go('subscriptions');setSearch(id);openWallet(id)}} client={client} lang={lang} confirmAction={message=>ask(lang,message)}/>}
       {section==='settings'&&<ControlPassword client={client} lang={lang} changed={passwordChanged}/>}
       {section==='support'&&<SupportDesk client={client} lang={lang}/>}
       {section==='ai'&&<AIControl client={client} lang={lang}/>}
@@ -199,7 +199,7 @@ export function ControlConsole({client,lang,passwordChanged,preferences,admin,lo
         <select aria-label={metrics[3]} value={period} onChange={e=>range(+e.target.value)}><option value={0}>{metrics[3]}</option><option value={1}>{metrics[4]}</option></select>
         <strong>{String(object[period?'previous_new_7d':'new_7d'])}</strong>
         {[3,4].map((i,n)=><label key={i}>{metrics[i]} · {String(object[metricKeys[i]])}<span><i style={{width:Number(object[metricKeys[i]])*100/Math.max(1,Number(object.new_7d),Number(object.previous_new_7d))+'%',opacity:period===n?1:.38}}/></span></label>)}</article>}</div>
-        <details><summary>{noticeText[5]} · CONTROL 1.0.4 · #23</summary>
+        <details><summary>{noticeText[5]} · CONTROL 1.0.4 · #24</summary>
           <p>Supabase RPC · {health?dateTime.format(new Date(health.observed_at)):healthText[3]}</p>
           <p>Service Worker · {navigator.serviceWorker?.controller?'✓':'—'}</p>
         {health?<div className="grid control-metrics">

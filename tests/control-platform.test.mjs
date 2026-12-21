@@ -22,6 +22,20 @@ for(const baseline of [true,false])test('CONTROL directory and writes require co
     const until=new Date(Date.now()+86400000).toISOString();
     assert.equal((await area('subscriptions','grant-plan',{id:business,plan:'PLUS',until,reason:'Synthetic grant'})).rows[0].result[0].effective_plan,'PLUS');
     const mutate=async (command,extra={})=>(await area('subscriptions',command,{id:business,reason:'Synthetic test',...extra})).rows[0].result[0];
+    const switched=await mutate('grant-plan',{plan:'PRO',until});
+    assert.equal(switched.effective_plan,'PRO');
+    const lowered=await mutate('grant-plan',{plan:'START',until:switched.paid_until});
+    assert.equal(lowered.effective_plan,'START');
+    if(baseline){
+      assert.equal(Date.parse(switched.paid_until),Date.parse(until));
+      assert.equal(Date.parse(lowered.paid_until),Date.parse(until));
+    }else{
+      // With wallet_guard the remaining monetary value is converted at the catalog ratio.
+      const days=(Date.parse(lowered.paid_until)-Date.now())/86400000;
+      assert.ok(Date.parse(switched.paid_until)<Date.parse(until));
+      assert.ok(Math.abs(days-249000/39000)<0.01);
+    }
+    assert.equal((await area('subscriptions')).rows[0].result[0].paid_until,lowered.paid_until);
     await assert.rejects(mutate('grant-plan',{plan:'FREE',until}),/invalid subscription/);
     assert.equal((await mutate('cancel-plan')).effective_plan,'FREE');
     await db.exec(`reset role; update public.subscriptions set trial_started_at=now()-interval '1 day',trial_until=now()+interval '2 days' where business_id='${business}'; ${login(2)}`);
