@@ -153,7 +153,7 @@ export function DemoWorkspace({ standalone = false,Studio }: {
     }} />}
     {(tab === 1 || tab === 2 || tab === 3) && <div className="page-enter">
       <div className="page-heading"><div><p className="section-caption">{t[2]}</p><h1>{pages[tab]}</h1></div><span className="status-chip neutral">{state.products.length} {t[9].toLowerCase()}</span></div>
-      {tab === 2 && <details><summary>{t[31]}</summary><form onSubmit={e => {
+      {tab === 2 && <details className="demo-add"><summary>{t[31]}</summary><form onSubmit={e => {
         e.preventDefault();
         const form = e.currentTarget;
         const data = new FormData(form);
@@ -186,7 +186,7 @@ export function DemoWorkspace({ standalone = false,Studio }: {
           <span className={'product-icon ' + p.tone}><Package size={21} /></span>
           <div className="product-name"><strong>{p.names[loc]}</strong><small>{p.code}</small></div>
           <div className="product-number"><strong>{money(p.price)} / {unitName(p.unit)}</strong><small className={p.stock <= 5 ? 'warning-text' : ''}>{t[16]} · {p.stock} {unitName(p.unit)}</small></div>
-          {tab===2&&Studio&&<button className="icon-button" aria-label={l[41]+' · '+p.names[loc]} onClick={()=>setLabel(p)}><Barcode size={19}/></button>}
+          {tab===2&&Studio&&<button className="icon-button label-action" aria-label={l[41]+' · '+p.names[loc]} onClick={()=>setLabel(p)}><Barcode size={19}/></button>}
           {tab === 1 && <button aria-label={'+' + p.names[loc]} className="icon-button add-product" disabled={(cart[p.id] || 0) >= p.stock} onClick={() => add(p)}><Plus size={17} /></button>}
         </article>)}</div>
         {tab === 1 && <section className="cart-panel" ref={cartPanel} tabIndex={-1}><div className="panel-heading"><div><span className="panel-icon blue"><ShoppingCart size={17} /></span><h2>{l[14]}</h2></div><span className="status-chip neutral">{picked.length}</span></div>
@@ -249,7 +249,7 @@ export function DemoWorkspace({ standalone = false,Studio }: {
     </>;
   }
   return <main className={'workspace demo-workspace ' + (dark ? 'dark' : 'light')}>
-    <AppNavigation desktop account="demo" pages={pages} tab={tab} go={change} lang={lang} online={false} profile="Aziza" role={t[19]} noticeScope="demo" access={id=>[7,10,13].includes(id)?'hidden':'open'} alerts={critical.map(p=>stockNotice(lang,p,()=>{change(3);setQuery(p.name)}))} />
+    <AppNavigation quick={[1,2,15,...Studio?[27]:[]]} desktop account="demo" pages={pages} tab={tab} go={change} lang={lang} online={false} profile="Aziza" role={t[19]} noticeScope="demo" access={id=>[7,10,13].includes(id)?'hidden':'open'} alerts={critical.map(p=>stockNotice(lang,p,()=>{change(3);setQuery(p.name)}))} />
     <div className="demo-banner"><CircleAlert size={16} /><strong>{t[0]}</strong><span>{t[1]} · {words[11]}</span></div>
     {!standalone&&tab===0&&<><PublicPresentation demo={()=>change(1)}/><div className="demo-actions"><button className="primary-button" onClick={()=>change(1)}>{words[3]}</button><a href={signupUrl}>{t[34]}</a></div></>}
     {status && <p className="success-note" role="status">{status}</p>}

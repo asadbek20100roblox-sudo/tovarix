@@ -49,3 +49,17 @@
 .retail-dialog.shortcuts button{display:flex;align-items:center;gap:6px;text-align:left;white-space:normal;overflow-wrap:anywhere}
 .retail-dialog.shortcuts svg{flex:none}
 .app-bar:has(.shortcuts[open]) .quick-add svg{transform:rotate(45deg)}
+.retail-dialog.shortcuts{padding:12px 14px max(16px,env(safe-area-inset-bottom));width:min(380px,100vw)}
+.shortcuts header{position:sticky;top:-12px;background:var(--card);padding:6px 0;z-index:2;flex-wrap:wrap}
+.shortcuts header strong{flex:1;min-width:80px;white-space:normal}
+.shortcuts header button{font-size:13px;padding:6px}
+.quick-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-top:6px}
+.quick-grid>button{flex-direction:column;align-items:flex-start!important;justify-content:center;position:relative;min-height:80px!important;font-size:13px;line-height:1.25;background:var(--surface);border-radius:15px;white-space:normal}
+.quick-grid svg{color:var(--blue-text)}
+.quick-grid .lucide-star{color:#bd7908}
+.quick-grid>button .lucide-star{position:absolute;top:12px;right:10px}
+.quick-grid.editing{grid-template-columns:1fr}
+.quick-grid>div{display:flex;align-items:center;gap:4px}
+.quick-grid span{flex:1;white-space:normal;font-size:13px}
+.quick-grid>div button{width:44px;justify-content:center;padding:0}
+@media(max-width:767px){.retail-dialog.shortcuts{margin:auto auto 0;inset:auto 0 0;border-radius:22px 22px 0 0}}

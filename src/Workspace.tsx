@@ -1289,7 +1289,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
             <label className="code-select"><input type="checkbox" aria-label={bc[2]+' · '+p.name}
               checked={picked.includes(p.id)} disabled={batch.length>=100&&!picked.includes(p.id)}
               onChange={e=>setPicked(e.target.checked?[...picked,p.id]:picked.filter(id=>id!==p.id))}/></label>
-            <button onClick={()=>makeLabel([p])}>{t[41]}</button>
+            <button className="label-action" onClick={()=>makeLabel([p])}>{t[41]}</button>
             {p.alias&&<small>{bc[4]} · {p.alias}</small>}
             {barcodeRegistry&&canEdit&&<button disabled={generating} onClick={()=>void generate([p],p.alias??null)}>
               {generating?bc[30]:p.alias?bc[23]:t[39]+' · Code 128'}
@@ -1364,7 +1364,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
           {tab === 3 && extendedRetail && (() => {
             const key = 'tovarix.stock-count.' + scope + '.' + p.id;
             const draft = operationDraft<{ p_expected: number; p_count: number; p_reason: string }>(key);
-            return <details><summary>{operationsText[0]}</summary>
+            return <details className="count-stock"><summary>{operationsText[0]}</summary>
               <form key={draft?.p_expected ?? quantity(p.id)} onSubmit={e => void mutate(e, async data => {
                 const count = draft ?? { p_expected: quantity(p.id), p_count: Number(data.get('count')), p_reason: String(data.get('reason')).trim() };
                 const args = { p_business: business, p_store: store, p_product: p.id,
@@ -1705,7 +1705,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
       {owner&&<button type="button" onClick={()=>change(5)}>{({uz:'Tariflar',ru:'Тарифы',en:'Plans'})[lang]}</button>}
     </section>}
     {tab === 12 && features?.expenses!==false && <section><h2>{cashText[2]}</h2>
-      <form onSubmit={e => void mutate(e, async data => {
+      <form className="expense-entry" onSubmit={e => void mutate(e, async data => {
         if (!navigator.onLine) throw new Error('network unavailable');
         const key='tovarix.expense-request.'+scope;
         const args={p_business:business,p_store:store,p_amount:Number(data.get('amount')),p_description:data.get('description'),p_method:data.get('method')};
@@ -1731,7 +1731,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
   return <>
     {weigh&&<QuantityDialog item={weigh} existing={cart[weigh.id]||0} initial={scaleInput?.raw} byAmount={scaleInput?.amount} available={Math.round((quantity(weigh.id)-(cart[weigh.id]||0))*1000)/1000} scope={scope} lang={lang} close={()=>measure(undefined)} save={q=>setCart(old=>({...old,[weigh.id]:Math.round(((old[weigh.id]||0)+q)*1000)/1000}))}/>}
     <span hidden data-update-blocked={unsafeUpdate||activeTab===1}/>
-    <AppNavigation quick={[1,...canEdit?[2]:[],6,...features?.expenses?[12]:[],15,...features?.purchases?[10]:[]]} scan={()=>{change(1);setScanning(true)}} showBusiness={showBusiness} desktop account={user} canUpgrade={owner} access={access} tab={activeTab} {...{ pages, lang, profile, role, online }} go={change}
+    <AppNavigation quick={[1,27,...extendedRetail&&(owner||member?.permissions.includes("inventory"))?[3]:[],...canEdit?[2]:[],6,...features?.expenses?[12]:[],15,...features?.purchases?[10]:[]]} scan={()=>{change(1);setScanning(true)}} showBusiness={showBusiness} desktop account={user} canUpgrade={owner} access={access} tab={activeTab} {...{ pages, lang, profile, role, online }} go={change}
       noticeScope={scope} alerts={[
         ...(smartPlanning&&owner&&online?planNotices.map(n=>({...n,action:()=>{change(0);requestAnimationFrame(()=>n.action?.())}})):[]),
         ...(access(15)==='open'?dueNotices.map(n=>({...n,action:()=>{change(15);requestAnimationFrame(()=>n.action?.())}})):[]),

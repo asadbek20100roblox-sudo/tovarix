@@ -1,6 +1,7 @@
+import {QuickActions} from './QuickActions';
 import {NoticeCenter,type Notice} from './NoticeCenter';
 import { useRef, useState } from 'react';
-import { Menu, Plus, Store, X } from 'lucide-react';
+import { Menu, Store, X } from 'lucide-react';
 import type { Language } from './labels';
 import { FeatureHub } from './FeatureHub';
 import { groups, icons, languageIndex, settingsTab } from './navigation';
@@ -21,10 +22,6 @@ export function AppNavigation({ quick=[1,2],scan,showBusiness, pages, tab, go, l
   quick?:number[];scan?:()=>void;showBusiness?:()=>void; pages: string[]; tab: number; go: (tab: number) => void; lang: Language;
   profile?: string; role?: string; online: boolean; noticeScope:string; alerts: Notice[]; showStatus?: boolean; desktop?: boolean; account?: string; access?: (id:number)=>Access; canUpgrade?: boolean;
 }) {
-  const shortcutsPanel=useRef<HTMLDialogElement>(null);
-  const actions={uz:['Yangi savdo','Mahsulot qo‘shish','Mijoz qo‘shish','Xarajat qo‘shish','Qarz yozish','Tovar qabul qilish','Shtrix-kod skanerlash','Narxnoma yaratish'],
-    ru:['Новая продажа','Добавить товар','Добавить клиента','Добавить расход','Записать долг','Приёмка','Сканировать','Ценники'],
-    en:['New sale','Add product','Add customer','Add expense','New debt','Receive goods','Scan barcode','Price labels']}[lang];
   const drawer = useRef<HTMLDialogElement>(null);
 
   const t = navigationCopy[lang];
@@ -76,15 +73,7 @@ export function AppNavigation({ quick=[1,2],scan,showBusiness, pages, tab, go, l
       <div className="app-bar-actions">
         {showStatus && <span aria-label={t[online?4:5]} className={'network-pill ' + (online ? 'is-online' : 'is-offline')}><span />{t[online ? 4 : 5]}</span>}
         <NoticeCenter key={noticeScope} scope={noticeScope} items={alerts} {...{online,lang}}/>
-        {quick.some(n=>access(n)==='open')&&<button type="button" className="icon-button quick-add" aria-label={t[2]} onClick={()=>shortcutsPanel.current?.showModal()}><Plus size={20}/></button>}
-        <dialog ref={shortcutsPanel} className="retail-dialog shortcuts" aria-label={t[2]}>
-          <header><strong>{t[2]}</strong><button className="icon-button" aria-label={t[3]} onClick={()=>shortcutsPanel.current?.close()}><X size={20}/></button></header>
-          <div className="unit-list">{[1,2,6,12,15,10,1,2].map((id,i)=>{
-            if(access(id)!=='open'||(i===6?!scan:i===7?!showBusiness:!quick.includes(id)))return null;
-            const Icon=icons[id];
-            return <button key={i} onClick={()=>{shortcutsPanel.current?.close();if(i===6)scan?.();else route(id)}}><Icon size={17}/>{actions[i]}</button>
-          })}</div>
-        </dialog>
+        <QuickActions key={noticeScope} scope={noticeScope} title={t[2]} close={t[3]} go={route} demo={account==='demo'} {...{quick,scan,access,lang}}/>
         {profile && <span className="profile-chip"><span className="avatar">{profile.slice(0, 1).toUpperCase()}</span>
           <span><strong title={profile}>{profile}</strong><small>{role || t[7]}</small></span></span>}
       </div>
