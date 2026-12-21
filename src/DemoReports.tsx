@@ -16,9 +16,9 @@ export function DemoReports({lang,sales,debt,expenses}:{lang:Language;sales:{dat
  const detail={shop:'DEMO',locale:lang,day,from,revenue,count:rows.length,debt,expenses,
   profit:rows.some(s=>s.cost<=0)?null:Math.round(revenue-rows.reduce((a,b)=>a+b.cost,0)-expenses),
   average:rows.length?Math.round(revenue/rows.length):0};
- return <section className="expiry-panel"><h2>Telegram Smart Reports</h2><p>{t[4]}</p>
+ return <section className="expiry-panel demo-report"><h2>Telegram Smart Reports</h2><p>{t[4]}</p>
  <div className="controls">{t.slice(0,3).map((v,i)=><button key={v} aria-pressed={i===period} onClick={()=>choose(i)}>{v}</button>)}</div>
  <button className="primary-button" onClick={()=>show(!preview)} aria-expanded={preview}>{t[3]}</button>
- {preview&&<p style={{whiteSpace:'pre-wrap',lineHeight:1.7}}>{message({event:['daily','weekly','monthly'][period],detail})}</p>}
+ {preview&&<p className="report-message">{message({event:['daily','weekly','monthly'][period],detail})}</p>}
  </section>;
 }

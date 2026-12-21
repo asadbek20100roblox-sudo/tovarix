@@ -42,11 +42,16 @@ test('103 populated upgrade, protected lots, fractional intake, loss replay and 
   await assert.rejects(tg('test'),/permission/);
   await db.exec(login(1));
   await tg('save',{categories:['expiry','daily','monthly','weekly'],time:'00:00',locale:'uz',alerts:true,summaries:true,quiet_from:0,quiet_until:0});
+  await q('select public.change_shift($1,$2,0,false)',b,s);
+  await q('select public.checkout($1,$2,$3,$4,9000,0,0,9000)',b,s,crypto.randomUUID(),JSON.stringify([{product_id:p,quantity:1}]));
   await tg('test');await tg('test');
   await db.exec('set role service_role');
   const rows=await q('select * from public.telegram_dispatch()');
   for(const kind of ['test','expiry','daily'])assert.equal(rows.filter(r=>r.event===kind).length,1);
+  const report=rows.find(r=>r.event==='test').detail;
+  assert.deepEqual([report.count,report.revenue,report.profit,report.average,report.debt,report.expenses],[1,'9000','4000','9000','0','0']);
   assert.equal(rows.find(r=>r.event==='expiry').detail.name,'Milk');
+  assert.equal(rows.find(r=>r.event==='expiry').detail.quantity,0.35);
   assert.equal(rows.find(r=>r.event==='daily').detail.day,day(-1));
   assert.equal((await q('select * from public.telegram_dispatch()')).length,0);
   await db.exec('reset role;update commerce_private.smart_flags set reports=false;set role service_role');

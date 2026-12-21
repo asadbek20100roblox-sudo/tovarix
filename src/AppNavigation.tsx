@@ -18,8 +18,8 @@ export function Brand() {
   return <span className="wordmark"><span className="brand-mark"><Store size={19} strokeWidth={2.15} /></span><span>TOVARIX<small>PIXELFORGE UZ</small></span></span>;
 }
 
-export function AppNavigation({ quick=[1,2],scan,showBusiness, pages, tab, go, lang, profile, role, online, noticeScope, alerts, showStatus = true, desktop = false, account, access = () => 'open', canUpgrade = false }: {
-  quick?:number[];scan?:()=>void;showBusiness?:()=>void; pages: string[]; tab: number; go: (tab: number) => void; lang: Language;
+export function AppNavigation({ quick=[1,2],labels=false,scan,showBusiness, pages, tab, go, lang, profile, role, online, noticeScope, alerts, showStatus = true, desktop = false, account, access = () => 'open', canUpgrade = false }: {
+  quick?:number[];labels?:boolean;scan?:()=>void;showBusiness?:()=>void; pages: string[]; tab: number; go: (tab: number) => void; lang: Language;
   profile?: string; role?: string; online: boolean; noticeScope:string; alerts: Notice[]; showStatus?: boolean; desktop?: boolean; account?: string; access?: (id:number)=>Access; canUpgrade?: boolean;
 }) {
   const drawer = useRef<HTMLDialogElement>(null);
@@ -73,7 +73,7 @@ export function AppNavigation({ quick=[1,2],scan,showBusiness, pages, tab, go, l
       <div className="app-bar-actions">
         {showStatus && <span aria-label={t[online?4:5]} className={'network-pill ' + (online ? 'is-online' : 'is-offline')}><span />{t[online ? 4 : 5]}</span>}
         <NoticeCenter key={noticeScope} scope={noticeScope} items={alerts} {...{online,lang}}/>
-        <QuickActions key={noticeScope} scope={noticeScope} title={t[2]} close={t[3]} go={route} demo={account==='demo'} {...{quick,scan,access,lang}}/>
+        <QuickActions key={noticeScope} scope={noticeScope} title={t[2]} close={t[3]} go={route} demo={account==='demo'} {...{quick,scan,access,lang,labels}}/>
         {profile && <span className="profile-chip"><span className="avatar">{profile.slice(0, 1).toUpperCase()}</span>
           <span><strong title={profile}>{profile}</strong><small>{role || t[7]}</small></span></span>}
       </div>

@@ -1366,7 +1366,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
             <button>{t[12]}</button>
           </form>}
           {tab === 3 && inventoryAccess && (extendedRetail||smart?.expiry) && <InventoryLots key={scope+p.id} smart={smart?.expiry} {...{client,business,store,user,lang}} product={p.id} done={()=>reload(n=>n+1)}/>}
-          {tab === 3 && extendedRetail && (() => {
+          {tab === 3 && inventoryAccess && extendedRetail && (() => {
             const key = 'tovarix.stock-count.' + scope + '.' + p.id;
             const draft = operationDraft<{ p_expected: number; p_count: number; p_reason: string }>(key);
             return <details className="count-stock"><summary>{operationsText[0]}</summary>
@@ -1507,7 +1507,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
 {owner&&extendedRetail&&<LoyaltySettings {...{client,lang,business}}/>}
     </SettingsHub>}
     {(tab === 6 || tab === 7) && <>
-      <form onSubmit={e => void mutate(e, data => client.from('contacts').insert({
+      <form className="contact-entry" onSubmit={e => void mutate(e, data => client.from('contacts').insert({
         business_id: business, kind: tab === 6 ? 'customer' : 'supplier',
         name: String(data.get('name')).trim(), phone: String(data.get('phone')).trim() || null,
       }))}>
@@ -1736,7 +1736,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
   return <>
     {weigh&&<QuantityDialog item={weigh} existing={cart[weigh.id]||0} initial={scaleInput?.raw} byAmount={scaleInput?.amount} available={Math.round((quantity(weigh.id)-(cart[weigh.id]||0))*1000)/1000} scope={scope} lang={lang} close={()=>measure(undefined)} save={q=>setCart(old=>({...old,[weigh.id]:Math.round(((old[weigh.id]||0)+q)*1000)/1000}))}/>}
     <span hidden data-update-blocked={unsafeUpdate||activeTab===1}/>
-    <AppNavigation quick={[1,27,...extendedRetail&&(owner||member?.permissions.includes("inventory"))?[3]:[],...canEdit?[2]:[],6,...features?.expenses?[12]:[],15,...features?.purchases?[10]:[]]} scan={()=>{change(1);setScanning(true)}} showBusiness={showBusiness} desktop account={user} canUpgrade={owner} access={access} tab={activeTab} {...{ pages, lang, profile, role, online }} go={change}
+    <AppNavigation labels={snapshot.products.length>0} quick={[1,...extendedRetail&&inventoryAccess&&snapshot.products.length?[3]:[],...canEdit?[2]:[],6,...features?.expenses?[12]:[],15,...features?.purchases?[10]:[]]} scan={()=>{change(1);setScanning(true)}} showBusiness={showBusiness} desktop account={user} canUpgrade={owner} access={access} tab={activeTab} {...{ pages, lang, profile, role, online }} go={change}
       noticeScope={scope} alerts={[
         ...expiryNotices(smart?.lots??[],lang,()=>{change(3);requestAnimationFrame(()=>document.querySelector<HTMLElement>('.expiry-panel')?.focus())}),
         ...(smartPlanning&&owner&&online?planNotices.map(n=>({...n,action:()=>{change(0);requestAnimationFrame(()=>n.action?.())}})):[]),

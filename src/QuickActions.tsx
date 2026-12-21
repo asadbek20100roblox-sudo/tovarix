@@ -19,15 +19,15 @@ function load(key:string):Pref{
  }catch{/* storage disabled */}
  return {order:ids,stars:[]};
 }
-export function QuickActions({scope,lang,title,close,quick,scan,access,go,demo}:{
- scope:string;lang:Language;title:string;close:string;quick:number[];scan?:()=>void;access:(id:number)=>Access;go:(tab:number)=>void;demo:boolean;
+export function QuickActions({scope,lang,title,close,quick,scan,access,go,demo,labels}:{
+ scope:string;lang:Language;title:string;close:string;quick:number[];scan?:()=>void;access:(id:number)=>Access;go:(tab:number)=>void;demo:boolean;labels:boolean;
 }){
  const key='tovarix.quick.v1.'+scope;
  const [pref,set]=useState(()=>load(key));
  const [edit,toggle]=useState(false);
  const panel=useRef<HTMLDialogElement>(null);
  const t=copy[lang];
- const available=pref.order.filter(i=>access(tabs[i])==='open'&&(i===2?!!scan:i===7?quick.includes(27):quick.includes(tabs[i]))&&!(demo&&i===9));
+ const available=pref.order.filter(i=>access(tabs[i])==='open'&&(i===2?!!scan:i===7?labels:quick.includes(tabs[i]))&&!(demo&&i===9));
  const shown=edit?available:available.slice().sort((a,b)=>Number(pref.stars.includes(b))-Number(pref.stars.includes(a)));
  function save(next:Pref){set(next);try{localStorage.setItem(key,JSON.stringify(next))}catch{/* session only */}}
  function move(i:number,other:number){
@@ -37,10 +37,11 @@ export function QuickActions({scope,lang,title,close,quick,scan,access,go,demo}:
   panel.current?.close();
   if(i===2&&scan){scan();return}
   go(demo&&i===5?4:tabs[i]);
-  const selector=['','.create-product input,details.demo-add summary','','.purchase-entry','.expense-entry','.debt-filter,.demo-ledger','.count-stock summary','.label-action'][i];
+  const selector=['','.create-product input,details.demo-add summary','','.purchase-entry select','.expense-entry input','.debt-filter,.demo-ledger','.count-stock summary','.label-action','form.contact-entry input','.debt-fab'][i];
   if(selector)requestAnimationFrame(()=>{
    const el=Array.from(document.querySelectorAll<HTMLElement>(selector)).find(node=>node.getClientRects().length);
    if(!el)return;
+   if(i===9){el.click();return}
    if(el.matches('summary')&&el.parentElement instanceof HTMLDetailsElement)el.parentElement.open=true;
    el.scrollIntoView({block:'center'});el.focus({preventScroll:true});
   });
@@ -48,7 +49,10 @@ export function QuickActions({scope,lang,title,close,quick,scan,access,go,demo}:
  if(!available.length)return null;
  return <>
   <button type="button" className="icon-button quick-add" aria-label={title} onClick={()=>panel.current?.showModal()}><Plus size={20}/></button>
-  <dialog ref={panel} className="retail-dialog shortcuts" aria-label={title} onClose={()=>toggle(false)} onClick={e=>{if(e.target===e.currentTarget&&e.clientY<e.currentTarget.getBoundingClientRect().top)panel.current?.close()}}>
+  <dialog ref={panel} className="retail-dialog shortcuts" aria-label={title} onClose={()=>toggle(false)} onClick={e=>{if(e.target===e.currentTarget){
+     const box=e.currentTarget.getBoundingClientRect();
+     if(e.clientY<box.top||e.clientY>box.bottom||e.clientX<box.left||e.clientX>box.right)panel.current?.close();
+    }}}>
    <header><strong>{title}</strong><button onClick={()=>toggle(!edit)} aria-pressed={edit}><SlidersHorizontal size={16}/>{t[edit?14:10]}</button><button className="icon-button" aria-label={close} onClick={()=>panel.current?.close()}><X size={19}/></button></header>
    <div className={'quick-grid'+(edit?' editing':'')}>{shown.map((i,j)=>{
     const Icon=i===2?ScanBarcode:i===6?ClipboardCheck:i===7?Barcode:icons[tabs[i]];

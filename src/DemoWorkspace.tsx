@@ -26,7 +26,7 @@ const productsSeed = [
 ];
 type Product = typeof productsSeed[number];
 type Sale = { id: string; date: string; total: number; cost: number; payment?:string };
-type DemoState = { extraExpenses?:number[]; products: Product[]; sales: Sale[]; debts?:number[] };
+type DemoState = { discarded?:string; extraExpenses?:number[]; products: Product[]; sales: Sale[]; debts?:number[] };
 const storageKey = 'tovarix-demo-market-v1';
 const staff = [
   { name: 'Aziza Karimova', initials: 'AK', role: 0, sales: 24, total: 3465000, tone: 'blue' },
@@ -113,12 +113,16 @@ export function DemoWorkspace({ standalone = false,Studio }: {
     lang === 'uz' ? 'Xaridlar' : lang === 'ru' ? 'Закупки' : 'Purchases', t[6], lang === 'uz' ? 'Xarajatlar' : lang === 'ru' ? 'Расходы' : 'Expenses',
     lang === 'uz' ? 'Yordam' : lang === 'ru' ? 'Поддержка' : 'Support', t[7], lang==='uz'?'Moliya':lang==='ru'?'Финансы':'Finance'];
 
-  const demoDay=(offset:number)=>new Date(Date.parse(tashkentDate())+offset*86400000).toISOString().slice(0,10);
+  const [anchor]=useState(()=>tashkentDate());
+  const demoDay=(offset:number)=>new Date(Date.parse(anchor)+offset*86400000).toISOString().slice(0,10);
   const milk=state.products.find(p=>p.id==='1'),stock=milk?.stock??0;
   const lots:Lot[]=[
     ...[Math.max(0,stock-30),Math.min(stock,30)].map((quantity,i)=>({id:'milk'+i,name:milk?.names[loc]??'',quantity,label:'M-0'+(i+1),expires_on:demoDay(i?30:3),made:demoDay(-3),supplier:'DEMO Dairy'})),
-    {id:'expired',label:'D-04',name:['Qatiq','Катык','Yogurt'][loc],quantity:2.5,unit:'litr',expires_on:demoDay(-1),supplier:'DEMO Dairy'}
+    {id:'expired',label:'D-04',name:['Qatiq','Катык','Yogurt'][loc],quantity:state.discarded?0:2.5,unit:'litr',expires_on:demoDay(-1),supplier:'DEMO Dairy'}
   ].filter(l=>l.quantity>0);
+  const receiving=['Tovar qabul qilish','Приёмка','Receive goods'][loc];
+  const counting=['Inventarizatsiya','Инвентаризация','Stocktake'][loc];
+  const measured=(u?:string)=>u==='kg'||u==='litr';
   const preview=<DemoReports lang={lang} sales={state.sales} debt={debts.reduce((a,b)=>a+b,0)} expenses={185000+(state.extraExpenses??[]).reduce((a,b)=>a+b,0)}/>;
   const critical = state.products.filter(p => p.stock <= 5).map(p => ({ id: p.id, name: p.names[loc], quantity: p.stock, unit:unitName(p.unit) }));
   const start = new Date();
@@ -163,7 +167,7 @@ export function DemoWorkspace({ standalone = false,Studio }: {
     }} />}
     {(tab === 1 || tab === 2 || tab === 3) && <div className="page-enter">
       <div className="page-heading"><div><p className="section-caption">{t[2]}</p><h1>{pages[tab]}</h1></div><span className="status-chip neutral">{state.products.length} {t[9].toLowerCase()}</span></div>
-      {tab===3&&<Expiry lots={lots} lang={lang}/>}
+      {tab===3&&<Expiry lots={lots} lang={lang} history={state.discarded?[{name:['Qatiq','Катык','Yogurt'][loc],label:'D-04',quantity:2.5,loss:'20000',created_at:state.discarded}]:[]} discard={async()=>save({...state,discarded:new Date().toISOString()})}/>}
       {tab === 2 && <details className="demo-add"><summary>{t[31]}</summary><form onSubmit={e => {
         e.preventDefault();
         const form = e.currentTarget;
@@ -173,21 +177,21 @@ export function DemoWorkspace({ standalone = false,Studio }: {
         const price = Number(data.get('price'));
         const stock = Number(data.get('stock'));
         const unit=String(data.get('unit'));
-        if (!name || !code || !Number.isSafeInteger(price) || price < 0 || (milli(String(stock))===null || (unit!=='kg'&&!Number.isInteger(stock))) || stock < 0 || state.products.some(p => p.code === code)) { setError(t[36]); return; }
+        if (!name || !code || !Number.isSafeInteger(price) || price < 0 || (milli(String(stock))===null || (!measured(unit)&&!Number.isInteger(stock))) || stock < 0 || state.products.some(p => p.code === code)) { setError(t[36]); return; }
         save({ ...state, products: [...state.products, { id: 'local-' + Date.now(), names: [name, name, name], code, price, stock, unit, cost: 0, tone: 'blue' }] });
         form.reset();
         setError('');
       }}>
         {[['name', t[27]], ['barcode', t[28]], ['price', t[29]], ['stock', t[30]]].map(([key, label]) =>
           <input key={key} name={key} required placeholder={label} aria-label={label} type={key === 'price' || key === 'stock' ? 'number' : 'text'} step={key==='stock'?'0.001':undefined} min={0} />)}
-        <label>{words[1]}<select name="unit">{units.filter(u=>u.digits===0||u.id==='kg').map(u=><option key={u.id}>{u.id}</option>)}</select></label>
+        <label>{words[1]}<select name="unit">{units.filter(u=>u.digits===0||measured(u.id)).map(u=><option key={u.id}>{u.id}</option>)}</select></label>
         <button type="button" onClick={e=>{
           const field=e.currentTarget.form?.elements.namedItem('barcode');
           if(field instanceof HTMLInputElement&&!field.value)field.value=internalBarcode();
         }}>{l[39]}</button>
         <button className="primary-button">{t[31]}</button>
       </form></details>}
-      <form className="search-field" onSubmit={e => {
+      <form className={tab===1?'search-field demo-scan':'search-field'} onSubmit={e => {
         e.preventDefault();
         const result = state.products.find(p => p.code === query.trim());
         if (tab === 1 && result) { add(result); setQuery(''); }
@@ -202,8 +206,8 @@ export function DemoWorkspace({ standalone = false,Studio }: {
         </article>)}</div>
         {tab === 1 && <section className="cart-panel" ref={cartPanel} tabIndex={-1}><div className="panel-heading"><div><span className="panel-icon blue"><ShoppingCart size={17} /></span><h2>{l[14]}</h2></div><span className="status-chip neutral">{picked.length}</span></div>
           {picked.length === 0 && <p className="empty-state">{t[10]}</p>}
-          {picked.map(p => <div className="cart-line" key={p.id}><strong>{p.names[loc]}</strong><input aria-label={p.names[loc]} type="number" min="0" max={p.stock} step={p.unit==='kg'?.001:1}
-            value={cart[p.id]} onChange={e => setCart(old => ({ ...old, [p.id]: Math.max(0, Math.min(p.stock, (p.unit==='kg'?Number(milli(e.target.value)??0n)/1000:Math.trunc(Number(e.target.value)||0)))) }))} /></div>)}
+          {picked.map(p => <div className="cart-line" key={p.id}><strong>{p.names[loc]}</strong><input aria-label={p.names[loc]} type="number" min="0" max={p.stock} step={measured(p.unit)?.001:1}
+            value={cart[p.id]} onChange={e => setCart(old => ({ ...old, [p.id]: Math.max(0, Math.min(p.stock, (measured(p.unit)?Number(milli(e.target.value)??0n)/1000:Math.trunc(Number(e.target.value)||0)))) }))} /></div>)}
           <span className="section-caption">{t[11]}</span><div className="payment-choice">
             <button aria-pressed={payment === 'cash'} onClick={() => setPayment('cash')}><Wallet size={16} />{t[12]}</button>
             <button aria-pressed={payment === 'card'} onClick={() => setPayment('card')}><CreditCard size={16} />{t[13]}</button>
@@ -265,11 +269,29 @@ export function DemoWorkspace({ standalone = false,Studio }: {
     {tab===12&&<section className="demo-ledger"><h1>{pages[12]}</h1>{[['Ijara / Аренда / Rent',125000],['Yetkazish / Доставка / Delivery',60000]].map(([title,amount])=>
       <article className="activity-row" key={title}><strong>{String(title).split(' / ')[loc]}</strong><span>{money(Number(amount))}</span></article>)}
     </section>}
-    {[7,10,13].includes(tab) && <div className="page-enter"><h1>{pages[tab]}</h1><p className="empty-state">{t[24]}</p></div>}
+    {(tab===10||tab===3)&&<details className="count-stock" open={tab===10}>
+      <summary>{tab===10?receiving:counting}</summary>
+      <form className="purchase-entry" onSubmit={e=>{
+       e.preventDefault();
+       const form=e.currentTarget,data=new FormData(form);
+       const p=state.products.find(item=>item.id===data.get('id'));
+       const qty=milli(String(data.get('amount')));
+       if(!p||qty===null||(!measured(p.unit)&&qty%1000n!==0n)){setError(t[36]);return}
+       const stock=(Number(qty)+(tab===10?Math.round(p.stock*1000):0))/1000;
+       if(stock>1000000||stock<(cart[p.id]||0)){setError(t[36]);return}
+       save({...state,products:state.products.map(item=>item.id===p.id?{...p,stock}:item)});
+       setError('');setStatus(p.names[loc]+' · '+stock+' '+unitName(p.unit));form.reset();
+      }}>
+       <select required name="id" aria-label={pages[2]}>{state.products.map(p=><option key={p.id} value={p.id}>{p.names[loc]} · {p.stock} {unitName(p.unit)}</option>)}</select>
+       <input required name="amount" type="number" step=".001" min={tab===10?.001:0} max="1000000" placeholder={t[30]} aria-label={t[30]}/>
+       <button>{tab===10?receiving:counting}</button>
+      </form>
+    </details>}
+    {[7,13].includes(tab) && <div className="page-enter"><h1>{pages[tab]}</h1><p className="empty-state">{t[24]}</p></div>}
     </>;
   }
   return <main className={'workspace demo-workspace ' + (dark ? 'dark' : 'light')}>
-    <AppNavigation quick={[1,2,12,15,...Studio?[27]:[]]} desktop account="demo" pages={pages} tab={tab} go={change} lang={lang} online={false} profile="Aziza" role={t[19]} noticeScope="demo" access={id=>[7,10,13].includes(id)?'hidden':'open'} alerts={[...expiryNotices(lots,lang,()=>change(3)),...critical.map(p=>stockNotice(lang,p,()=>{change(3);setQuery(p.name)}))]} />
+    <AppNavigation labels={!!Studio} quick={[1,2,3,10,12,15]} scan={()=>{change(1);requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('form.demo-scan input')?.focus())}} desktop account="demo" pages={pages} tab={tab} go={change} lang={lang} online={false} profile="Aziza" role={t[19]} noticeScope="demo" access={id=>[7,13].includes(id)?'hidden':'open'} alerts={[...expiryNotices(lots,lang,()=>change(3)),...critical.map(p=>stockNotice(lang,p,()=>{change(3);setQuery(p.name)}))]} />
     <div className="demo-banner"><CircleAlert size={16} /><strong>{t[0]}</strong><span>{t[1]} · {words[11]}</span></div>
     {!standalone&&tab===0&&<><PublicPresentation demo={()=>change(1)}/><div className="demo-actions"><button className="primary-button" onClick={()=>change(1)}>{words[3]}</button><a href={signupUrl}>{t[34]}</a></div></>}
     {status && <p className="success-note" role="status">{status}</p>}

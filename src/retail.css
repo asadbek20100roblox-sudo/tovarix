@@ -70,3 +70,7 @@
 .expiry-rows>div{display:grid;align-content:start;background:var(--surface);border-radius:14px;gap:5px;padding:13px;font-size:14px}
 .expiry-rows b{font-size:13px}
 .expiry-panel button{min-height:44px;white-space:normal}
+.demo-report{margin-bottom:calc(110px + env(safe-area-inset-bottom));scroll-margin-bottom:110px}
+.demo-report .controls{margin:12px 0}
+.demo-report .report-message{white-space:pre-wrap;font-size:14px;line-height:1.8;font-variant-numeric:tabular-nums;margin:12px 0 0;padding:14px;background:var(--blue-soft);border-radius:16px 16px 16px 4px}
+.demo-report .report-message::first-line{font-weight:750;color:var(--blue-text)}
