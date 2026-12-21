@@ -43,3 +43,9 @@ Compatible Client subscription summary and application review. CONTROL displays 
 ### CONTROL 1.0.2.1 · build 21
 - Reject empty and mismatched action responses. Separate neutral session feedback from verified status changes.
 - Prepared checked server receipts, atomic archive, restore and test-only purge, plus mobile reload tests. These require the updated migration 76 and VITE_CONTROL_DIRECTORY_76=1.
+
+## 1.0.3 Smart Business · release candidate
+- Personal quick action order and favorites scoped to the active workspace, plus an isolated retail demo.
+- Batch provenance, FEFO visibility, expiry reminders and confirmed stock losses using migration 20261222090000.
+- Telegram opt-in categories, schedules, aggregate reports and test requests. AAL2 controls and aggregate diagnostics.
+- See docs/SMART_103.md for deployment gates, existing-schema behavior and report definitions.

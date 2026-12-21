@@ -24,3 +24,6 @@ Production wallet launch blocked pending verified encrypted restore, migration r
 
 ### CONTROL 1.0.2.1
 Hosted legacy directory sorts/filters within the page, limits exact ID scans to 500 users and resolves phone only through a unique active shop owner email. Shop details open from the user sheet. No activation of wallet, archive, test purge or the additional summary RPC on the 52-migration Tvx database. Health RPC unavailable there. Registration comparison uses the two server-provided seven-day windows. Production authenticated actions are not exercised. Video was absent from the attachment directory.
+
+## 1.0.3 candidate
+The hosted database lacks prerequisite Telegram and FEFO tables. Keep the smart feature build flag off until the backup, upgrade, owner approval and private bot checks in docs/SMART_103.md pass. Expiry write-offs are full-lot only at current catalog cost. Telegram dispatch requires an external schedule and does not backfill missed days. Five moderate advisories remain under ExcelJS archival dependencies. Do not force a breaking dependency downgrade.
