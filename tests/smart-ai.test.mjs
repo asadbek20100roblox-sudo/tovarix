@@ -56,6 +56,19 @@ test('104 upgrade, per-plan gates, shared allowance, rejected replay, expired ho
  await edit(['assistant']);assert.equal((await access()).remaining,1);
  await db.exec('set role service_role');const hold=crypto.randomUUID();await assert.rejects(op(hold),/user rate/);
  await db.exec("reset role;update commerce_private.ai_user_window set started_at=now()-interval '2 min';set role service_role");await op(hold);
- await db.exec("reset role;update commerce_private.ai_operations set started_at=now()-interval '4 min' where state='pending';"+login(1));
+ await db.exec("reset role;update commerce_private.ai_operations set started=now()-interval '4 min' where state='pending';"+login(1));
  assert.equal((await access()).remaining,1);
+});
+
+import {parseScan} from '../supabase/functions/tovarix-ai/scan.ts';
+test('scan outputs are data only, checksum validation, unsafe prices and truncated invoices rejected',()=>{
+ const product=parseScan('product',JSON.stringify({name:'Milk',unit:'litr',brand:'A',barcode:'4006381333931',price:99}));
+ assert.equal(product.barcode,'4006381333931');assert.ok(!('price' in product));
+ assert.equal(parseScan('product',JSON.stringify({...product,barcode:'4006381333930'})).barcode,'');
+ const row={name:'Fruit',quantity:'1,350',cost:5000};
+ assert.equal(parseScan('invoice',JSON.stringify({rows:[row]})).rows[0].quantity,'1.350');
+ for(const rows of [[],Array(21).fill(row),[{...row,quantity:0}],[{...row,cost:-1}],[{...row,quantity:'1.3333'}]]){
+  assert.throws(()=>parseScan('invoice',JSON.stringify({rows})));
+ }
+ assert.throws(()=>parseScan('invoice','{"rows":'));
 });

@@ -77,3 +77,15 @@
 .smart-price{padding:12px;background:var(--surface);border-radius:14px;overflow-wrap:anywhere}
 .smart-price summary{cursor:pointer;font-weight:650;color:var(--blue-text)}
 .smart-price output{display:block;padding:10px 0;font-variant-numeric:tabular-nums}
+.scan-review,.ai-modes{padding:12px;margin-block:12px;border-radius:16px;background:var(--card);border:1px solid var(--line);min-width:0;overflow-wrap:anywhere}
+.scan-review summary{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:700;color:var(--blue-text);cursor:pointer}
+.scan-review input,.scan-review select,.scan-review fieldset{max-width:100%;min-width:0;width:100%;margin-block:6px}
+.scan-review label,.scan-review small{display:block;margin-block:8px}
+.scan-review button,.ai-modes button{min-height:44px;white-space:normal}
+.ai-modes [aria-pressed=true]{background:var(--blue-soft);color:var(--blue-text)}
+@media(prefers-reduced-motion:no-preference){.scan-review[open]>:not(summary){animation:tv-slide var(--tv-slide) var(--tv-ease)}}
+.demo-commerce{display:grid;gap:10px;min-width:0;overflow-wrap:anywhere;margin-block:16px}
+.demo-commerce details{margin:0;padding:12px;border:1px solid #8294b740;border-radius:15px;min-width:0}
+.demo-commerce summary{cursor:pointer;font-weight:600;padding-block:6px}
+.demo-commerce label{display:grid;gap:4px;margin:8px 0}
+.demo-commerce :is(input,select,fieldset){max-width:100%;min-width:0}

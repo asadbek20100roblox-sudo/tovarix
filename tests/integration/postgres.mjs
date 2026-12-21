@@ -134,6 +134,10 @@ test('concurrent checkout serializes duplicates and competing stock deductions a
     const losses=await Promise.allSettled([one,two].map(db=>lots(db,'discard',{request:crypto.randomUUID(),lot:received[0].rows[0].result,quantity:2})));
     assert.equal(losses.filter(r=>r.status==='fulfilled').length,1);
     assert.equal((await lots(one,'read',{})).rows[0].result.history.length,1);
+    await owner.query("reset role;update commerce_private.platform_settings set ai_enabled=true,ai_daily_budget=1000; update commerce_private.ai_plan_limits set smart_limit=1");
+    for(const c of [one,two]) await c.query("set role service_role");
+    const attempts=await Promise.allSettled([one,two].map(db=>db.query("select public.smart_ai_operation($1,$2,$3,'assistant','pending','{}')",[business,user(1),crypto.randomUUID()])));
+    assert.equal(attempts.filter(r=>r.status==='fulfilled').length,1,attempts.map(a=>a.reason?.message).join(','));
   } finally {
     await Promise.all(clients.map(db => db.end()));
   }

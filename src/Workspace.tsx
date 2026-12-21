@@ -1,3 +1,5 @@
+import {smartAI} from './SmartAI';
+import {ScanReview,type PurchaseLine} from './ScanReview';
 import {Expiry,useSmartData,expiryNotices,writeOff} from './Expiry';
 import {smart103} from './capabilities';
 import {PremiumWelcome} from './PremiumWelcome';
@@ -566,6 +568,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
   const purchaseSending=useRef(false);
   const [purchaseDraft] = useState(() => operationDraft<{p_supplier:string;p_reference:string;p_lines:{product_id:string;quantity:number;total:number}[];p_due:string;p_paid:number;p_method:string}>('tovarix.purchase-request.beta.'+scope));
   const [expenseDraft] = useState(() => operationDraft<{p_amount:number;p_description:string;p_method:string}>('tovarix.expense-request.'+scope));
+  const [invoice,setInvoice]=useState<PurchaseLine[]>();
   const [purchaseRows, setPurchaseRows] = useState(purchaseDraft?.p_lines.length ?? 1);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [shiftSummary, setShiftSummary] = useState<ShiftSummary | null>(null);
@@ -1196,6 +1199,17 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
           return <button type="button" key={id} disabled={busy||(cart[id]||0)>=(isWeighted(p)?quantity(id):Math.floor(quantity(id)))} onClick={()=>add(id)}>{p.name} · {n}</button>
         })}</div>
       </details>}
+      {smartAI&&tab===2&&activeTab===2&&canEdit&&!productDraft.name&&!barcode&&<ScanReview key={scope} client={client} business={business} products={snapshot.products} lang={lang} onProduct={p=>{
+        draftProduct({...productDraft,name:p.name,unit:p.unit});
+        setBarcode(p.barcode);setFormat(detectedFormat(p.barcode));
+        for(const k of ['brand','category'] as const){
+          const field=productForm.current?.elements.namedItem(k);
+          if(field instanceof HTMLInputElement)field.value=p[k];
+        }
+        const extra=productForm.current?.querySelector<HTMLDetailsElement>('details:not(.smart-price)');
+        if(extra)extra.open=true;
+        productForm.current?.scrollIntoView({block:'center'});
+      }}/>}
       {tab === 2 && canEdit && <form ref={productForm} className="create-product" onSubmit={e => {
         const code=barcode.trim();
         const match=findCode(code);
@@ -1205,7 +1219,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
         void mutate(e, data => client.from('products').insert({
         business_id: business, name: String(data.get('name')).trim(), barcode: barcode.trim(),
         price: Number(data.get('price')), cost: Number(data.get('cost')),
-        attributes: Object.fromEntries([...attributeKeys,'sku','minimum','description'].map(key => [key, String(data.get(key) ?? '').trim()]).filter(([, value]) => value)),
+        attributes: Object.fromEntries([...attributeKeys,'sku','minimum','description','brand'].map(key => [key, String(data.get(key) ?? '').trim()]).filter(([, value]) => value)),
       }).then(result => { if (!result.error) {draftProduct({name:'',unit:'dona',price:'',cost:''});setBarcode('');setFormat('code128');setScanInfo(undefined);} return result; }));}}>
         <input value={productDraft.name} onChange={e=>draftProduct({...productDraft,name:e.target.value})} name="name" required maxLength={200} placeholder={t[8]} aria-label={t[8]} />
         <input name="barcode" required maxLength={128} placeholder={t[9]} aria-label={t[9]} value={barcode} onChange={e => setBarcode(e.target.value)} />
@@ -1225,6 +1239,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
         <Markup unit={productDraft.unit} price={Number(productDraft.price)} cost={Number(productDraft.cost)} lang={lang} apply={price=>draftProduct({...productDraft,price:String(price)})}/>
         {productDraft.name&&<output>{productDraft.name} · {money(Number(productDraft.price))} / {productDraft.unit}</output>}
         <details><summary>{t[8]} · +</summary><div className="controls"><label>SKU<input name="sku" maxLength={64}/></label><label>{minimumLabel}<input name="minimum" type="number" min="0" max="999999999" step="0.001"/></label>
+        <label>{{uz:'Brend',ru:'Бренд',en:'Brand'}[lang]}<input name="brand" maxLength={120}/></label>
         <label>{{uz:'Tavsif',ru:'Описание',en:'Description'}[lang]}<textarea name="description" maxLength={300}/></label>
         {attributeKeys.map((key, i) =>key==='unit'?null:
           <label key={key}>{attributeNames[lang][i]} <input name={key} maxLength={120} type={key === 'expiry' ? 'date' : 'text'} /></label>
@@ -1596,6 +1611,12 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
         {({uz:'Yangi xaridlar: START yoki yuqori tarif',ru:'Новые закупки доступны с тарифа START',en:'New purchases require START or higher'})[lang]}
         {owner&&<button type="button" onClick={()=>change(5)}>{({uz:'Tariflar',ru:'Тарифы',en:'Plans'})[lang]}</button>}
       </p>}
+      {smartAI&&activeTab===10&&finance.cost&&features?.purchases&&!purchaseDraft&&!invoice&&purchaseRows===1&&<ScanReview key={scope} client={client} business={business} lang={lang} products={snapshot.products} onInvoice={rows=>{
+       const form=document.querySelector<HTMLFormElement>('form.purchase-entry');
+       if(form&&['quantity','product','total'].some(n=>(form.elements.namedItem(n) as HTMLInputElement)?.value))throw Error();
+       setInvoice(rows);setPurchaseRows(rows.length);
+      }}/>}
+      {invoice&&<button type="button" onClick={()=>{setInvoice(undefined);setPurchaseRows(1)}}>{{uz:'Qoralamani bekor qilish',ru:'Отменить черновик',en:'Cancel draft'}[lang]}</button>}
       <form className="purchase-entry" hidden={features?.purchases===false} onSubmit={e => void mutate(e, async data => {
         const rows = data.getAll('product').map((product_id, i) => ({
           product_id, quantity: Number(data.getAll('quantity')[i]), total: Number(data.getAll('total')[i]),
@@ -1618,7 +1639,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
           resolveIntent(storage,result.error);
         } finally { purchaseSending.current=false; }
 
-        if (!result.error) setPurchaseRows(1);
+        if (!result.error){setInvoice(undefined);setPurchaseRows(1);}
         return result;
       })}>
         <select name="supplier" defaultValue={purchaseDraft?.p_supplier} required aria-label={x[1]}><option value="">{management[6]}</option>{suppliers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
@@ -1629,12 +1650,12 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
         </select>
         <input name="due" type="date" defaultValue={purchaseDraft?.p_due ?? new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Tashkent'})} aria-label={({uz:'To‘lov muddati',ru:'Срок оплаты',en:'Payment due'})[lang]}/>
         <input name="reference" defaultValue={purchaseDraft?.p_reference} maxLength={120} required placeholder={management[4]} aria-label={management[4]} />
-        {Array.from({ length: purchaseRows }, (_, i) => <fieldset className="controls" key={i}>
-          <select name="product" defaultValue={purchaseDraft?.p_lines[i]?.product_id} aria-label={t[2] + ' ' + (i + 1)} required><option value="">{t[2]}</option>
+        {Array.from({ length: purchaseRows }, (_, i) => <fieldset className="controls" key={(invoice?"ocr":"manual")+i}>
+          <select name="product" defaultValue={purchaseDraft?.p_lines[i]?.product_id??invoice?.[i]?.product_id} aria-label={t[2] + ' ' + (i + 1)} required><option value="">{t[2]}</option>
             {snapshot.products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
-          <input name="quantity" defaultValue={purchaseDraft?.p_lines[i]?.quantity} type="number" step="0.001" min="0.001" required placeholder={x[5]} aria-label={x[5] + ' ' + (i + 1)} />
-          <input name="total" defaultValue={purchaseDraft?.p_lines[i]?.total} type="number" min="0" required placeholder={management[5]} aria-label={management[5] + ' ' + (i + 1)} />
+          <input name="quantity" defaultValue={purchaseDraft?.p_lines[i]?.quantity??invoice?.[i]?.quantity} type="number" step="0.001" min="0.001" required placeholder={x[5]} aria-label={x[5] + ' ' + (i + 1)} />
+          <input name="total" defaultValue={purchaseDraft?.p_lines[i]?.total??invoice?.[i]?.total} type="number" min="0" required placeholder={management[5]} aria-label={management[5] + ' ' + (i + 1)} />
         </fieldset>)}
         <button type="button" disabled={purchaseRows === 100} onClick={() => setPurchaseRows(n => n + 1)}>+ {t[2]}</button>
         {purchaseRows > 1 && <button type="button" onClick={() => setPurchaseRows(n => n - 1)}>− {t[2]}</button>}

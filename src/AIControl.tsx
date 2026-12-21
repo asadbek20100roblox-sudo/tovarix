@@ -1,3 +1,4 @@
+import {AIPlans,smartAI} from './SmartAI';
 import {ask} from './ControlUI';
 import { useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -34,6 +35,7 @@ export function AIControl({ client,lang }: { client: SupabaseClient; lang: Langu
   if (!data) return error?<p role="alert">{t[16]}</p>:<div className="loading-skeleton" aria-busy="true"/>;
   return <section className="page-enter" aria-busy={busy}>
     <h2>{t[0]}</h2>
+    {smartAI&&<AIPlans {...{client,lang}}/>}
     <p>{data.enabled?t[1]:t[2]}</p>
     <p>{t[13]}: {data.requests} / {data.request_cap}</p>
     {data.request_cap>0&&<progress aria-label={t[13]} max={data.request_cap} value={data.requests}/>}

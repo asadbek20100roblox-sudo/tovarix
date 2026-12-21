@@ -1,3 +1,4 @@
+import {DemoCommerce} from './DemoCommerce';
 import {Expiry,expiryNotices,type Lot} from './Expiry';
 import {DemoReports} from './DemoReports';
 import {tashkentDate} from './report-period';
@@ -254,6 +255,7 @@ export function DemoWorkspace({ standalone = false,Studio }: {
       </article>)}
     </section>}
     {tab===9&&<section className="demo-ledger"><h1>TOVARIX AI</h1><p>{words[7]}</p><small>{words[10]}</small>
+      <DemoCommerce lang={lang} items={state.products.map(p=>({id:p.id,name:p.names[loc],stock:p.stock,attributes:{unit:unitName(p.unit)}}))}/>
       <p><button onClick={()=>showAnswer(true)}>{words[8]}</button></p>
       {answer&&<article className="activity-row"><div><strong>{d[1]} · {money(sales.reduce((sum,s)=>sum+s.total,0))}</strong><small>{words[9]}</small></div></article>}
     </section>}

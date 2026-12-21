@@ -1,3 +1,5 @@
+import {smartAI,allowance,modeNames,prompts,type Access} from './SmartAI';
+import {attachment} from './ai-image';
 import { demoCount } from './demo-products';
 import { DemoProducts } from './DemoProducts';
 import { extendedRetail } from './capabilities';
@@ -40,9 +42,9 @@ const copy = {
   },
 };
 const delivery = {
-  uz: { disabled:'AI yordamchi hozircha faol emas.', quota:'Kunlik AI limitingiz tugadi.', offline:'Internet bilan bog‘lanishda xatolik yuz berdi.', auth:'Sessiya tugagan. Qayta kiring.', forbidden:'Bu korxonada AI uchun ruxsat yo‘q.', retry:'Xabar yuborilmadi. Qayta urinib ko‘ring.', check:'Qayta tekshirish' },
-  ru: { disabled:'AI-помощник пока отключён.', quota:'Дневной лимит AI исчерпан.', offline:'Нет соединения с интернетом.', auth:'Сессия истекла. Войдите снова.', forbidden:'У вас нет доступа к AI для этого предприятия.', retry:'Сообщение не отправлено. Повторите попытку.', check:'Проверить снова' },
-  en: { disabled:'AI is currently disabled.', quota:'Your daily AI limit has been reached.', offline:'Check your internet connection.', auth:'Your session ended. Sign in again.', forbidden:'You do not have AI access for this business.', retry:'Message not sent. Try again.', check:'Check again' },
+  uz: { disabled:'AI yordamchi hozircha faol emas.', quota:'AI limitingiz tugadi.', offline:'Internet bilan bog‘lanishda xatolik yuz berdi.', auth:'Sessiya tugagan. Qayta kiring.', forbidden:'Bu korxonada AI uchun ruxsat yo‘q.', retry:'Xabar yuborilmadi. Qayta urinib ko‘ring.', check:'Qayta tekshirish' },
+  ru: { disabled:'AI-помощник пока отключён.', quota:'Лимит AI исчерпан.', offline:'Нет соединения с интернетом.', auth:'Сессия истекла. Войдите снова.', forbidden:'У вас нет доступа к AI для этого предприятия.', retry:'Сообщение не отправлено. Повторите попытку.', check:'Проверить снова' },
+  en: { disabled:'AI is currently disabled.', quota:'Your AI limit has been reached.', offline:'Check your internet connection.', auth:'Your session ended. Sign in again.', forbidden:'You do not have AI access for this business.', retry:'Message not sent. Try again.', check:'Check again' },
 } as const;
 
 const accepted = ['image/jpeg','image/png','image/webp','application/pdf'];
@@ -60,15 +62,6 @@ const periodLabels = {
 const presets = ['today','yesterday','week','month','custom'] as const;
 type AiEvent = { delta?: string; done?: { answer: string; id: string; chart: Point[]; period?: SourcePeriod }; error?: string };
 
-function attachment(file: File) {
-  return new Promise<{ mimeType: string; data: string }>((resolve,reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve({ mimeType: file.type, data: String(reader.result).split(',')[1] });
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
-}
-
 export function AIChat({ client, business, user, lang,shop,canEdit,updated,notify }: {notify:(text:string)=>void;shop:string;canEdit:boolean;updated:()=>void; client: SupabaseClient; business: string; user: string; lang: Language }) {
   const t = copy[lang];
   const message = delivery[lang];
@@ -78,7 +71,12 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
   const [selected, setSelected] = useState<string | null>(null);
   const [legacy, setLegacy] = useState(false);
   const [messages, setMessages] = useState<Turn[]>([]);
-  const [quota, setQuota] = useState<{ enabled: boolean; remaining: number }>();
+  const [quota, setQuota] = useState<Access>();
+  const [mode,setMode]=useState<'assistant'|'forecast'|'advisor'>('assistant');
+  const modes=(['assistant','forecast','advisor'] as const).filter(m=>quota?.features?.includes(m));
+  const current=modes.includes(mode)?mode:modes[0];
+  const allowPhoto=!smartAI||(quota?.features?.includes('product')&&quota?.features?.includes('invoice'));
+
   useEffect(()=>{
     notify(quota?.enabled===false?message.disabled:quota?.remaining===0?message.quota:'');
     return ()=>notify('');
@@ -110,7 +108,7 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
   const refresh = useCallback(async () => {
     const [list, remaining] = await Promise.all([
       client.rpc('ai_conversations',{ p_business: business, p_action: 'list' }),
-      client.rpc('ai_remaining',{ p_business: business }),
+      smartAI?client.rpc('smart_ai_access',{p_business:business}):client.rpc('ai_remaining',{ p_business: business }),
     ]);
     setDenied(remaining.error?.code==='42501');
     if (remaining.error?.code==='42501') { setQuota(undefined); return; }
@@ -169,7 +167,7 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
     finally { setLoading(false); }
   }
 
-  const blocked = !online ? message.offline : denied ? message.forbidden : quota?.enabled === false ? message.disabled : quota?.remaining === 0 ? message.quota : null;
+  const blocked = smartAI&&quota&&!current?message.forbidden:!online ? message.offline : denied ? message.forbidden : quota?.enabled === false ? message.disabled : quota?.remaining === 0 ? message.quota : null;
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!question.trim() || generation.current || blocked || !quota || !period) return;
@@ -204,7 +202,7 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
       request.signal.throwIfAborted();
       const response = await client.functions.invoke<Response>('tovarix-ai',{
         headers: { Authorization: 'Bearer '+session.data.session.access_token },
-        body: { business, question: prompt, image, conversation: id, language: lang, stream: true, ...(extendedRetail ? {period} : {}) }, signal: request.signal,
+        body: { ...(smartAI?{feature:current,requestId:crypto.randomUUID()}:{}),business, question: prompt, image, conversation: id, language: lang, stream: true, ...(extendedRetail&&(!smartAI||current==='assistant') ? {period} : {}) }, signal: request.signal,
       });
       if (response.error || !response.data?.body) {
         const status = (response.error?.context as Response | undefined)?.status;
@@ -294,11 +292,14 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
         {selected && <><button type="button" className="icon-button" disabled={controlsDisabled} onClick={() => void changeChat('rename')} aria-label={t.rename}><Pencil size={17}/></button>
         <button type="button" className="icon-button" disabled={controlsDisabled} onClick={() => void changeChat('delete')} aria-label={t.remove}><Trash2 size={17}/></button></>}
       </div>
-      {blocked ? <p className="ai-quota" role="status">{blocked}</p> : quota && <small className="ai-quota">{t.remaining+' · '+quota.remaining}</small>}
+      {blocked ? <p className="ai-quota" role="status">{blocked}</p> : quota && <small className="ai-quota">{smartAI?allowance(lang,quota):t.remaining+' · '+quota.remaining}</small>}
       {(!quota || blocked) && !loading && online && !denied &&
         <button type="button" onClick={()=>void refresh().then(()=>setError('')).catch(()=>setError(message.retry))}>{message.check}</button>}
     </header>
-    {extendedRetail && <div className="controls">
+    {smartAI&&!!modes.length&&<div className="controls ai-modes">{modes.map(m=><button type="button" key={m} aria-pressed={current===m} disabled={busy} onClick={()=>{
+      setMode(m);setPreset('week');setQuestion(m==='assistant'?'':prompts[lang][m]);setError('');
+    }}>{modeNames[lang][m]}</button>)}</div>}
+    {extendedRetail && (!smartAI||current==='assistant') && <div className="controls">
       <label>{periodText[0]} <select value={preset} disabled={busy} onChange={e => setPreset(e.target.value as typeof preset)}>
         {presets.map((value,index) => <option key={value} value={value}>{periodText[index+1]}</option>)}
       </select></label>
@@ -327,7 +328,7 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
             const today=tashkentDate();
             setPreset('custom'); setFrom(today.slice(0,8)+'01'); setThrough(today);
           }
-          setQuestion(prompt);
+          if(modes.includes("assistant"))setMode("assistant");setQuestion(prompt);
         }}>{prompt}</button>)}</div>
     </div>}
     {messages.map(turn=><div className="ai-turn" key={turn.id}>
@@ -369,11 +370,11 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
       }}/>
       {file && <small>{file.name} <button type="button" aria-label={t.cancel} onClick={()=>{setFile(undefined);if(attachmentInput.current)attachmentInput.current.value='';}}>×</button></small>}
       <div className="controls">
-        <label className="icon-button" title={t.attach}><FilePlus size={19} aria-hidden/>
+        {allowPhoto&&<label className="icon-button" title={t.attach}><FilePlus size={19} aria-hidden/>
           <input ref={attachmentInput} className="ai-file" type="file" accept={accepted.join(',')} aria-label={t.attach} disabled={busy}
             onChange={event=>{const next=event.target.files?.[0];if(next && (!accepted.includes(next.type)||next.size>1_400_000)){setError(t.size);setFile(undefined);event.target.value='';}
               else {setFile(next);setError('');}}}/>
-        </label>
+        </label>}
         {busy ? <button type="button" className="icon-button" aria-label={t.stop} onClick={()=>generation.current?.abort()}><Square size={18}/></button> :
           <button type="submit" className="icon-button primary-button" aria-label={t.send} disabled={!quota||Boolean(blocked)||!question.trim()||!period}><ArrowUp size={20}/></button>}
       </div>
