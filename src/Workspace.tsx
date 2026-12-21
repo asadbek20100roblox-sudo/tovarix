@@ -626,13 +626,17 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
     });
     return ()=>cancelAnimationFrame(frame);
   },[receipt]);
+  function printable(s:Sale):Sale{
+    // Legacy sales recorded a weight flag only. Never infer units from a subsequently edited catalog.
+    return {...s,items:s.items.map(item=>({...item,unit:item.unit??(item.weighted?'kg':item.weighted===false?'dona':undefined)}))};
+  }
   async function reprint(s:Sale){
     const saved=slip(scope,s.id);
     if(retail105){
       const r=await client.rpc('receipt_brand',{p_sale:s.id});
       if(typeof r.data==='boolean')saved.brand=r.data;
     }
-    describe(saved);setLabel(null);setReceipt(s);
+    describe(saved);setLabel(null);setReceipt(printable(s));
   }
   const management = {
     uz: ['Xaridlar','Tahlil','Moliya','Yordam','Hujjat raqami','Xarid summasi','Yetkazib beruvchisiz','Tovar bo‘yicha savdo','Marja','Oxirgi 7 kun','Oldingi 7 kun','Qo‘llab-quvvatlash uchun korxona egasiga yoki PixelForge UZ vakiliga murojaat qiling.'],
@@ -1010,7 +1014,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
               printNext.current='';
               printJob.current=row.data.id;
             }
-            setLabel(null);setReceipt({...row.data,cost:null});
+            setLabel(null);setReceipt(printable({...row.data,cost:null}));
           }
         }
         const all = await listSales(scope);

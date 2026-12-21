@@ -29,7 +29,7 @@ export function PrinterSetup({scope,lang,value=defaults,update}:{scope:string;la
  <label>{t[2]}<input type="tel" maxLength={32} value={draft.phone} onChange={e=>set({...draft,phone:e.target.value})}/></label>
  <label>{t[3]}<input type="file" disabled={busy} accept="image/png,image/jpeg,image/webp" onChange={e=>{const f=e.target.files?.[0];if(f)void logo(f);e.target.value=''}}/></label>
  {draft.logo&&<div><img className="slip-logo" alt={t[3]} src={draft.logo}/><button onClick={()=>set({...draft,logo:''})}>{t[9]}</button></div>}
- <select aria-label="mm" value={draft.width} onChange={e=>set({...draft,width:Number(e.target.value) as 58|80})}><option value={58}>58 mm</option><option value={80}>80 mm</option></select>
+ <select aria-label={t[0]+" · mm"} value={draft.width} onChange={e=>set({...draft,width:Number(e.target.value) as 58|80})}><option value={58}>58 mm</option><option value={80}>80 mm</option></select>
  <label><input type="checkbox" checked={draft.auto} onChange={e=>set({...draft,auto:e.target.checked})}/> {t[4]}</label>
  <button disabled={busy} className="primary-button" onClick={()=>{
   try{localStorage.setItem('tvx.print.'+scope,JSON.stringify(draft));update(draft);report(t[6])}catch{report(t[7])}
