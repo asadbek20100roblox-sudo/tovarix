@@ -57,3 +57,7 @@ Added scheduled percentage and fixed discounts alongside 2+1, pricing suggestion
 ## CONTROL 1.0.4 · build 24
 
 An administrator can correct an active paid plan without entering a new expiration date. Activated payment requests link to the subscription editor. A new payment for a different plan must still be reviewed separately. No automatic debits or refunds.
+
+## CONTROL 1.0.4 · build 25
+
+Allow an administrator to set an earlier future end date for active paid access, with a dedicated confirmation showing the shop, old and new terms and no automatic refund. A blank date on a paid-to-paid switch retains the original expiry. The date is interpreted as 23:59:59 Asia/Tashkent.

@@ -152,3 +152,11 @@ Local TypeScript, ESLint, CONTROL build, seven targeted tests, 320–1440px layo
 
 Production dpl_Ff2D3KLDrnv8TNoZm4KSCk4ePW8i READY, rollback dpl_3whc1ueLMWWqJEk1KbCXKcXsHqC3. Verified public build 24, login screen, standalone Chromium installability, icons and offline fallback. GitHub Actions 50780657088 web, beta flows and restore passed. First Android debug job hit dependency download HTTP 429 and was retried. No Android, Client or DEMO deployment.
 Retry succeeded. All four jobs passed on 7b4abe5. Live CONTROL bundle includes the edit link and the new no-charge notice.
+
+## CONTROL 1.0.4 · build 25 · explicit paid expiry
+
+Branch codex/control-custom-expiry, source d0fa0feceb7ba2f291e47cef66de243a64ec71c3. The build 24 UI still rejected earlier dates. The editor now shows a warning and requires an explicit shortening action while retaining AAL2, a reason, reread checks and audit. No billing adjustment or refund is issued. The existing five-year ceiling and future-only rule remain. No database changes. The wallet migration caveat in KNOWN_ISSUES.md still applies.
+
+Local TypeScript, lint, CONTROL build and layout checks on seven widths passed. On a synthetic AAL2 shop using Tvx baseline SQL, UZ STANDARD expiring 18 Jan 2027 17:48 → PREMIUM expiring 25 Dec 2026 23:59:59 Tashkent passed, including cancel, confirm and reload. The permanent tests use relative dates. Preview dpl_C9DrpgVD3p4Etrcikig3hUH41ySP verified entry, release metadata, manifest, worker and no-store headers.
+
+GitHub Actions 50846587695 passed all four jobs. Production dpl_GfGt9nU3QfaPoknpMxHZmPcV8qHy READY. Rollback dpl_Ff2D3KLDrnv8TNoZm4KSCk4ePW8i. Verified release.json, new action in public JS, login page, PWA icons, installability and offline fallback. No live account or subscription was modified.
