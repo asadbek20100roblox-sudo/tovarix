@@ -31,3 +31,7 @@ The hosted database lacks prerequisite Telegram and FEFO tables. Keep the smart 
 ## 1.0.4 release gates
 
 Vercel access restored and compatible frontend deployed. See PROJECT_STATUS.md for rollback targets. Tvx is behind the required schema. Two new migrations are unapproved. No real backup restoration or live Gemini OCR validation. Before enabling review mixed baskets, offline policy quotes, provider data retention, the provisional PLUS quota and global AI budget. See docs/SMART_104.md.
+
+## CONTROL paid-term correction
+
+The Tvx baseline grant-plan RPC has no server-side compare-and-set parameter. The editor rereads terms before sending and verifies the result, but cannot serialize independent concurrent writes. Avoid simultaneous edits to one shop. Before enabling the balance migration, switch to the wallet editor with its versioned change and quote operations. Its trigger converts remaining value at plan prices instead of carrying the legacy timestamp.

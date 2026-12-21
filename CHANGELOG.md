@@ -53,3 +53,7 @@ Compatible Client subscription summary and application review. CONTROL displays 
 ## 1.0.4 Smart AI & Commerce · compatible frontend published 2026-12-21
 
 Added scheduled percentage and fixed discounts alongside 2+1, pricing suggestions for creation and editing, shared AI quotas, CONTROL configuration and diagnostics, forecast and advisor modes, editable product and invoice photo drafts and a synthetic DEMO. Corrected the distinction between weekly and daily quota notices. Deployment gates are documented in docs/SMART_104.md.
+
+## CONTROL 1.0.4 · build 24
+
+An administrator can correct an active paid plan without entering a new expiration date. Activated payment requests link to the subscription editor. A new payment for a different plan must still be reviewed separately. No automatic debits or refunds.

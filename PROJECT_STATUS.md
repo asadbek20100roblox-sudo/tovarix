@@ -143,3 +143,12 @@ Client, CONTROL and DEMO now serve 1.0.4 (internal 1.3.7, build 23). Vercel reco
 | tovarix-cloud-control | dpl_8HNngKhNSrCJGag91RX2AuCTHZM3 | dpl_3whc1ueLMWWqJEk1KbCXKcXsHqC3 | dpl_DT29DFYSVD2acELw9X2ZwqGaTXEY |
 
 Post-deploy checks passed on all three aliases. Chromium mobile checked both PWAs for manifest identity, icon dimensions/MIME, installability and offline reload (CONTROL returns the private no-store offline fallback). Public DEMO passed draft editing and discounts without Supabase or Gemini traffic. No authenticated user mutations, migrations, Edge deployment, live Gemini call or physical device test. New server capabilities remain gated.
+
+## CONTROL 1.0.4 · paid subscription correction · build 24
+
+Branch codex/control-paid-term-fix at 7b4abe5c0b2b815ab4f9d903a42e98304a3b699b. Tvx migration list confirmed 52. No production SQL write or account operation. Existing AAL2 control_platform grant-plan accepts a replacement plan. The previous frontend rejected it before making a request. The paid-to-paid admin editor now keeps the exact server timestamp unless explicitly extended. An activated payment links to the current subscription without modifying or activating the receipt again. Leave the different-plan payment guard in place because activation alone resets the paid period on this schema.
+
+Local TypeScript, ESLint, CONTROL build, seven targeted tests, 320–1440px layout fixture and mobile paid-term.mjs passed. Synthetic AAL2 test posts a PLUS payment, switches to STANDARD, reloads and verifies the same end timestamp and one audited grant. Run with TOVARIX_CHROMIUM=/usr/bin/chromium node --test tests/integration/paid-term.mjs. Preview dpl_51fFwuY8sJwf7mzwYfNLjuExkvRR.
+
+Production dpl_Ff2D3KLDrnv8TNoZm4KSCk4ePW8i READY, rollback dpl_3whc1ueLMWWqJEk1KbCXKcXsHqC3. Verified public build 24, login screen, standalone Chromium installability, icons and offline fallback. GitHub Actions 50780657088 web, beta flows and restore passed. First Android debug job hit dependency download HTTP 429 and was retried. No Android, Client or DEMO deployment.
+Retry succeeded. All four jobs passed on 7b4abe5. Live CONTROL bundle includes the edit link and the new no-charge notice.
