@@ -7,9 +7,9 @@ import {businessId,findTerm} from './subscription-guard';
 
 type Row=Record<string,unknown>;
 const labels={
- uz:['Tarif','Tanlang','Sabab (kamida 4 belgi)','Amal qilish sanasi','Tasdiqlash','Sinov muddatini hozir tugatish','To‘langan muddat hozir tugaydi. Pul avtomatik qaytarilmaydi.','Avval sinov muddatini tugating.','To‘langan muddatni qisqartirib bo‘lmaydi.','Tarif o‘zgardi. Qayta tekshiring.','Natija tasdiqlanmadi. Holatni tekshiring.','Amaldagi tarif','Kelajakdagi sanani tanlang (5 yilgacha).','Amalga oshirildi','Sinov','Tarifni tekshirish'],
- ru:['Тариф','Выберите','Причина (от 4 символов)','Действует до','Подтвердить','Завершить пробный период сейчас','Оплаченный срок закончится сейчас. Автоматического возврата денег нет.','Сначала завершите пробный период.','Нельзя сократить уже оплаченный срок.','Условия изменились. Проверьте тариф ещё раз.','Результат не подтверждён. Проверьте статус.','Текущий тариф','Выберите будущую дату в пределах пяти лет.','Выполнено','Пробный период','Проверить тариф'],
- en:['Plan','Select','Reason (at least 4 characters)','Valid until','Confirm','End trial now','Paid access will end immediately. No automatic refund.','End the trial first.','Cannot shorten the paid term.','Terms changed. Review the plan again.','Unconfirmed. Check the current status.','Current plan','Choose a future date within five years.','Done','Trial','Check plan']
+ uz:['Tarif','Tanlang','Sabab (kamida 4 belgi)','Amal qilish sanasi','Tasdiqlash','Sinov muddatini hozir tugatish','To‘langan muddat hozir tugaydi. Pul avtomatik qaytarilmaydi.','Avval sinov muddatini tugating.','To‘langan muddat qisqaradi. Foydalanilmagan vaqt uchun pul qaytarilmaydi.','Tarif o‘zgardi. Qayta tekshiring.','Natija tasdiqlanmadi. Holatni tekshiring.','Amaldagi tarif','Kelajakdagi sanani tanlang (5 yilgacha).','Amalga oshirildi','Sinov','Tarifni tekshirish'],
+ ru:['Тариф','Выберите','Причина (от 4 символов)','Действует до','Подтвердить','Завершить пробный период сейчас','Оплаченный срок закончится сейчас. Автоматического возврата денег нет.','Сначала завершите пробный период.','Оплаченный срок сократится. Возврата за оставшееся время не будет.','Условия изменились. Проверьте тариф ещё раз.','Результат не подтверждён. Проверьте статус.','Текущий тариф','Выберите будущую дату в пределах пяти лет.','Выполнено','Пробный период','Проверить тариф'],
+ en:['Plan','Select','Reason (at least 4 characters)','Valid until','Confirm','End trial now','Paid access will end immediately. No automatic refund.','End the trial first.','Paid access will end earlier. Unused time will not be refunded.','Terms changed. Review the plan again.','Unconfirmed. Check the current status.','Current plan','Choose a future date within five years.','Done','Trial','Check plan']
 };
 export function ControlTerm({client,row,lang,search,offset,busy,setBusy,update,notify}:{
  client:SupabaseClient;row:Row;lang:Language;search:string;offset:number;busy:boolean;setBusy:(b:boolean)=>void;update:(rows:Row[])=>void;notify:(s:string)=>void
@@ -17,16 +17,20 @@ export function ControlTerm({client,row,lang,search,offset,busy,setBusy,update,n
  const t=labels[lang], id=String(row.id);
  const [plan,select]=useState(''),[error,fail]=useState('');
  const lock=useRef(false);
+ const [expiry,setExpiry]=useState('');
  const paid=Date.parse(String(row.paid_until))>Date.now();
  const trial=Date.parse(String(row.trial_until))>Date.now();
  const free=plan==='FREE';
  const switching=paid&&!!plan&&!free&&plan!==row.plan;
  const note={
-   uz:['Tarif darhol o‘zgaradi. Pul yechilmaydi va qaytarilmaydi.','Amaldagi tugash vaqti saqlanadi','Muddatni uzaytirish (ixtiyoriy)'],
-   ru:['Тариф изменится сразу. Списаний и возвратов не будет.','Сохраняется текущий срок до','Продлить до (необязательно)'],
-   en:['The plan changes immediately. No charge or refund.','Keep current expiry','Extend until (optional)']
+   uz:['Tarif darhol o‘zgaradi. Pul yechilmaydi va qaytarilmaydi.','Amaldagi tugash vaqti saqlanadi','Yangi tugash sanasi (ixtiyoriy)'],
+   ru:['Тариф изменится сразу. Списаний и возвратов не будет.','Сохраняется текущий срок до','Новая дата окончания (необязательно)'],
+   en:['The plan changes immediately. No charge or refund.','Keep current expiry','New end date (optional)']
  }[lang];
  const date=(value:unknown)=>new Date(String(value)).toLocaleString(lang,{timeZone:'Asia/Tashkent',dateStyle:'medium',timeStyle:'short'});
+ const shorten={uz:'Muddatni qisqartirish',ru:'Сократить срок',en:'Shorten paid term'}[lang];
+ const earlier=(value:string)=>paid&&Date.parse(value)<Date.parse(String(row.paid_until));
+ const endOfDay=(day:string)=>day+'T23:59:59+05:00';
  async function read(){
    const page=async(n:number,q='')=>{
      const r=await client.rpc('control_platform',{p_area:'subscriptions',p_search:q,p_offset:n});
@@ -45,7 +49,7 @@ export function ControlTerm({client,row,lang,search,offset,busy,setBusy,update,n
    const chosen=values.get('until');
    const preserve=switching&&!chosen;
    // Pass the original timestamp through, including its fractional seconds and offset.
-   const until=preserve?String(row.paid_until):String(chosen)+'T23:59:59+05:00';
+   const until=preserve?String(row.paid_until):endOfDay(String(chosen));
    const action=end||free&&trial?'end-trial':free?'cancel-plan':'grant-plan';
    const target=end?(paid?String(row.plan):'FREE'):plan;
    if(!refresh){
@@ -54,13 +58,19 @@ export function ControlTerm({client,row,lang,search,offset,busy,setBusy,update,n
      if(action==='grant-plan'){
        const max=new Date();max.setUTCFullYear(max.getUTCFullYear()+5);
        if(!plans.some(p=>p.id===plan)||!(Date.parse(until)>Date.now()&&Date.parse(until)<=max.getTime()))return fail(t[12]);
-       if(paid&&Date.parse(until)<Date.parse(String(row.paid_until)))return fail(t[8]);
+
      }
    }
    lock.current=true;
    try{
-     const warning=action==='end-trial'?t[5]:action==='cancel-plan'?t[6]:date(until)+' (Tashkent)';
-     if(!refresh&&!await ask(lang,[row.name,row.effective_plan+' → '+target,paid&&!preserve?date(row.paid_until):'',switching?note[0]:'',preserve?note[1]:'',warning,reason].filter(Boolean).join(' · '),t[0]))return;
+     if(!refresh){
+       const reducing=action==='grant-plan'&&earlier(until);
+       const dates=paid&&!preserve?date(row.paid_until)+' → ':'';
+       const warning=action==='end-trial'?t[5]:action==='cancel-plan'?t[6]:dates+date(until)+' (Tashkent)';
+       const message=[row.name,row.effective_plan+' → '+target,preserve?note[1]:'',warning,
+         reducing?t[8]:switching?note[0]:'',reason].filter(Boolean).join(' · ');
+       if(!await ask(lang,message,reducing?shorten:t[0],reducing?shorten:undefined))return;
+     }
      setBusy(true);
      const before=await read();
      if(refresh){update(before.rows);return}
@@ -79,7 +89,7 @@ export function ControlTerm({client,row,lang,search,offset,busy,setBusy,update,n
         (action==='end-trial'&&!(Date.parse(String(current.trial_until))<=Date.now()+5000))){
        notify(t[10]);return;
      }
-     form.reset();select('');notify(t[13]+' · '+target);
+     form.reset();setExpiry('');select('');notify(t[13]+' · '+target);
    }catch{fail(t[10])}finally{lock.current=false;setBusy(false)}
  }
  return <details className="term-editor"><summary>{t[0]}{trial?' · '+t[14]+' · '+date(row.trial_until):paid?' · '+date(row.paid_until):''}</summary>
@@ -87,11 +97,12 @@ export function ControlTerm({client,row,lang,search,offset,busy,setBusy,update,n
      <strong>{t[11]} · {String(row.effective_plan)}</strong>
      {trial&&<span>{t[14]} · {date(row.trial_until)}</span>}
      {paid&&<span>{String(row.plan)} · {date(row.paid_until)}</span>}
-     <label>{t[0]}<select name="plan" required disabled={busy} value={plan} onChange={e=>{select(e.target.value);fail('')}}>
+     <label>{t[0]}<select name="plan" required disabled={busy} value={plan} onChange={e=>{select(e.target.value);setExpiry('');fail('')}}>
        <option value="" disabled>{t[1]}</option>{plans.map(p=><option key={p.id}>{p.id}</option>)}
      </select></label>
-     {switching&&!trial&&<small>{note[0]} {note[1]} · {date(row.paid_until)} (Tashkent)</small>}
-     {plan&&!free&&<label key={plan}>{switching?note[2]:t[3]} · Tashkent<input name="until" type="date" required={!switching} disabled={busy}/></label>}
+     {switching&&!trial&&!expiry&&<small>{note[0]} {note[1]} · {date(row.paid_until)} (Tashkent)</small>}
+     {plan&&!free&&<label key={plan}>{switching?note[2]:t[3]} · Tashkent<input name="until" type="date" value={expiry} onChange={e=>{setExpiry(e.target.value);fail('')}} required={!switching} disabled={busy}/></label>}
+     {plan&&!free&&!trial&&expiry&&earlier(endOfDay(expiry))&&<small role="status">{t[8]}</small>}
      {free&&!trial&&!paid&&<small>FREE · {t[11]}</small>}
      {free&&paid&&!trial&&<p>{t[6]}</p>}
      {trial&&plan&&(!free||paid)&&<p>{t[7]}</p>}

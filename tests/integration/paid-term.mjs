@@ -6,7 +6,7 @@ import {bootstrap,login,user} from '../bootstrap.mjs';
 import {chromium} from 'playwright';
 import {createServer} from 'vite';
 
-test('CONTROL switches an activated plan, keeps timestamp and does not replay payment',async t=>{
+test('CONTROL keeps expiry by default and confirms a shorter paid STANDARD to PREMIUM switch',async t=>{
  const db=new PGlite();t.after(()=>db.close());
  const query=async(sql,params=[])=>(await db.query(sql,params)).rows[0];
  await bootstrap(sql=>db.exec(sql),'20261208010000');
@@ -77,6 +77,19 @@ test('CONTROL switches an activated plan, keeps timestamp and does not replay pa
  await open();
  await page.getByText('Текущий тариф · STANDARD').waitFor();
  assert.equal((await read()).paid_until,original.paid_until);
+ const earlier=new Date(Date.now()+4*86400000).toISOString().slice(0,10);
+ await page.locator('[name=plan]').selectOption('PREMIUM');
+ await page.locator('[name=until]').fill(earlier);
+ await page.locator('[name=reason]').fill('Demo');
+ await page.getByText('Подтвердить PREMIUM').click();
+ const dialog=page.locator('dialog');
+ await dialog.getByText(/STANDARD → PREMIUM.*Возврата/).waitFor();
+ await dialog.getByRole('button',{name:'Сократить срок'}).click();
+ await page.getByText('Выполнено · PREMIUM').waitFor();
+ await page.reload();
+ await open();
+ await page.getByText('Текущий тариф · PREMIUM').waitFor();
+ assert.equal(Date.parse((await read()).paid_until),Date.parse(earlier+'T23:59:59+05:00'));
  await db.exec('reset role');
- assert.equal((await query("select count(*)::int n from commerce_private.platform_audit where action='control.grant-plan'")).n,1);
+ assert.equal((await query("select count(*)::int n from commerce_private.platform_audit where action='control.grant-plan'")).n,2);
 });

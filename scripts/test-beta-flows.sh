@@ -25,6 +25,7 @@ node --test tests/integration/smart103.mjs
 node --test tests/integration/smart104.mjs
 node --test tests/integration/forecast104.mjs
 node --test tests/integration/smart-admin.mjs
+node --test tests/integration/paid-term.mjs
 deno run --allow-env tests/integration/ai-edge104.mjs
 node --test tests/integration/weight-replay.mjs
 node --test tests/integration/balance-ui.mjs

@@ -214,7 +214,10 @@ try {
             const change=editor.getByRole('button',{name:'Confirm PRO'});
             await editor.locator('[name=until]').fill(new Date(Date.now()+86400000).toISOString().slice(0,10));
             await change.click();
-            await editor.getByText('Cannot shorten the paid term.').waitFor();
+            await page.locator('dialog.cp-sheet').getByRole('button',{name:'Shorten paid term'}).waitFor();
+            await page.locator('dialog.cp-sheet').getByText(/START → PRO.*Unused time will not be refunded/).waitFor();
+            await page.keyboard.press('Escape');
+            assert.equal(term.paid_until,expires);
             assert.equal(operations,before+2);
             await editor.locator('[name=until]').fill('');
             await change.click();

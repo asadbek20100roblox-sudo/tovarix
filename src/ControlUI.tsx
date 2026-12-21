@@ -2,7 +2,7 @@ import {useState} from 'react';
 import {Activity,ArrowLeftRight,Bell,Bot,Building2,ChevronDown,CreditCard,Headphones,House,Languages,LayoutGrid,Lock,LogOut,MessagesSquare,Palette,Receipt,Settings,ShieldCheck,SlidersHorizontal,Store,Ticket,Users,Wallet} from 'lucide-react';
 import type {Language} from './labels';
 
-export function ask(lang:Language,message:string,action?:string){
+export function ask(lang:Language,message:string,action?:string,confirmLabel?:string){
  const [yes,no]={uz:['Tasdiqlash','Bekor qilish'],ru:['Подтвердить','Назад'],en:['Confirm','Cancel']}[lang];
  const host=document.querySelector('main.control-workspace');
  if(!host)return Promise.resolve(false);
@@ -12,7 +12,7 @@ export function ask(lang:Language,message:string,action?:string){
   const title=document.createElement('h3');title.id='cp-confirm';title.textContent=action||yes;
   const body=document.createElement('p');body.textContent=message;
   const cancel=document.createElement('button');cancel.textContent=no;cancel.onclick=()=>box.close();
-  const submit=document.createElement('button');submit.textContent=yes;submit.onclick=()=>box.close('ok');
+  const submit=document.createElement('button');submit.textContent=confirmLabel??yes;submit.onclick=()=>box.close('ok');
   box.append(title,body,cancel,submit);host.append(box);
   box.onclose=()=>{box.remove();resolve(box.returnValue==='ok')};
   box.showModal();
