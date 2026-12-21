@@ -131,3 +131,15 @@ Tvx read-only baseline 52 of 80, 28 pending including two new. Synthetic baselin
 Next steps and feature gates in docs/SMART_104.md. Reconnect Vercel, capture current rollback targets and preview default-off builds. Verify the actual backup restore and obtain approval separately before any Tvx migration. No release date assigned.
 
 [GitHub Actions 50756885647](https://github.com/asadbek20100roblox-sudo/tovarix/actions/runs/50756885647) passed all four jobs on d3c7044 including Android debug and beta flows. [Standalone DEMO artifact](https://github.com/asadbek20100roblox-sudo/tovarix/actions/runs/50756885647/artifacts/17419286595) uses the historical workflow artifact name.
+
+### 2026-12-21 · 1.0.4 compatible frontend published
+
+Client, CONTROL and DEMO now serve 1.0.4 (internal 1.3.7, build 23). Vercel reconnected. Release source d3c7044a6038dd32e3bb21bd9cab107adea92ae0. Uploaded frontend sources verified by file digest with target-specific Vercel config and release metadata. Include supabase/functions/tovarix-telegram/message.ts for both Client and DEMO builds. Preserve api/control-device.mjs for CONTROL. Preview checks covered public entry, manifest, worker and release metadata. Production uses existing environment configuration.
+
+| Domain prefix | Preview | Production READY | Previous verified alias target |
+| --- | --- | --- | --- |
+| tovarix-retail-demo | dpl_7kp8NeGhUz4nrDjdVEziHPuqSD4B | dpl_AHiuJ9rvg571PtQmFCZLtvNokMeh | dpl_9wCfVAMB3KoYfZTwfZ5r8W2x23pz |
+| tovarix-cloud | dpl_C5kK9K5jX9GtUb7Aasj6S4rFKyiX | dpl_8JccwViFS18hZs4ZWDbLWKmgqres | dpl_FTQLuCTbXnmuaQRM1giGayv5KxRw |
+| tovarix-cloud-control | dpl_8HNngKhNSrCJGag91RX2AuCTHZM3 | dpl_3whc1ueLMWWqJEk1KbCXKcXsHqC3 | dpl_DT29DFYSVD2acELw9X2ZwqGaTXEY |
+
+Post-deploy checks passed on all three aliases. Chromium mobile checked both PWAs for manifest identity, icon dimensions/MIME, installability and offline reload (CONTROL returns the private no-store offline fallback). Public DEMO passed draft editing and discounts without Supabase or Gemini traffic. No authenticated user mutations, migrations, Edge deployment, live Gemini call or physical device test. New server capabilities remain gated.

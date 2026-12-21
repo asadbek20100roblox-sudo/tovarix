@@ -30,4 +30,4 @@ The hosted database lacks prerequisite Telegram and FEFO tables. Keep the smart 
 
 ## 1.0.4 release gates
 
-Vercel connector requires reauthentication. No deployment IDs verified for this candidate. Tvx is behind the required schema. Two new migrations are unapproved. No real backup restoration or live Gemini OCR validation. Before enabling review mixed baskets, offline policy quotes, provider data retention, the provisional PLUS quota and global AI budget. See docs/SMART_104.md.
+Vercel access restored and compatible frontend deployed. See PROJECT_STATUS.md for rollback targets. Tvx is behind the required schema. Two new migrations are unapproved. No real backup restoration or live Gemini OCR validation. Before enabling review mixed baskets, offline policy quotes, provider data retention, the provisional PLUS quota and global AI budget. See docs/SMART_104.md.

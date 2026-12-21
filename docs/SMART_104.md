@@ -1,6 +1,6 @@
 # 1.0.4 · Smart AI & Commerce
 
-Candidate d3c7044, internal 1.3.7, build 23. Release date stays null until publication.
+Frontend d3c7044, internal 1.3.7, build 23. Published 2026-12-21. Deployment IDs and rollback targets are in PROJECT_STATUS.md.
 Start from codex/v1.0.4-smart-ai-commerce. Keep the three existing Vercel targets separate. Record the live aliases, source SHAs and rollback IDs again immediately before publishing.
 
 ## Compatibility
