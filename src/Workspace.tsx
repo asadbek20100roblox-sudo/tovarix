@@ -1,3 +1,7 @@
+import {SerialScale} from './SerialScale';
+import {markIdentity,markHash} from './retail105';
+import {RetailPrices} from './RetailPrices';
+import {retail105} from './capabilities';
 import {smartAI} from './SmartAI';
 import {ScanReview,type PurchaseLine} from './ScanReview';
 import {Expiry,useSmartData,expiryNotices,writeOff} from './Expiry';
@@ -49,7 +53,8 @@ import { businessLabel, AppNavigation, Brand } from './AppNavigation';
 import { CreditReturns } from './CreditReturns';
 import { toolAccess } from './navigation';
 import { Dashboard, dashboardCopy } from './Dashboard';
-import { HardwareDiagnostics } from './HardwareDiagnostics';
+import {PrinterSetup} from './PrinterSetup';
+import {brandedAt,options,signature,slip,thanks} from './retail105';
 import { SupportDesk } from './SupportDesk';
 
 import { ManualSubscriptions } from './ManualSubscriptions';
@@ -506,6 +511,8 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
   const [scaleInput,prefill]=useState<{raw:string;amount:boolean}>();
   const [tender,receive]=useState('');
   const [barcode, setBarcode] = useState('');
+  const marks=useRef<Record<string,string[]>>({});
+  const markGeneration=useRef(0);
   const [cart, setCart] = useState<Record<string, number>>({});
   const heldKey = 'tovarix.cache.' + scope + '.held-cart';
   const [heldCart, setHeldCart] = useState(() => readHeldCart(localStorage, heldKey));
@@ -572,6 +579,14 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
   const [purchaseRows, setPurchaseRows] = useState(purchaseDraft?.p_lines.length ?? 1);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [shiftSummary, setShiftSummary] = useState<ShiftSummary | null>(null);
+  const [retail,setRetail]=useState<{import:boolean;prices:boolean;scale:boolean}>();
+  useEffect(()=>{
+    if(!retail105)return;
+    let live=true;
+    setRetail(undefined);
+    void client.rpc('retail_access',{p_business:business}).then(r=>{if(live&&!r.error)setRetail(r.data)});
+    return ()=>{live=false};
+  },[client,business]);
   const [billing, setBilling] = useState<Billing | null>(null);
   const [announcements,setAnnouncements]=useState<{id:string;title:string;message:string;created_at:string;kind:string}[]>([]);
   useEffect(()=>{
@@ -597,7 +612,28 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
     ru: ['Открыть смену','Закрыть смену','Наличные в кассе','Полный возврат','Возвращён','Низкий остаток','Импорт Excel','Экспорт Excel'],
     en: ['Open shift','Close shift','Cash in drawer','Full return','Returned','Low stock','Import Excel','Export Excel'],
   }[lang];
-  const [width, setWidth] = useState(80);
+  const [printer,setup]=useState(()=>options(scope));
+  const [width, setWidth] = useState<number>(printer.width);
+  const [paper,describe]=useState<{brand:boolean;change?:number}>({brand:true});
+  const printNext=useRef('');
+  const printJob=useRef('');
+  const cashier=receipt?.operator_id===user&&!profile.includes('@')&&profile!==user?profile:'—';
+  useEffect(()=>{
+    if(!receipt||printJob.current!==receipt.id)return;
+    const frame=requestAnimationFrame(()=>{
+      printJob.current='';
+      if(document.visibilityState==='visible'&&document.querySelector('.receipt')&&!document.querySelector('dialog[open],.label-print'))window.print();
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[receipt]);
+  async function reprint(s:Sale){
+    const saved=slip(scope,s.id);
+    if(retail105){
+      const r=await client.rpc('receipt_brand',{p_sale:s.id});
+      if(typeof r.data==='boolean')saved.brand=r.data;
+    }
+    describe(saved);setLabel(null);setReceipt(s);
+  }
   const management = {
     uz: ['Xaridlar','Tahlil','Moliya','Yordam','Hujjat raqami','Xarid summasi','Yetkazib beruvchisiz','Tovar bo‘yicha savdo','Marja','Oxirgi 7 kun','Oldingi 7 kun','Qo‘llab-quvvatlash uchun korxona egasiga yoki PixelForge UZ vakiliga murojaat qiling.'],
     ru: ['Закупки','Аналитика','Финансы','Поддержка','Номер документа','Сумма закупки','Без поставщика','Продажи по товарам','Маржа','Последние 7 дней','Предыдущие 7 дней','Для поддержки обратитесь к владельцу предприятия или представителю PixelForge UZ.'],
@@ -822,6 +858,24 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
   function scanProduct(code: string) {
     code=code.trim();
     if (!code) return;
+    const mark=markIdentity(code);
+    if(mark||/^(?:\]d2|\(01\)|01\d{14}21)/.test(code)){
+      setQuery('');setScanning(false);
+      const unavailable={uz:'Marka tasdiqlanmadi yoki sotilgan',ru:'Код не подтверждён или уже продан',en:'Mark unverified or sold'}[lang];
+      if(!mark||tab!==1||!retail105||!navigator.onLine){setError(unavailable);return}
+      const generation=markGeneration.current;
+      void markHash(mark).then(async hash=>{
+        const r=await client.rpc('retail_mark',{p_business:business,p_store:store,p_gtin:mark.gtin,p_hash:hash});
+        if(generation!==markGeneration.current)return;
+        const p=snapshot.products.find(p=>p.id===r.data);
+        if(!p||r.error||isWeighted(p))throw Error();
+        const list=marks.current[p.id]??[];
+        if(list.includes(hash)||list.length>=quantity(p.id))throw Error();
+        marks.current[p.id]=[...list,hash];
+        setCart(old=>({...old,[p.id]:list.length+1}));setError('');
+      }).catch(()=>setError(unavailable));
+      return;
+    }
     const {product,ambiguous}=findCode(code);
     const at=performance.now();
     const key=tab+':'+(product?.id??code);
@@ -942,7 +996,22 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
           setConfirmedSale({id:entry.request.p_request,amount:entry.request.p_expected});
           reload(n => n + 1);
           const row = await client.from('sales_access').select('id,total,created_at,items,credit,cash,card,operator_id').eq('id', data).single();
-          if (row.data) { setLabel(null); setReceipt({ ...row.data, cost: null }); }
+          if(row.data){
+            let brand=true;
+            if(retail105){
+              const result=await client.rpc('receipt_brand',{p_sale:row.data.id});
+              if(typeof result.data==='boolean')brand=result.data;
+            }else{
+              const result=await client.from('subscriptions').select('plan,paid_until,trial_until,trial_started_at').eq('business_id',entry.request.p_business).maybeSingle();
+              brand=brandedAt(result.data,row.data.created_at);
+            }
+            describe(slip(scope,row.data.id,{brand,change:entry.change}));
+            if(printNext.current===entry.request.p_request){
+              printNext.current='';
+              printJob.current=row.data.id;
+            }
+            setLabel(null);setReceipt({...row.data,cost:null});
+          }
         }
         const all = await listSales(scope);
         const old = all.filter(entry => entry.status === 'confirmed').slice(0, -50);
@@ -1014,6 +1083,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
   }
 
   function clearCart() {
+    markGeneration.current++;marks.current={};
     policy.reset();
     receive('');setCart({}); setDiscount(0); setCard(0); setOnAccount(false); setDebtor(''); setDue(''); setCreditTender(0);
     setLoyaltyCustomer(''); setPoints(0); setCorrecting(undefined);
@@ -1048,17 +1118,20 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
     setError('');
     try {
       const entry: QueueEntry = { scope, created: Date.now(), status: 'pending', request: {
-        p_business: business, p_store: store, p_request: crypto.randomUUID(), p_lines: policy.items,
+        p_business: business, p_store: store, p_request: crypto.randomUUID(), p_lines: policy.items.map(line=>marks.current[line.product_id]?{...line,marks:marks.current[line.product_id]}:line),
         p_cash: onAccount ? total-card-creditTender : total-card, p_card: card, p_discount: discount+policy.saving, p_expected: total,
         ...(onAccount ? {p_customer:debtor,p_due:due} : spendingPoints ? {p_loyalty_customer:loyaltyCustomer,p_points:points} : {}),
       } };
+      if(tender&&entry.request.p_cash>0&&Number.isSafeInteger(Number(tender))&&Number(tender)>=entry.request.p_cash)
+        entry.change=Number(tender)-entry.request.p_cash;
       if (correcting) await replaceRejectedSale(correcting, entry);
       else await saveSale(entry);
+      printNext.current=printer.auto&&navigator.onLine&&!pending.length?entry.request.p_request:'';
       clearCart(); setReceipt(null);
       setQueue(await listSales(scope));
       await synchronize();
     } catch (error) { setError(explain(error)); }
-    finally { checkoutSubmitting.current = false; setBusy(false); }
+    finally { printNext.current='';checkoutSubmitting.current = false; setBusy(false); }
   }
 
   const d = dashboardCopy[lang];
@@ -1120,7 +1193,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
       }}>XLSX · {t[28]}</button>
       {salesShown.map(s => <article key={s.id}><span>{new Date(s.created_at).toLocaleString(lang,{timeZone:'Asia/Tashkent'})} · {money(s.total)}
         {s.sale_returns && ' · ' + lifecycle[4]}</span>
-        <button onClick={() => { setLabel(null); setReceipt(s); }}>{t[21]}</button>
+        <button onClick={() => void reprint(s)}>{t[21]}</button>
         {s.credit&&<CreditReturns {...{client,business,user,lang}} sale={s.id} items={s.items} returned={s.partial_returns??[]} completed={!!s.sale_returns} done={()=>reload(n=>n+1)}/>}
         {!s.credit && !s.sale_returns && s.items.some(item => item.partial_returnable === true) && <details>
           <summary>{lang === 'ru' ? 'Частичный возврат' : lang === 'uz' ? 'Qisman qaytarish' : 'Partial return'}</summary>
@@ -1184,14 +1257,21 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
               return request;
             },row=>row.id);
             const term=query.trim().toLocaleLowerCase();
+            const stock=await collectByKey<Stock>(last=>{
+              let request=client.from('stock').select('product_id,quantity').eq('business_id',business).eq('store_id',store).order('product_id').limit(500);
+              if(last)request=request.gt('product_id',last);
+              return request;
+            },r=>r.product_id);
+            const levels=new Map(stock.map(r=>[r.product_id,r.quantity]));
             await (await import('./spreadsheet')).exportCatalog(products.filter(product=>
-              productMatch(product,quantity(product.id),productFilters)&&(!term||(product.name+' '+product.barcode).toLocaleLowerCase().includes(term))));
+              productMatch(product,levels.get(product.id)??0,productFilters)&&(!term||(product.name+' '+product.barcode).toLocaleLowerCase().includes(term)))
+              .map(p=>({...p,stock:levels.get(p.id)??0,attributes:{...p.attributes,unit:unitName(p.attributes?.unit)}})));
           }
           catch (err) { setError(explain(err)); }
         }}>{lifecycle[7]}</button>
-        {extendedRetail && finance.cost && (owner || member?.permissions.includes('catalog')) && <CatalogImport {...{ client, business, user, store, lang }} done={()=>reload(n=>n+1)} />}
+        {owner&&retail?.prices&&finance.cost&&<RetailPrices items={snapshot.products} {...{client,business,lang}} done={()=>reload(n=>n+1)}/>}
+        {finance.cost && (owner || member?.permissions.includes('catalog')) && <CatalogImport existing={snapshot.products.map(p=>p.barcode)} write={retail105?!!retail?.import:extendedRetail} prices={retail105?!!retail?.prices:extendedRetail} {...{ client, business, user, store, lang }} done={()=>reload(n=>n+1)} />}
       </div>}
-      {tab === 2 && !extendedRetail && finance.cost && <small>{{uz:'Excel importi uchun server yangilanishi kerak',ru:'Импорт Excel требует обновления сервера',en:'Excel import requires a server update'}[lang]}</small>}
       {tab===1&&!query&&!activeCategory&&!favoritesOnly&&popular.length>0&&<details className="frequent-products">
         <summary>{{uz:'Ko‘p sotilganlar',ru:'Часто продаваемые',en:'Frequently sold'}[lang]} · {{uz:'Oxirgi cheklar',ru:'Последние чеки',en:'Recent receipts'}[lang]} ({snapshot.sales.length})</summary>
         <div className="controls">{popular.filter(([id])=>snapshot.products.some(p=>p.id===id)).slice(0,8).map(([id,n])=>{
@@ -1495,7 +1575,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
         9:<UnitPreferences lang={lang} custom={extraUnits} save={v=>{
           try{localStorage.setItem(unitKey,JSON.stringify(v));setUnits(v)}catch{setError(t[33])}
         }}/>,
-        10:<HardwareDiagnostics lang={lang}/>,
+        10:<>{retail?.scale&&<SerialScale lang={lang} authorize={async()=>{const r=await client.rpc('retail_access',{p_business:business});return !r.error&&r.data?.scale===true}}/>}<PrinterSetup scope={scope} value={printer} lang={lang} update={p=>{setup(p);setWidth(p.width)}}/></>,
         11:owner&&(smart103?smart?.reports:extendedRetail)&&<TelegramSettings key={business} expiry={smart?.expiry} smart={smart?.reports} {...{client,lang,business}}/>,
         13:<><ReleaseNews history {...{lang,user}}/><button onClick={()=>change(13)}>{pages[13]}</button></>
       }}>
@@ -1789,23 +1869,27 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
       <LabelStudio key={label.map(p=>p.id).join()} items={label} shop={branchName} lang={lang} close={()=>setLabel(null)}/>
     </Suspense>}
     {receipt && <section className="receipt" style={{ width: width + 'mm' }}>
+      {printer.logo&&<img className="slip-logo" alt={businessName} src={printer.logo}/>}
       <h2>{t[21]}</h2>
+      <small>{printer.address} {printer.phone}</small>
       <p>{businessName} · {branchName}</p>
       <small>{({uz:'Fiskal chek emas',ru:'Нефискальный чек',en:'Non-fiscal receipt'})[lang]}</small>
-      <small>{({uz:'Kassir',ru:'Кассир',en:'Cashier'})[lang]} · {receipt.operator_id===user && !profile.includes('@') ? profile : receipt.operator_id ?? '—'}</small>
+      <small>{({uz:'Kassir',ru:'Кассир',en:'Cashier'})[lang]} · {cashier}</small>
       {receipt.credit&&<p>{creditLabel}</p>}{receipt.sale_returns && <p>{lifecycle[4]}</p>}<small>{receipt.id}</small><small>{new Date(receipt.created_at).toLocaleString(lang,{timeZone:'Asia/Tashkent'})}</small>
       {receipt.items.map(i => <p key={i.product_id}>{i.name} · {i.quantity} {i.unit} × {money(i.price)} · {money(saleTotal([i], 0))}{i.pricing?.packs?<small> · {i.pricing.label} × {i.pricing.factor} · {i.pricing.packs} × {i.pricing.pack_price} UZS</small>:null}</p>)}
       {saleTotal(receipt.items,0)>receipt.total&&<p>{t[15]} · {money(saleTotal(receipt.items,0)-receipt.total)}</p>}
       <strong>{money(receipt.total)}</strong>
       {receipt.cash!==undefined&&<p>{t[16]} · {money(receipt.cash)} / {({uz:'Karta',ru:'Карта',en:'Card'})[lang]} · {money(receipt.card??0)}
         {receipt.credit&&' / '+creditLabel+' · '+money(receipt.total-receipt.cash-(receipt.card??0))}</p>}
-      <div className="controls no-print"><select aria-label="mm" value={width} onChange={e => setWidth(Number(e.target.value))}>
+      {paper.change!==undefined&&<p>{{uz:'Qaytim',ru:'Сдача',en:'Change'}[lang]} · {money(paper.change)}</p>}
+      <div className="slip-foot">{thanks[lang]}{paper.brand&&<small>{signature}</small>}</div>
+      <div className="controls no-print"><select aria-label="mm"  value={width} onChange={e => setWidth(Number(e.target.value))}>
         <option value={58}>58 mm</option><option value={80}>80 mm</option>
       </select><button onClick={() => window.print()}>{receiptTools[1]}</button>
         <button onClick={async () => {
           setReceiptFeedback(undefined);
           try {
-            const text = receiptText(receipt, businessName, branchName, lang);
+            const text = receiptText(receipt, businessName, branchName, lang,{...paper,cashier,address:printer.address,phone:printer.phone});
             if (typeof navigator.share === 'function') await navigator.share({ title: t[21], text });
             else { await navigator.clipboard.writeText(text); setReceiptFeedback({ id: receipt.id, copied: true }); }
           } catch (error) {

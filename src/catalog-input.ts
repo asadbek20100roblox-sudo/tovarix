@@ -1,6 +1,6 @@
 export const productFields = ['name','barcode','price','cost'] as const;
 export type ProductField = typeof productFields[number];
-export type ProductRow = { name: string; barcode: string; price: number; cost: number; category?: string; stock?:number };
+export type ProductRow = { name: string; barcode: string; price: number; cost: number; category?: string; unit?:string; stock?:number };
 
 export function parseCatalogCsv(text: string): string[][] {
   const records: string[][] = [];
@@ -32,7 +32,7 @@ export function parseCatalogCsv(text: string): string[][] {
   return records;
 }
 
-export function validateCatalogRows(rows: unknown[][], mapping: Record<ProductField, number>, extra?: {category:number;stock:number}) {
+export function validateCatalogRows(rows: unknown[][], mapping: Record<ProductField, number>, extra?: {category:number;stock:number;unit?:number}) {
   const errors: number[] = [], products: ProductRow[] = [];
   const seen = new Set<string>();
   const money = (value: unknown) => {
@@ -47,13 +47,18 @@ export function validateCatalogRows(rows: unknown[][], mapping: Record<ProductFi
       errors.push(index+2); continue;
     }
     const category=extra && extra.category>=0 ? row[extra.category] : undefined;
-    const stock=extra && extra.stock>=0 ? row[extra.stock] : undefined;
+    const raw=extra && extra.stock>=0 ? row[extra.stock] : undefined;
+    const stock=raw===''?undefined:raw;
+    const unit=extra?.unit!==undefined&&extra.unit>=0?String(row[extra.unit]??'').trim().toLowerCase():undefined;
+    if ((extra?.unit===-1&&stock!=null&&!Number.isInteger(Number(stock)))||unit!==undefined&&(!['kg','litr','dona'].includes(unit)||(unit==='dona'&&stock!=null&&!Number.isInteger(Number(stock))))){
+      errors.push(index+2);continue;
+    }
     if ((category!=null && (typeof category!=='string'||category.length>120)) ||
       (stock!=null && (!['string','number'].includes(typeof stock)||!/^\d{1,9}(\.\d{1,3})?$/.test(String(stock))))) {
       errors.push(index+2); continue;
     }
     seen.add(barcode);
-    products.push({ name, barcode, price, cost,
+    products.push({ name, barcode, price, cost,...(unit?{unit}:{}),
       ...(typeof category==='string'?{category:category.trim()}:{}),
       ...(stock!=null?{stock:Number(stock)}:{}),
     });

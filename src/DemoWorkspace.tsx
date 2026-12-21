@@ -1,3 +1,8 @@
+import {PrinterSetup} from './PrinterSetup';
+import {options} from './retail105';
+import {receiptText} from './receipt-text';
+import {RetailPrices} from './RetailPrices';
+import {CatalogImport} from './CatalogImport';
 import {DemoCommerce} from './DemoCommerce';
 import {Expiry,expiryNotices,type Lot} from './Expiry';
 import {DemoReports} from './DemoReports';
@@ -25,8 +30,8 @@ const productsSeed = [
   { id: '7', names: ['Samarqand olmasi', 'Самаркандские яблоки', 'Samarkand apples'], code: 'TVX-DEMO-7', price: 12500, cost: 8400, stock: 24.75, tone: 'green', unit:'kg' },
   { id: '6', names: ['Kofe, 95 g', 'Кофе, 95 г', 'Coffee, 95 g'], code: 'TVX-DEMO-6', price: 54000, cost: 39000, stock: 18, tone: 'amber' },
 ];
-type Product = typeof productsSeed[number];
-type Sale = { id: string; date: string; total: number; cost: number; payment?:string };
+type Product = typeof productsSeed[number] & {category?:string};
+type Sale = { id: string; date: string; total: number; cost: number; items?:{name:string;unit:string;quantity:number;price:number}[];payment?:string };
 type DemoState = { discarded?:string; extraExpenses?:number[]; products: Product[]; sales: Sale[]; debts?:number[] };
 const storageKey = 'tovarix-demo-market-v1';
 const staff = [
@@ -78,6 +83,8 @@ export function DemoWorkspace({ standalone = false,Studio }: {
   useAppearance(setDark);
   const [query, setQuery] = useState('');
   const cartPanel = useRef<HTMLElement>(null);
+  const [printer,setup]=useState(()=>options('demo'));
+  const [slip,showSlip]=useState<Sale>();
   const [cart, setCart] = useState<Record<string, number>>({});
   const [payment, setPayment] = useState<'cash' | 'card' | 'credit'>('cash');
   const saleLock=useRef(false);
@@ -149,10 +156,12 @@ export function DemoWorkspace({ standalone = false,Studio }: {
     if (saleLock.current || total === null || !picked.length || picked.some(p => cart[p.id] > p.stock)) return;
     saleLock.current=true;
     window.setTimeout(()=>{saleLock.current=false},300);
-    save({...state, debts:payment==='credit'?debts.map((debt,index)=>index===buyer?debt+total:debt):debts,products: state.products.map(p => ({ ...p, stock: Math.round((p.stock - (cart[p.id] || 0))*1000)/1000 })), sales: [...state.sales, {
-      id: 'demo-' + Date.now() + '-' + (state.sales.length + 1), date: new Date().toISOString(), total, payment,
-      cost: picked.reduce((sum, p) => sum + p.cost * cart[p.id], 0),
-    }] });
+    const sale:Sale={id:'demo-'+Date.now()+'-'+(state.sales.length+1),date:new Date().toISOString(),total,payment,
+      items:picked.map(p=>({name:p.names[loc],unit:unitName(p.unit),price:p.price,quantity:cart[p.id]})),
+      cost:picked.reduce((sum,p)=>sum+saleTotal([{quantity:cart[p.id],price:p.cost}],0),0)};
+    save({...state, debts:payment==='credit'?debts.map((debt,index)=>index===buyer?debt+total:debt):debts,products: state.products.map(p => ({ ...p, stock: Math.round((p.stock - (cart[p.id] || 0))*1000)/1000 })), sales: [...state.sales,sale]});
+    showSlip(sale);
+    if(printer.auto)requestAnimationFrame(()=>window.print());
     setCart({});
     setStatus(t[15]);
   }
@@ -169,6 +178,13 @@ export function DemoWorkspace({ standalone = false,Studio }: {
     {(tab === 1 || tab === 2 || tab === 3) && <div className="page-enter">
       <div className="page-heading"><div><p className="section-caption">{t[2]}</p><h1>{pages[tab]}</h1></div><span className="status-chip neutral">{state.products.length} {t[9].toLowerCase()}</span></div>
       {tab===3&&<Expiry lots={lots} lang={lang} history={state.discarded?[{name:['Qatiq','Катык','Yogurt'][loc],label:'D-04',quantity:2.5,loss:'20000',created_at:state.discarded}]:[]} discard={async()=>save({...state,discarded:new Date().toISOString()})}/>}
+      {tab===2&&<div className="retail-tools">
+        <CatalogImport lang={lang} existing={state.products.map(p=>p.code)} write prices={false} done={()=>{}} applyDemo={rows=>save({...state,products:[...state.products,...rows.map(r=>({
+         id:crypto.randomUUID(),names:[r.name,r.name,r.name],code:r.barcode,price:r.price,cost:r.cost,unit:r.unit??'dona',stock:r.stock??0,tone:'blue',category:r.category
+        }))]})}/>
+        <button onClick={()=>void import('./spreadsheet').then(m=>m.exportCatalog(state.products.map(p=>({name:p.names[loc],barcode:p.code,stock:p.stock,price:p.price,cost:p.cost,attributes:{unit:unitName(p.unit),category:p.category??''}})))).catch(()=>setError(t[36]))}>Excel ↓</button>
+        <RetailPrices lang={lang} items={state.products.map(p=>({...p,name:p.names[loc]}))} done={rows=>save({...state,products:state.products.map(p=>({...p,price:rows.find(r=>r.id===p.id)?.proposed??p.price}))})}/>
+      </div>}
       {tab === 2 && <details className="demo-add"><summary>{t[31]}</summary><form onSubmit={e => {
         e.preventDefault();
         const form = e.currentTarget;
@@ -232,11 +248,11 @@ export function DemoWorkspace({ standalone = false,Studio }: {
         <details><summary>{t[23]}<ChevronRight size={16} /></summary><p>{t[24]}</p></details>
       </article>)}</div>
     </div>}
-    {tab===5&&pageVisible&&<SettingsHub sections={{11:preview}} lang={lang} prefs={{dark,theme:setDark,language:setLang}} shop={words[0]} profile="Aziza" role={t[19]} actions={{4:()=>window.dispatchEvent(new Event('tv-notice-settings'))}}>
+    {tab===5&&pageVisible&&<SettingsHub sections={{10:<PrinterSetup scope="demo" lang={lang} value={printer} update={setup}/>,11:preview}} lang={lang} prefs={{dark,theme:setDark,language:setLang}} shop={words[0]} profile="Aziza" role={t[19]} actions={{4:()=>window.dispatchEvent(new Event('tv-notice-settings'))}}>
       {!standalone && <a className="download-link" href="/downloads/TOVARIX.html" download><Download size={17} />{t[26]}</a>}
       <PlanCarousel lang={lang}/>
     </SettingsHub>}
-    {tab === 14 && <div className="page-enter"><h1>{t[7]}</h1>{[...state.sales].reverse().slice(0, 24).map(s => <article className="activity-row" key={s.id}><span className="panel-icon green"><ReceiptText size={17} /></span><div><strong>{t[33]}</strong><small>{new Date(s.date).toLocaleString(lang)}</small></div><strong>{money(s.total)}</strong></article>)}</div>}
+    {tab === 14 && <div className="page-enter"><h1>{t[7]}</h1>{[...state.sales].reverse().slice(0, 24).map(s => <article className="activity-row" key={s.id}><span className="panel-icon green"><ReceiptText size={17} /></span><div><strong>{t[33]}</strong><small>{new Date(s.date).toLocaleString(lang)}</small></div><strong>{money(s.total)}</strong>{s.items&&<button onClick={()=>showSlip(s)}>PDF</button>}</article>)}</div>}
     {(tab===4||tab===6)&&<section className="demo-ledger">
       <h1>{pages[tab]}</h1>
       <p>{words[4]} · <strong>{money(debts.reduce((sum,debt)=>sum+debt,0))}</strong></p>
@@ -299,6 +315,11 @@ export function DemoWorkspace({ standalone = false,Studio }: {
     {status && <p className="success-note" role="status">{status}</p>}
     {error && <p role="alert">{error}</p>}
     {visited.map(page=><div key={page} data-screen={page} hidden={page!==tab}>{renderPage(page,page===tab)}</div>)}
+    {slip?.items&&!label&&<section className="receipt" style={{width:printer.width+'mm'}}>
+      {printer.logo&&<img className="slip-logo" alt="DEMO" src={printer.logo}/>}
+      <pre style={{whiteSpace:'pre-wrap',font:'inherit'}}>{receiptText({id:slip.id,created_at:slip.date,items:slip.items,total:slip.total,cash:slip.payment==='cash'?slip.total:0,card:slip.payment==='card'?slip.total:0,credit:slip.payment==='credit'},words[0]+' · DEMO',t[2],lang,{...printer,cashier:'Aziza',brand:true})}</pre>
+      <div className="no-print controls"><button onClick={()=>window.print()}>PDF · {printer.width} mm</button><button aria-label={l[0]} onClick={()=>showSlip(undefined)}>×</button></div>
+    </section>}
     {Studio&&label&&<Suspense fallback={<div className="loading-skeleton"/>}>
       <Studio key={label.id} items={[{...label,barcode:label.code,name:label.names[loc],attributes:{unit:unitName(label.unit)}}]} shop={t[2]} lang={lang} close={()=>setLabel(undefined)}/>
     </Suspense>}

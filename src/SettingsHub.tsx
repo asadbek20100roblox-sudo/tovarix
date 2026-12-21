@@ -6,9 +6,9 @@ import './retail.css';
 
 export type Preferences={dark:boolean;theme:(v:boolean)=>void;language:(v:Language)=>void;logout?:()=>void;email?:string;phone?:string};
 const text={
- uz:['Mening profilim','Mening biznesim','Tashqi ko‘rinish','Til','Bildirishnomalar','Balans va obuna','Xavfsizlik','Sinxronlash','TOVARIX AI','O‘lchov birliklari','Kassa sozlamalari','Telegram hisobotlari','Shtrix-kod va narxnomalar','Ilova haqida','Hisobdan chiqish','Orqaga','Yorug‘','Qorong‘i','Tizim','Animatsiyani kamaytirish','Yuborilmagan operatsiyalar bor. Chiqasizmi?','Navbat','Do‘kon turi'],
- ru:['Мой профиль','Мой бизнес','Оформление','Язык','Уведомления','Баланс и подписка','Безопасность','Синхронизация','TOVARIX AI','Единицы измерения','Касса','Отчёты Telegram','Штрихкоды и ценники','О приложении','Выйти','Назад','Светлая','Тёмная','Системная','Меньше анимации','Есть неотправленные операции. Выйти?','Очередь','Тип магазина'],
- en:['My profile','My business','Appearance','Language','Notifications','Balance and subscription','Security','Sync','TOVARIX AI','Units','Checkout settings','Telegram reports','Barcodes and labels','About','Sign out','Back','Light theme','Dark theme','System','Reduce motion','Unsynced operations remain. Sign out?','Queue','Shop type']
+ uz:['Mening profilim','Mening biznesim','Tashqi ko‘rinish','Til','Bildirishnomalar','Balans va obuna','Xavfsizlik','Sinxronlash','TOVARIX AI','O‘lchov birliklari','Kassa va uskunalar','Telegram hisobotlari','Shtrix-kod va narxnomalar','Ilova haqida','Hisobdan chiqish','Orqaga','Yorug‘','Qorong‘i','Tizim','Animatsiyani kamaytirish','Yuborilmagan operatsiyalar bor. Chiqasizmi?','Navbat','Do‘kon turi'],
+ ru:['Мой профиль','Мой бизнес','Оформление','Язык','Уведомления','Баланс и подписка','Безопасность','Синхронизация','TOVARIX AI','Единицы измерения','Касса и оборудование','Отчёты Telegram','Штрихкоды и ценники','О приложении','Выйти','Назад','Светлая','Тёмная','Системная','Меньше анимации','Есть неотправленные операции. Выйти?','Очередь','Тип магазина'],
+ en:['My profile','My business','Appearance','Language','Notifications','Balance and subscription','Security','Sync','TOVARIX AI','Units','Checkout and hardware','Telegram reports','Barcodes and labels','About','Sign out','Back','Light theme','Dark theme','System','Reduce motion','Unsynced operations remain. Sign out?','Queue','Shop type']
 };
 const icons=[UserRound,Building2,Palette,Languages,Bell,Wallet,ShieldCheck,Cloud,Sparkles,Ruler,Printer,Send,Tag,Info];
 
@@ -51,7 +51,7 @@ export function SettingsHub({lang,prefs,profile,shop,role,plan,children,unsynced
   5:children,
   9:<div className="unit-list">{units.map(u=><span key={u.id}>{u.id} · {u.digits?'0.001':'1'}</span>)}</div>,...sections
  };
- const hints:Record<number,string|undefined>={0:role,1:shop,2:t[system?18:prefs.dark?17:16],3:languageNames[lang],5:plan,7:unsynced?t[21]:undefined,9:'kg · litr · m · dona',10:'UZS · 58 / 80 mm',12:'EAN · UPC · Code 128',13:'TOVARIX 1.0.4'};
+ const hints:Record<number,string|undefined>={0:role,1:shop,2:t[system?18:prefs.dark?17:16],3:languageNames[lang],5:plan,7:unsynced?t[21]:undefined,9:'kg · litr · m · dona',10:'UZS · 58 / 80 mm',12:'EAN · UPC · Code 128',13:'TOVARIX 1.0.5'};
  return <div className="settings-hub">
  {page<0?<><div className="retail-profile"><span>{profile.slice(0,1).toUpperCase()}</span><div><strong>{profile}</strong><small>{shop} · {role} {plan}</small></div></div>
  <div className="retail-links">{icons.map((Icon,i)=>cards[i]||actions[i]?<button key={i} data-setting={i} onClick={()=>open(i)}><Icon size={20}/><span>{t[i]}{hints[i]&&<small>{hints[i]}</small>}</span><ChevronRight size={17}/></button>:null)}</div>

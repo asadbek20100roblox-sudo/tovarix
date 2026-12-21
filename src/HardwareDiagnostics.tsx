@@ -1,3 +1,4 @@
+import {markIdentity} from './retail105';
 import { useEffect, useRef, useState } from 'react';
 import type { Language } from './labels';
 
@@ -7,13 +8,13 @@ const copy = {
   en: ['Hardware', 'Test camera', 'Stop', 'HID test', 'Scan a code and press Enter', 'Print test page', 'Allow camera access and retry.', 'Could not start the camera.', 'Could not open the print window. Check browser settings.'],
 } as const;
 
-export function HardwareDiagnostics({ lang }: { lang: Language }) {
+export function HardwareDiagnostics({ lang,paper=80 }: { lang: Language;paper?:58|80 }) {
   const t = copy[lang];
   const video = useRef<HTMLVideoElement>(null);
   const [active, setActive] = useState(false);
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
-  const [width, setWidth] = useState<58 | 80>(80);
+  const [width, setWidth] = useState<58 | 80>(paper);
   useEffect(() => {
     const element = video.current;
     if (!active || !element) return;
@@ -68,7 +69,7 @@ export function HardwareDiagnostics({ lang }: { lang: Language }) {
       </form>
     </div>
     {active && <video ref={video} muted playsInline />}
-    {code && <output>{code}</output>}
+    {code && <output>{markIdentity(code)?'GTIN · '+markIdentity(code)?.gtin+' · ASL BELGISI — '+({uz:'tekshirilmagan',ru:'не проверено',en:'unverified'})[lang]:code.slice(0,24)}</output>}
     {error && <p role="alert">{error}</p>}
   </details>;
 }

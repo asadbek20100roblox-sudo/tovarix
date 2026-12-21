@@ -89,3 +89,10 @@
 .demo-commerce summary{cursor:pointer;font-weight:600;padding-block:6px}
 .demo-commerce label{display:grid;gap:4px;margin:8px 0}
 .demo-commerce :is(input,select,fieldset){max-width:100%;min-width:0}
+.retail-tools,.print-setup{display:grid;gap:12px;min-width:0;max-width:100%;margin-block:12px;overflow-wrap:anywhere}
+.print-setup label,.retail-tools details{min-width:0;max-width:100%}
+.retail-tools input,.print-setup input{min-width:0;max-width:100%}
+.slip-logo{display:block;object-fit:contain;margin:0 auto 8px;max-width:75%;max-height:22mm}
+.receipt .slip-foot{display:block;text-align:center;margin-block:8px;font-size:11px;color:inherit}
+.receipt small{display:block}
+@media print{.receipt *{color:black!important}.receipt .no-print{display:none!important}}

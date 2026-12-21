@@ -6,16 +6,25 @@ const columns = [
   { header: 'price', key: 'price', width: 16 }, { header: 'cost', key: 'cost', width: 16 },
 ];
 
-export async function exportCatalog(products: (Omit<ProductRow, 'cost'> & { cost: number | null; attributes?:Record<string,string> })[]) {
+export async function exportCatalog(products: (Omit<ProductRow, 'cost'> & { cost: number | null; attributes?:Record<string,string>; stock?:number })[],template=false) {
   const book = new ExcelJS.Workbook();
   const sheet = book.addWorksheet('Catalog');
   sheet.columns = [...columns,{header:'category',key:'category',width:24}];
-  sheet.addRows(products.map(({ name, barcode, price, cost, attributes }) => ({ name, barcode, price, cost, category:attributes?.category })));
+  const inventory=template||products.some(p=>p.stock!==undefined||p.attributes?.unit);
+  if(inventory){
+    sheet.getColumn(6).header='unit';sheet.getColumn(6).key='unit';sheet.getColumn(6).width=12;
+    sheet.getColumn(7).header='stock';sheet.getColumn(7).key='stock';sheet.getColumn(7).width=16;
+  }
+  sheet.getColumn(2).numFmt='@';
+  sheet.views=[{state:'frozen',ySplit:1}];
+  sheet.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};
+  sheet.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1848A8'}};
+  sheet.addRows(products.map(({name,barcode,price,cost,attributes,stock})=>({name,barcode,price,cost,category:attributes?.category,unit:attributes?.unit??'dona',stock})));
   const bytes = await book.xlsx.writeBuffer();
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = 'tovarix-catalog.xlsx';
+  anchor.download = template?'tovarix-template.xlsx':'tovarix-catalog.xlsx';
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

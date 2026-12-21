@@ -138,6 +138,21 @@ test('concurrent checkout serializes duplicates and competing stock deductions a
     for(const c of [one,two]) await c.query("set role service_role");
     const attempts=await Promise.allSettled([one,two].map(db=>db.query("select public.smart_ai_operation($1,$2,$3,'assistant','pending','{}')",[business,user(1),crypto.randomUUID()])));
     assert.equal(attempts.filter(r=>r.status==='fulfilled').length,1,attempts.map(a=>a.reason?.message).join(','));
+    await owner.query("update auth.users set email_confirmed_at=now() where id=$1",[user(2)]);
+    await owner.query(login(2));
+    const retail=(await owner.query("select public.open_business('Retail','Main') id")).rows[0].id;
+    const branch=(await owner.query('select id from public.stores where business_id=$1',[retail])).rows[0].id;
+    await owner.query('reset role');
+    await owner.query("update public.subscriptions set plan='STANDARD',paid_until=now()+interval '2 months' where business_id=$1",[retail]);
+    await owner.query(login(2));
+    await owner.query('select public.change_shift($1,$2,0,false)',[retail,branch]);
+    const sku=(await owner.query("insert into public.products(business_id,name,barcode,price) values ($1,'Mixed','0999',5000) returning id",[retail])).rows[0].id;
+    await owner.query("select public.adjust_stock($1,$2,$3,2,'Initial')",[retail,branch,sku]);
+    const receipt=(await owner.query('select public.checkout($1,$2,gen_random_uuid(),$3,1000,4000,0,5000) as id',[retail,branch,JSON.stringify([{product_id:sku,quantity:1}])])).rows[0].id;
+    const capture=(db,event)=>db.query("select public.shop_settlement($1,$2,'click',$3,'capture',4000) ok",[retail,receipt,event]);
+    const events=await Promise.all([one,two].map(db=>capture(db,'confirmed')));
+    assert.deepEqual(events.map(r=>r.rows[0].ok).sort(),[false,true]);
+    await assert.rejects(capture(one,'other'),/single_capture/);
   } finally {
     await Promise.all(clients.map(db => db.end()));
   }

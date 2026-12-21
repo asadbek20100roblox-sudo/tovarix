@@ -11,6 +11,7 @@ export type Checkout = {
 export type QueueEntry = {
   scope: string;
   request: Checkout;
+  change?:number;
   created: number;
   status: 'pending' | 'confirmed' | 'conflict';
   reason?: string;

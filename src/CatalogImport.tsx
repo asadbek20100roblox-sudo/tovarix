@@ -1,4 +1,5 @@
-import { openingImport } from './capabilities';
+import { retail105, openingImport } from './capabilities';
+import type { ProductRow } from './catalog-input';
 import { useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Language } from './labels';
@@ -12,8 +13,9 @@ const labels = {
 };
 const modes = ['reject','skip','update'] as const;
 
-export function CatalogImport({client,business,user,store,lang,done}: {
-  client:SupabaseClient;business:string;user:string;store:string;lang:Language;done:()=>void;
+export function CatalogImport({client,business,user,store,lang,done,existing,applyDemo,write,prices}: {
+  client?:SupabaseClient;business?:string;user?:string;store?:string;
+  existing:string[];applyDemo?:(rows:ProductRow[])=>void;write:boolean;prices:boolean;lang:Language;done:()=>void;
 }) {
   const t=labels[lang];
   const [file,setFile]=useState<File>();
@@ -24,10 +26,13 @@ export function CatalogImport({client,business,user,store,lang,done}: {
   const [error,setError]=useState(false);
   const [summary,setSummary]=useState('');
   const header=rows[0]?.map(value=>String(value??'').trim().toLowerCase()) ?? [];
-  const columns={category:header.indexOf('category'),stock:header.indexOf('stock')};
-  const opening=columns.category>=0 || columns.stock>=0;
+  const columns={unit:header.indexOf('unit'),category:header.indexOf('category'),stock:header.indexOf('stock')};
+  const opening=!!applyDemo||columns.unit>=0||columns.category>=0 || columns.stock>=0;
   const parsed=validateCatalogRows(rows.slice(1),mapping,columns);
-  const ready=(!opening || openingImport) && parsed.products.length>0&&!parsed.errors.length&&Object.values(mapping).every(i=>i>=0)
+  const available=!!applyDemo||retail105||(columns.unit<0&&openingImport);
+  const known=new Set(existing);
+  const duplicates=parsed.products.filter(p=>known.has(p.barcode));
+  const ready=(!opening||available)&&(!(opening||mode==='reject')||!duplicates.length)&& parsed.products.length>0&&!parsed.errors.length&&Object.values(mapping).every(i=>i>=0)
     &&new Set(Object.values(mapping)).size===4;
 
   async function preview() {
@@ -46,7 +51,9 @@ export function CatalogImport({client,business,user,store,lang,done}: {
   }
 
   async function confirm() {
-    if (!ready || busy) return;
+    if (!ready || busy || !write) return;
+    if(applyDemo){applyDemo(parsed.products);setSummary(parsed.products.length+' / 0 / 0');setRows([]);return}
+    if(!client||!business||!store)return;
     setBusy(true); setError(false);
     try {
       const bytes=new TextEncoder().encode(JSON.stringify(opening?[store,parsed.products]:[mode,parsed.products]));
@@ -65,6 +72,10 @@ export function CatalogImport({client,business,user,store,lang,done}: {
   }
 
   return <details className="catalog-edit"><summary>{t[0]}</summary>
+    <button type="button" onClick={()=>void import('./spreadsheet').then(m=>m.exportCatalog([],true)).catch(()=>setError(true))}>
+      {{uz:'XLSX shabloni',ru:'Шаблон XLSX',en:'XLSX template'}[lang]}</button>
+    <small> CSV / XLSX · 500 · 1 MB · dona / kg / litr</small>
+    {!write&&<p>{{uz:'Faqat tekshirish · saqlash o‘chiq',ru:'Только проверка файла. Сохранение отключено.',en:'Preview only. Saving is disabled.'}[lang]}</p>}
     <label>{t[0]} <input type="file" accept=".csv,.xlsx" disabled={busy} onChange={e=>{
       setFile(e.target.files?.[0]); setRows([]); setSummary('');
     }}/></label>
@@ -75,16 +86,17 @@ export function CatalogImport({client,business,user,store,lang,done}: {
           <option value={-1}>{t[2]}</option>{rows[0].map((value,i)=><option value={i} key={i}>{i+1} · {String(value??'').slice(0,100)}</option>)}
         </select>
       </label>)}</div>
-      {opening && <p role="status">{openingImport
+      {opening && <p role="status">{available
         ? {uz:'Faqat yangi mahsulotlar · boshlang‘ich qoldiq',ru:'Только новые товары · начальные остатки',en:'New products only · opening balances'}[lang]
         : {uz:'Bu ustunlar uchun server yangilanishi kerak',ru:'Эти столбцы требуют обновления сервера',en:'These columns require a server update'}[lang]}</p>}
       <p>{t[4]}: {rows.length-1}</p>
       {parsed.errors.length>0&&<p role="alert">{t[3]}: {parsed.errors.join(', ')}</p>}
-      {ready&&<ul>{parsed.products.slice(0,5).map(row=><li key={row.barcode}>{row.name} · {row.barcode} · {row.price} UZS · {row.cost} UZS {row.category} {row.stock}</li>)}</ul>}
+      {duplicates.length>0&&<p role="alert">{{uz:'Katalogda mavjud',ru:'Уже в каталоге',en:'Already in catalog'}[lang]} · {duplicates.length} · {duplicates.slice(0,5).map(p=>p.barcode).join(', ')}</p>}
+      <ul style={{maxHeight:240,overflow:'auto'}}>{parsed.products.map(row=><li key={row.barcode}>{row.name} · {row.barcode} · {row.price} UZS · {row.cost} UZS {row.category} {row.stock} {row.unit}</li>)}</ul>
       <select hidden={opening} value={opening?'reject':mode} aria-label={t[5]} disabled={busy} onChange={e=>setMode(e.target.value as typeof mode)}>
-        {modes.map((value,i)=><option value={value} key={value}>{t[5+i]}</option>)}
+        {modes.map((value,i)=><option disabled={value==='update'&&!prices} value={value} key={value}>{t[5+i]}</option>)}
       </select>
-      <button type="button" disabled={!ready||busy} onClick={()=>void confirm()}>{t[8]}</button>
+      {write&&<button type="button" disabled={!ready||busy||(!prices&&!opening&&mode==='update')} onClick={()=>void confirm()}>{t[8]}</button>}
     </>}
     {error&&<p role="alert">{t[9]}</p>}
     {summary&&<p role="status">{t[10]}: {summary}</p>}

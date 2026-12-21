@@ -18,6 +18,7 @@ test('catalog import enforces tenancy, rolls back a mixed batch and replays the 
     await bootstrap(sql=>db.exec(sql));
     await db.exec(login(1));
     const {rows:[{id}]}=await db.query("select public.open_business('Catalog fixture','Main') id");
+    await db.exec("reset role;update public.subscriptions set plan='STANDARD',paid_until=now()+interval '1 month';"+login(1));
     const apple={name:'Apple',barcode:'Z',price:10,cost:5};
     const request=n=>'70000000-0000-0000-0000-00000000000'+n;
     const apply=async(n,rows,mode='reject')=>(await db.query('select public.import_catalog($1,$2,$3,$4) summary',
@@ -42,6 +43,7 @@ test('opening stock is atomic, branch scoped and replay-safe',async()=>{
     await db.exec(login(1));
     const {rows:[{id}]}=await db.query("select public.open_business('Opening','Branch') id");
     const {rows:[{store}]}=await db.query('select id as store from public.stores where business_id=$1',[id]);
+    await db.exec("reset role;update public.subscriptions set plan='START',paid_until=now()+interval '1 month';"+login(1));
     const tea={name:'Tea',barcode:'00019',category:'Beverages',price:30,cost:10,stock:42};
     const apply=(request,rows)=>db.query('select public.import_opening($1,$2,$3,$4)',
       [id,store,'83000000-0000-0000-0000-00000000000'+request,JSON.stringify(rows)]);
