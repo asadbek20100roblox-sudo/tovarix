@@ -22,6 +22,7 @@ test('AAL2 CONTROL switches and owner Telegram settings through SQL at mobile wi
    if(id==='/smart-test.tsx')return `
     import React from 'react';
     import {createRoot} from 'react-dom/client';
+    import {AIPlans} from '/src/SmartAI.tsx';
     import {SmartControl} from '/src/SmartControl.tsx';
     import {TelegramSettings} from '/src/TelegramSettings.tsx';
     import '/src/style.css';
@@ -30,6 +31,7 @@ test('AAL2 CONTROL switches and owner Telegram settings through SQL at mobile wi
     const client={rpc:window.rpc};
     const root=createRoot(document.querySelector('main'));
     window.owner=()=>root.render(<TelegramSettings client={client} lang="ru" smart expiry business="${b}"/>);
+    window.plans=()=>root.render(<AIPlans client={client} lang="en"/>);
     root.render(<SmartControl client={client} lang="en"/>);`;
   }}],optimizeDeps:{include:['react','react-dom/client','react/jsx-runtime']}});
  await server.listen();t.after(()=>server.close());
@@ -38,6 +40,7 @@ test('AAL2 CONTROL switches and owner Telegram settings through SQL at mobile wi
  const page=await browser.newPage({viewport:{width:320,height:800}});
  page.setDefaultTimeout(12000);
  await page.exposeFunction('rpc',async(name,p)=>{
+  if(name==='control_smart_ai')return query('select public.control_smart_ai($1) data',[p.p_change]);
   if(name==='smart_control')return query('select public.smart_control($1,$2) data',[p.p_feature,p.p_enabled]);
   assert.equal(p.p_business,b);
   if(name==='telegram_settings')return query('select public.telegram_settings($1,$2) data',[b,p.p_action]);
@@ -56,6 +59,15 @@ test('AAL2 CONTROL switches and owner Telegram settings through SQL at mobile wi
   await btn('Confirm').click();
   await row.getByRole('button',{name:'Disable'}).waitFor();
  }
+ await page.evaluate(()=>window.plans());
+ const free=page.locator('.ai-plan-control details').first();
+ await free.locator('summary').click();
+ await free.locator('input[name=limit]').fill('2');
+ await free.locator('button').click();
+ await btn('Confirm').click();
+ await free.locator('summary').filter({hasText:'FREE · 2'}).waitFor();
+ assert.equal(await free.locator('input[type=checkbox]').count(),1);
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'plan layout');
  await db.exec(login(1));
  await page.evaluate(()=>{document.querySelector('main').className='workspace light';window.owner()});
  await btn('Привязать').click();

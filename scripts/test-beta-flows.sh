@@ -23,6 +23,9 @@ node --test tests/integration/pwa.mjs
 node --test tests/integration/notices.mjs
 node --test tests/integration/smart103.mjs
 node --test tests/integration/smart104.mjs
+node --test tests/integration/forecast104.mjs
+node --test tests/integration/smart-admin.mjs
+deno run --allow-env tests/integration/ai-edge104.mjs
 node --test tests/integration/weight-replay.mjs
 node --test tests/integration/balance-ui.mjs
 cp dist-control/control.html dist/control.html

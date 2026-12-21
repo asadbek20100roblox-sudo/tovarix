@@ -72,15 +72,18 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
   const [legacy, setLegacy] = useState(false);
   const [messages, setMessages] = useState<Turn[]>([]);
   const [quota, setQuota] = useState<Access>();
+  const limitMessage=quota?.weekly
+    ? {uz:'Haftalik AI limitingiz tugadi.',ru:'Недельный лимит AI исчерпан.',en:'Your weekly AI limit has been reached.'}[lang]
+    : {uz:'Kunlik AI limitingiz tugadi.',ru:'Дневной лимит AI исчерпан.',en:'Your daily AI limit has been reached.'}[lang];
   const [mode,setMode]=useState<'assistant'|'forecast'|'advisor'>('assistant');
   const modes=(['assistant','forecast','advisor'] as const).filter(m=>quota?.features?.includes(m));
   const current=modes.includes(mode)?mode:modes[0];
   const allowPhoto=!smartAI||(quota?.features?.includes('product')&&quota?.features?.includes('invoice'));
 
   useEffect(()=>{
-    notify(quota?.enabled===false?message.disabled:quota?.remaining===0?message.quota:'');
+    notify(quota?.enabled===false?message.disabled:quota?.remaining===0?limitMessage:'');
     return ()=>notify('');
-  },[notify,quota,message]);
+  },[notify,quota,message,limitMessage]);
   const [search, setSearch] = useState('');
   const [demo,setDemo]=useState<number|null>(null);
   const [question, setQuestion] = useState('');
@@ -167,7 +170,7 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
     finally { setLoading(false); }
   }
 
-  const blocked = smartAI&&quota&&!current?message.forbidden:!online ? message.offline : denied ? message.forbidden : quota?.enabled === false ? message.disabled : quota?.remaining === 0 ? message.quota : null;
+  const blocked = smartAI&&quota&&!current?message.forbidden:!online ? message.offline : denied ? message.forbidden : quota?.enabled === false ? message.disabled : quota?.remaining === 0 ? limitMessage : null;
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!question.trim() || generation.current || blocked || !quota || !period) return;
