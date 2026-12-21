@@ -33,3 +33,20 @@ test('owner rules, checkout, replays, price history and expired offer conflicts'
  await query('update public.products set price=11000 where id=$1',[p]);
  assert.equal((await policy()).history[0].detail.before,10000);
 });
+
+test('104 weighted discounts apply per base unit, respect floor and end on Tashkent date',async t=>{
+ const db=new PGlite();t.after(()=>db.close());
+ await bootstrap(sql=>db.exec(sql));await db.exec(login(1));
+ const query=async(sql,args=[])=>(await db.query(sql,args)).rows[0];
+ const {b}=await query("select public.open_business('Fruit','Main') b");
+ const {id:s}=await query('select id from public.stores');
+ const {id:p}=await query("insert into public.products(business_id,name,barcode,price,cost,attributes) values($1,'Milk','MLK',9000,4000,'{\"unit\":\"litr\"}') returning id",[b]);
+ const policy=async d=>(await query('select public.retail_policy($1,$2,$3,$4) z',[b,s,p,d])).z;
+ const rule={price:9000,version:0,tiers:[],minimum:4000,reason:'Testing',start:'2020-01-01',end:'2099-01-01',offer:'percent',reduction:10};
+ const quote=()=>policy({price:9000,quantity:1.5});
+ await assert.rejects(policy({...rule,offer:'2+1'}),/invalid/);
+ await assert.rejects(policy({...rule,reduction:90}),/invalid/);
+ await policy(rule);assert.equal((await quote()).pricing.amount,12150);
+ await policy({...rule,version:1,offer:'fixed',reduction:1000});assert.equal((await quote()).pricing.amount,12000);
+ await policy({...rule,version:2,end:'2020-01-02'});assert.equal((await quote()).saving,0);
+});

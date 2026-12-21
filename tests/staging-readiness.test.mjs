@@ -36,7 +36,7 @@ test('staging target guard rejects production and migration plan never masks gap
 
 test('all migrations form a secure callable catalog and direct client RPC keys match SQL', async () => {
   const files = readdirSync('supabase/migrations').filter(name => /^\d{14}_.+\.sql$/.test(name)).sort();
-  assert.equal(files.length,78);
+  assert.equal(files.length,80);
   assert.ok(files.includes('20261222090000_smart_business.sql'));
   assert.ok(files.includes('20261212100000_privacy_account.sql'));
   assert.ok(files.includes('20261210100000_control_retail_metrics.sql'));
@@ -50,7 +50,7 @@ test('all migrations form a secure callable catalog and direct client RPC keys m
     const query = async sql => (await db.query(sql)).rows;
     assert.deepEqual(await query("select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','commerce_private') and c.relkind='r' and not c.relrowsecurity"), []);
     assert.deepEqual(await query("select p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','commerce_private') and p.prosecdef and (p.proconfig is null or not exists(select 1 from unnest(p.proconfig) setting where setting in ('search_path=','search_path=\"\"')))"), []);
-    const sensitive = ['smart_stock','smart_control','smart_telegram','signup_trial_available','onboard_with_choice','control_accounts','control_summary','control_directory','retail_policy','balance_requests','shop_balance','renew_balances','smart_business','demo_catalog','customer_balance_index','manage_barcodes','instalment_plan','import_opening','onboard_business','purchase_settled','expense_paid','repay_debt_at_store','return_credit_sale','partial_credit_return','checkout_on_account','control_platform','control_integration_health','count_stock_once','privacy_account','control_privacy_requests','control_legal_drafts'];
+    const sensitive = ['smart_ai_operation','smart_ai_access','control_smart_ai','smart_stock','smart_control','smart_telegram','signup_trial_available','onboard_with_choice','control_accounts','control_summary','control_directory','retail_policy','balance_requests','shop_balance','renew_balances','smart_business','demo_catalog','customer_balance_index','manage_barcodes','instalment_plan','import_opening','onboard_business','purchase_settled','expense_paid','repay_debt_at_store','return_credit_sale','partial_credit_return','checkout_on_account','control_platform','control_integration_health','count_stock_once','privacy_account','control_privacy_requests','control_legal_drafts'];
     assert.deepEqual((await db.query("select p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname=any($1) and has_function_privilege('anon',p.oid,'EXECUTE')", [sensitive])).rows, []);
     assert.deepEqual(await query("select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='commerce_private' and c.relkind='r' and (has_table_privilege('anon',c.oid,'SELECT') or has_table_privilege('authenticated',c.oid,'SELECT'))"), []);
     const routines = await query("select proname,pg_get_function_identity_arguments(p.oid) args from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public'");

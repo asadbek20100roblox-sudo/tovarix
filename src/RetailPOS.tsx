@@ -42,13 +42,22 @@ export function Tender({due,value,set,lang}:{due:number;value:string;set:(v:stri
  <p role="status">{t[15]} {due.toLocaleString(lang)} · {t[delta<0?13:12]} {value?Math.abs(delta).toLocaleString(lang):'—'} UZS</p></div>
 }
 
-export function Markup({price,cost,lang,apply}:{price:number;cost:number;lang:Language;apply:(n:number)=>void}){
- const t=copy[lang],[raw,set]=useState('');
+export function Markup({price,cost,lang,apply,unit='dona'}:{unit?:string;price:number;cost:number;lang:Language;apply:(n:number)=>void}){
+ const t=copy[lang],[raw,set]=useState('20');
+ const words={uz:['Tannarx','Tavsiya etilgan narx'],ru:['Закупочная цена','Рекомендуемая цена'],en:['Unit cost','Suggested price']}[lang];
  const data=margin(price,cost),rate=milli(raw);
  const next=rate===null||!data?null:Number((BigInt(cost)*(100000n+rate)+50000n)/100000n);
- return <details><summary>{t[16]} · {data?.markup??'—'}%</summary>
+ return <details className="smart-price"><summary>{t[16]} · {data?.markup??'—'}%</summary>
+ <p>{words[0]} · {cost.toLocaleString(lang)} UZS / {unitName(unit)}</p>
  <p>{t[17]} {data?.margin??'—'}% · {t[18]} {data?.gain??'—'} UZS</p>
  <label>{t[16]} %<input value={raw} inputMode="decimal" onChange={e=>set(e.target.value)}/></label>
+ <output>{words[1]} · {cost&&next!==null&&next<=1e12?next.toLocaleString(lang):"—"} UZS / {unitName(unit)}</output>
  <button type="button" disabled={!cost||next===null||next>1e12} onClick={()=>{if(next!==null)apply(next)}}>{t[19]} · {next??'—'}</button>
  </details>
+}
+
+export function EditPrice({label,price,cost,unit,lang}:{label:string;price:number;cost:number|null;unit?:string;lang:Language}){
+ const [value,set]=useState(String(price));
+ return <><label>{label}<input name="price" type="number" value={value} onChange={e=>set(e.target.value)} min="0" max="1000000000000" step="1" required /></label>
+ {cost!=null&&<Markup price={Number(value)} {...{cost,lang,unit}} apply={n=>set(String(n))}/>}</>;
 }

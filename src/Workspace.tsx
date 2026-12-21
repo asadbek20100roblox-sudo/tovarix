@@ -5,7 +5,7 @@ import {enabled as policies,PolicyEditor,usePolicy} from './RetailPolicy';
 import {UnitPreferences,readUnits} from './UnitPreferences';
 import {Balance,walletEnabled} from './Balance';
 import {ShopPreset,readPreset,rememberPreset,serverType,presetUnits} from './ShopPreset';
-import {Markup,QuantityDialog,Tender} from './RetailPOS';
+import {EditPrice,Markup,QuantityDialog,Tender} from './RetailPOS';
 import {fractionalUnits} from './capabilities';
 import {units,frequentProducts,customUnit} from './units';
 import {SettingsHub,useAppearance,type Preferences} from './SettingsHub';
@@ -1222,7 +1222,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
         {!fractionalUnits&&productDraft.unit!=='kg'&&units.some(u=>u.id===productDraft.unit&&u.digits)&&<small>{{uz:'Faqat butun miqdor',ru:'Пока только целое количество',en:'Whole quantities only'}[lang]}</small>}
         <label>{t[10]} / {productDraft.unit}<input value={productDraft.price} onChange={e=>draftProduct({...productDraft,price:e.target.value})} name="price" type="number" min="0" max="1000000000000" required placeholder={t[10]} aria-label={t[10]} /></label>
         <input value={productDraft.cost} onChange={e=>draftProduct({...productDraft,cost:e.target.value})} name="cost" type="number" min="0" max="1000000000000" required placeholder={t[11]} aria-label={t[11]} />
-        <Markup price={Number(productDraft.price)} cost={Number(productDraft.cost)} lang={lang} apply={price=>draftProduct({...productDraft,price:String(price)})}/>
+        <Markup unit={productDraft.unit} price={Number(productDraft.price)} cost={Number(productDraft.cost)} lang={lang} apply={price=>draftProduct({...productDraft,price:String(price)})}/>
         {productDraft.name&&<output>{productDraft.name} · {money(Number(productDraft.price))} / {productDraft.unit}</output>}
         <details><summary>{t[8]} · +</summary><div className="controls"><label>SKU<input name="sku" maxLength={64}/></label><label>{minimumLabel}<input name="minimum" type="number" min="0" max="999999999" step="0.001"/></label>
         <label>{{uz:'Tavsif',ru:'Описание',en:'Description'}[lang]}<textarea name="description" maxLength={300}/></label>
@@ -1335,7 +1335,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
             })}>
               <label>{t[8]}<input name="name" defaultValue={p.name} maxLength={200} required /></label>
               <label>{t[9]}<input name="barcode" defaultValue={p.barcode} maxLength={128} required /></label>
-              <small>{attributeNames[lang][6]} · {unitName(p.attributes?.unit)} · {{uz:"O‘zgarmaydi",ru:"Изменение заблокировано",en:"Locked"}[lang]}</small><label>{t[10]}<input name="price" type="number" defaultValue={p.price} min="0" max="1000000000000" step="1" required /></label>
+              <small>{attributeNames[lang][6]} · {unitName(p.attributes?.unit)} · {{uz:"O‘zgarmaydi",ru:"Изменение заблокировано",en:"Locked"}[lang]}</small><EditPrice label={t[10]} lang={lang} price={p.price} unit={p.attributes?.unit} cost={finance.cost?p.cost:null}/>
               <label>{minimumLabel}<input name="minimum" type="number" min="0" max="999999999" step="0.001" required defaultValue={stockFloor(p.attributes?.minimum)} /></label>
               <label>SKU<input name="sku" defaultValue={p.attributes?.sku??""} maxLength={64}/></label>
               <label>{attributeNames[lang][7]}<input name="category" defaultValue={p.attributes?.category ?? ''} maxLength={120} /></label>

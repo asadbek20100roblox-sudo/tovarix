@@ -74,3 +74,6 @@
 .demo-report .controls{margin:12px 0}
 .demo-report .report-message{white-space:pre-wrap;font-size:14px;line-height:1.8;font-variant-numeric:tabular-nums;margin:12px 0 0;padding:14px;background:var(--blue-soft);border-radius:16px 16px 16px 4px}
 .demo-report .report-message::first-line{font-weight:750;color:var(--blue-text)}
+.smart-price{padding:12px;background:var(--surface);border-radius:14px;overflow-wrap:anywhere}
+.smart-price summary{cursor:pointer;font-weight:650;color:var(--blue-text)}
+.smart-price output{display:block;padding:10px 0;font-variant-numeric:tabular-nums}
