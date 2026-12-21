@@ -61,3 +61,9 @@ An administrator can correct an active paid plan without entering a new expirati
 ## CONTROL 1.0.4 · build 25
 
 Allow an administrator to set an earlier future end date for active paid access, with a dedicated confirmation showing the shop, old and new terms and no automatic refund. A blank date on a paid-to-paid switch retains the original expiry. The date is interpreted as 23:59:59 Asia/Tashkent.
+
+## 1.0.5 Smart Retail · build 26
+- Branch XLSX export, template, CSV/XLSX validation and synthetic DEMO import and bulk pricing.
+- Saved device profiles, receipt logo and contacts, 58/80 mm print dialog, optional printing after confirmation, change and reprinting.
+- Staged migration and provider interfaces for plan gates, price batches, GS1 serial claims, receipt branding, mixed settlement and returns, CONTROL diagnostics and toggles.
+- No production database changes or live merchant connections.

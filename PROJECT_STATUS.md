@@ -160,3 +160,11 @@ Branch codex/control-custom-expiry, source d0fa0feceb7ba2f291e47cef66de243a64ec7
 Local TypeScript, lint, CONTROL build and layout checks on seven widths passed. On a synthetic AAL2 shop using Tvx baseline SQL, UZ STANDARD expiring 18 Jan 2027 17:48 → PREMIUM expiring 25 Dec 2026 23:59:59 Tashkent passed, including cancel, confirm and reload. The permanent tests use relative dates. Preview dpl_C9DrpgVD3p4Etrcikig3hUH41ySP verified entry, release metadata, manifest, worker and no-store headers.
 
 GitHub Actions 50846587695 passed all four jobs. Production dpl_GfGt9nU3QfaPoknpMxHZmPcV8qHy READY. Rollback dpl_Ff2D3KLDrnv8TNoZm4KSCk4ePW8i. Verified release.json, new action in public JS, login page, PWA icons, installability and offline fallback. No live account or subscription was modified.
+
+## Smart Retail 1.0.5 · build 26
+Branch codex/v1.0.5-smart-retail. Source b98a5deaf871e436355a62508574c2928d9ad3cf includes the printer accessibility fix after CI 50852262675. Preview checks returned 200 on root, release.json and manifests for Client, CONTROL and DEMO. Local PostgreSQL 17 concurrency, synthetic restore, populated 80 → 81 upgrade with receipt replay and AAL2 feature controls, TypeScript, ESLint, builds, mobile import, XLSX round trip, price confirmation, 58 mm print layout, PWA and offline retry passed. Tvx read-only snapshot 52 applied out of 81, 29 pending. Production migration not authorized. Next steps and device limitations in docs/SMART_105.md.
+
+GitHub Actions 50853003821 passed all four jobs including 104 unit/SQL tests, real disposable PostgreSQL concurrency, Deno, browser workflows, Android debug and synthetic restore. 2026-12-21 production frontend rollout READY. Public Chromium checks passed Client and CONTROL installability, icon MIME and dimensions, offline behavior and CONTROL cache isolation. Production DEMO passed synthetic XLSX, CSV, pricing, sale, print layout and isolation checks.
+- Client dpl_GMYywuPoDXrrJqkRxXN9f9xgWYny, rollback dpl_8JccwViFS18hZs4ZWDbLWKmgqres
+- CONTROL dpl_8beYJXheVeYVFUyGeua3ZXDecTf7, rollback dpl_GfGt9nU3QfaPoknpMxHZmPcV8qHy
+- DEMO dpl_Ai4tHWxuEwZz4oXXKC8RLy6BoMEn, rollback dpl_AHiuJ9rvg571PtQmFCZLtvNokMeh

@@ -35,3 +35,6 @@ Vercel access restored and compatible frontend deployed. See PROJECT_STATUS.md f
 ## CONTROL paid-term correction
 
 The Tvx baseline grant-plan RPC has no server-side compare-and-set parameter. The editor rereads terms before sending and verifies the result, but cannot serialize independent concurrent writes. Avoid simultaneous edits to one shop. Before enabling the balance migration, switch to the wallet editor with its versioned change and quote operations. Its trigger converts remaining value at plan prices instead of carrying the legacy timestamp.
+
+## 1.0.5 Smart Retail
+Tvx lacks the pending retail migration chain. Keep VITE_RETAIL_105 off. New bulk writes, serial claims, server snapshots, scales and administrative switches await isolated restore and approval. Local reprints depend on device storage. Live VCR, marking and payment transports, physical devices, silent printing and drawer control are unverified or unavailable. See docs/SMART_105.md.
