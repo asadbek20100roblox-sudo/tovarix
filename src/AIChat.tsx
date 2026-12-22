@@ -64,6 +64,20 @@ type AiEvent = { delta?: string; done?: { answer: string; id: string; chart: Poi
 
 export function AIChat({ client, business, user, lang,shop,canEdit,updated,notify }: {notify:(text:string)=>void;shop:string;canEdit:boolean;updated:()=>void; client: SupabaseClient; business: string; user: string; lang: Language }) {
   const t = copy[lang];
+  const storageKey='tvx.ai.chat.'+business+'.'+user;
+  const attempt=useRef<{id:string;prompt:string;file?:File;scope:string}|null>(null);
+  const errors:Record<string,string>={
+    timeout:{ru:'Gemini не успел ответить. Повторите запрос.',uz:'Gemini javob berishga ulgurmadi. Qayta urining.',en:'Gemini timed out. Retry.'}[lang],
+    incomplete:{ru:'Ответ прервался. Проверьте историю и повторите запрос.',uz:'Javob uzildi. Tarixni tekshirib, qayta urining.',en:'Response interrupted. Check history and retry.'}[lang],
+    output_limit:{ru:'Ответ слишком длинный. Запросите его по частям.',uz:'Javob juda uzun. Qismlarga ajratib so‘rang.',en:'Response too long. Ask in parts.'}[lang],
+    blocked:{ru:'Gemini отклонил запрос. Измените формулировку.',uz:'Gemini so‘rovni rad etdi. Boshqacha yozing.',en:'Gemini declined. Rephrase your request.'}[lang],
+    history_error:{ru:'Не удалось сохранить ответ. Проверьте историю.',uz:'Javob saqlanmadi. Tarixni tekshiring.',en:'Could not save. Check history.'}[lang],
+    duplicate:{ru:'Запрос уже принят. Проверьте историю.',uz:'So‘rov qabul qilingan. Tarixni tekshiring.',en:'Already received. Check history.'}[lang],
+    provider_throttled:providerBusy[lang],
+    provider_error:{ru:'Ошибка Gemini. Повторите запрос позже.',uz:'Gemini xatosi. Keyinroq qayta urining.',en:'Gemini failed. Try again later.'}[lang],
+    budget:{ru:'Общий бюджет AI сейчас недоступен.',uz:'Umumiy AI budjeti hozir mavjud emas.',en:'Shared AI budget unavailable.'}[lang],
+    token_count:{ru:'Gemini не смог проверить размер запроса.',uz:'Gemini so‘rov hajmini tekshira olmadi.',en:'Gemini could not check the request size.'}[lang],
+  };
   const message = delivery[lang];
   const [online,setOnline]=useState(navigator.onLine);
   const [denied,setDenied]=useState(false);
@@ -118,6 +132,7 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
     if (list.error || remaining.error) throw list.error ?? remaining.error;
     setChats(list.data ?? []);
     setQuota(remaining.data);
+    return (list.data??[]) as Chat[];
   }, [business,client]);
 
   const load = useCallback(async (id: string | null, isLegacy: boolean) => {
@@ -136,9 +151,24 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
   }, [business,client]);
 
   useEffect(() => {
-    void refresh().catch(() => setError(t.failure)).finally(() => setLoading(false));
-    return () => generation.current?.abort();
-  }, [refresh,t.failure]);
+    let active=true;
+    void refresh().then(async list=>{
+      let last:string|null=null;
+      try { last=sessionStorage.getItem(storageKey); } catch { return; }
+      if (!last || !list || (last!=='legacy'&&!list.some(chat=>chat.id===last))) return;
+      const id=last==='legacy'?null:last;
+      const turns=await load(id,!id);
+      if(active){setSelected(id);setLegacy(!id);setMessages(turns);}
+    }).catch(() => {if(active)setError(t.failure);}).finally(() => {if(active)setLoading(false);});
+    return () => {active=false;generation.current?.abort();};
+  }, [refresh,t.failure,load,storageKey]);
+  useEffect(()=>{
+    if(loading)return;
+    try {
+      if(selected||legacy)sessionStorage.setItem(storageKey,selected??'legacy');
+      else sessionStorage.removeItem(storageKey);
+    } catch { /* History is still available from the server. */ }
+  },[storageKey,selected,legacy,loading]);
   useEffect(() => {
     const connected = () => {
       setOnline(true);
@@ -152,6 +182,7 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
   },[legacy,load,refresh,selected,t.failure]);
 
   function reset(id: string | null, isLegacy = false) {
+    attempt.current=null; setDemo(null);
     setSelected(id); setLegacy(isLegacy); setMessages([]); setChart([]); setPoint(undefined);
     setProposal(undefined); setError(''); setNotice(''); setDraft(undefined); setQuestion(''); setFile(undefined);
     if (attachmentInput.current) attachmentInput.current.value = '';
@@ -173,7 +204,11 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
   const blocked = smartAI&&quota&&!current?message.forbidden:!online ? message.offline : denied ? message.forbidden : quota?.enabled === false ? message.disabled : quota?.remaining === 0 ? limitMessage : null;
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!question.trim() || generation.current || blocked || !quota || !period) return;
+    if(question.length>16000){
+      setError({ru:'Максимум 16 000 символов. Разделите запрос.',uz:'Ko‘pi bilan 16 000 belgi. So‘rovni bo‘ling.',en:'Maximum 16,000 characters. Split the request.'}[lang]);
+      return;
+    }
+    if (loading || !question.trim() || generation.current || blocked || !quota || !period) return;
     const count=demoCount(question);
     if(count!==null){
       if(!canEdit){setError(message.forbidden);return;}
@@ -196,20 +231,24 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
         throw new Error('Session unavailable');
       }
       if (!id) {
-        const created = await client.rpc('ai_conversations',{p_business: business,p_action: 'create',p_title: prompt.slice(0,100)});
+        const created = await client.rpc('ai_conversations',{p_business: business,p_action: 'create',p_title: Array.from(prompt).slice(0,100).join('')});
         if (created.error) throw created.error;
         id = created.data.id as string;
         setSelected(id); setLegacy(false); setMessages([]);
       }
       const image = file ? await attachment(file) : undefined;
       request.signal.throwIfAborted();
+      const scope=JSON.stringify([business,user,id,current,period,lang]);
+      if(!attempt.current||attempt.current.prompt!==prompt||attempt.current.file!==file||attempt.current.scope!==scope)
+        attempt.current={id:crypto.randomUUID(),prompt,file,scope};
       const response = await client.functions.invoke<Response>('tovarix-ai',{
         headers: { Authorization: 'Bearer '+session.data.session.access_token },
-        body: { ...(smartAI?{feature:current,requestId:crypto.randomUUID()}:{}),business, question: prompt, image, conversation: id, language: lang, stream: true, ...(extendedRetail&&(!smartAI||current==='assistant') ? {period} : {}) }, signal: request.signal,
+        body: { requestId:attempt.current.id,...(smartAI?{feature:current}:{}),business, question: prompt, image, conversation: id, language: lang, stream: true, ...(extendedRetail&&(!smartAI||current==='assistant') ? {period} : {}) }, signal: request.signal,
       });
       if (response.error || !response.data?.body) {
         const status = (response.error?.context as Response | undefined)?.status;
         failure = status===401 ? message.auth : status===403 ? message.forbidden : status===429 ? message.quota : message.retry;
+        if(status===409)failure=errors.duplicate;
         if(status===503){
           const code=(await (response.error?.context as Response).json().catch(()=>null))?.error;
           failure=code==='AI provider not configured'?{uz:'AI provayderi sozlanmagan',ru:'Провайдер AI не настроен',en:'AI provider is not configured'}[lang]:
@@ -233,19 +272,21 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
         request.signal.throwIfAborted();
         for (;;) {
           const chunk = await reader.read();
-          if (chunk.done) break;
-          pending += decoder.decode(chunk.value,{stream:true});
+          if (chunk.done) pending+=decoder.decode()+"\n";
+          else pending += decoder.decode(chunk.value,{stream:true});
           const lines = pending.split('\n');
           pending = lines.pop() ?? '';
-          for (const line of lines) if (line.startsWith('data: ')) {
-            const item = JSON.parse(line.slice(6)) as AiEvent;
+          for (const line of lines) if (line.startsWith('data:')) {
+            const item = JSON.parse(line.slice(5)) as AiEvent;
             if (item.error) {
-              if (item.error === 'provider_throttled') failure = providerBusy[lang];
+              failure=errors[item.error]??message.retry;
+              if(smartAI&&item.error!=='interrupted'&&item.error!=='history_error')attempt.current=null;
               throw new Error(item.error);
             }
             if (item.done) final = item.done;
             if (item.delta) answer += item.delta;
           }
+          if(chunk.done)break;
           setDraft({question:prompt,answer});
         }
       } finally {
@@ -254,7 +295,8 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
         reader.releaseLock();
       }
       request.signal.throwIfAborted();
-      if (!final) throw new Error('Response interrupted');
+      if (!final?.id||!final.answer?.trim()){failure=errors.incomplete;throw new Error('Response interrupted');}
+      attempt.current=null;
       setMessages(old => [...old,{id:final.id,question:prompt,answer:final.answer}]);
       setChart(final.chart);
       setSourcePeriod(final.period);
@@ -344,7 +386,7 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
       </article>
     </div>)}
     {draft && <div className="ai-turn"><p className="ai-user-message">{draft.question}</p>
-      <article className="ai-reply ai-draft" aria-busy="true">{draft.answer || <span className="ai-generating">{t.wait}</span>}</article></div>}
+      <article className="ai-reply ai-draft" aria-busy="true">{draft.answer || <span role="status" className="ai-generating">{t.wait}</span>}</article></div>}
     {chart.length>0 && <details className="ai-reply" open>
       <summary>{t.sales}</summary>
       <div className="ai-chart">{chart.map(point=><button type="button" key={point.day} aria-label={point.day+' · '+money(point.revenue)}
@@ -365,7 +407,8 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
     <div ref={tail}/>
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
     <form className="ai-compose" onSubmit={event=>void submit(event)}>
-      <textarea aria-label={t.input} placeholder={t.input} value={question} onChange={event=>setQuestion(event.target.value)} rows={2} maxLength={2000} disabled={busy} enterKeyHint="send" onKeyDown={event=>{
+      {error&&question.length<=16000&&question.trim()&&!busy&&<button type="submit" disabled={loading||!quota||Boolean(blocked)||!period}>{{uz:'Qayta yuborish',ru:'Отправить повторно',en:'Retry'}[lang]}</button>}
+      <textarea aria-label={t.input} placeholder={t.input} value={question} onChange={event=>setQuestion(event.target.value)} rows={2} disabled={controlsDisabled} enterKeyHint="send" onKeyDown={event=>{
         if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing) {
           event.preventDefault();
           event.currentTarget.form?.requestSubmit();
@@ -379,7 +422,7 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
               else {setFile(next);setError('');}}}/>
         </label>}
         {busy ? <button type="button" className="icon-button" aria-label={t.stop} onClick={()=>generation.current?.abort()}><Square size={18}/></button> :
-          <button type="submit" className="icon-button primary-button" aria-label={t.send} disabled={!quota||Boolean(blocked)||!question.trim()||!period}><ArrowUp size={20}/></button>}
+          <button type="submit" className="icon-button primary-button" aria-label={t.send} disabled={loading||!quota||Boolean(blocked)||!question.trim()||!period}><ArrowUp size={20}/></button>}
       </div>
     </form>
   </section>;

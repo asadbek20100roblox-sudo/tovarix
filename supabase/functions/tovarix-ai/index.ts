@@ -1,6 +1,6 @@
 import {extraction,parseScan} from './scan.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
-import { GeminiProvider, GeminiThrottled, resolveGeminiModel } from './provider.ts';
+import { GeminiProvider, GeminiFailure, outputLimit, GeminiThrottled, resolveGeminiModel } from './provider.ts';
 import { parseAiRequest } from './request.ts';
 
 async function readBoundedBody(request: Request, maximum: number) {
@@ -54,7 +54,7 @@ Deno.serve(async request => {
         || (conversation != null && (typeof conversation !== 'string' || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(conversation)))
         || (period != null && (typeof period.from !== 'string' || typeof period.until !== 'string'
           || !/^\d{4}-\d{2}-\d{2}$/.test(period.from) || !/^\d{4}-\d{2}-\d{2}$/.test(period.until)))
-        || typeof question !== 'string' || !question.trim() || question.length > 2000
+        || typeof question !== 'string' || !question.trim() || question.length > 16000
         || (image != null && (!['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(image.mimeType)
           || typeof image.data !== 'string' || image.data.length > 1_866_668 || image.data.length % 4 !== 0
           || !/^[A-Za-z0-9+/]+={0,2}$/.test(image.data) || (image.mimeType === 'application/pdf' && !atob(image.data.slice(0,8)).startsWith('%PDF-'))))) {
@@ -66,7 +66,7 @@ Deno.serve(async request => {
     const scan=feature==='invoice'||feature==='product';
     const requestId=parsed.requestId??(parsed.feature==null?crypto.randomUUID():null);
     if(!['assistant','forecast','advisor','product','invoice'].includes(feature)||
-       (smart&&(typeof requestId!=='string'||!/^([a-f0-9]{8}-)([a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(requestId)))||
+       (typeof requestId!=='string'||!/^([a-f0-9]{8}-)([a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(requestId))||
        (scan&&(!image||conversation||stream||image.mimeType==='application/pdf'))){
       return json({error:'Invalid input'},400);
     }
@@ -92,23 +92,34 @@ Deno.serve(async request => {
       selected.error.code === '42501' ? 403 : selected.error.code.startsWith('22') ? 400 : 502);
     const server = createClient(url, serviceKey);
     const user = identity.user.id;
-    const session=smart?(await client.auth.getClaims(authorization.slice(7))).data?.claims.session_id:undefined;
+    const session=(await client.auth.getClaims(authorization.slice(7))).data?.claims.session_id;
     if(smart&&!session)return json({error:'Authentication required'},401);
-    const operation=(state:string,payload:Record<string,unknown>={})=>server.rpc('smart_ai_operation',{
+    let lease:string|undefined;
+    const operation=(state:string,payload:Record<string,unknown>={})=>!smart
+      ? server.rpc('ai_settle',{p_business:business,p_user:user,p_request:requestId,p_lease:lease,p_data:state==='success'?{session,...payload}:null})
+      : server.rpc('smart_ai_operation',{
       p_business:business,p_user:user,p_request:requestId,p_feature:feature,p_state:state,p_data:{session,...payload}
     });
-    const { data, error } = smart?await operation('pending'):await client.rpc('ai_context', { p_business: business });
+    const { data, error } = smart?await operation('pending'):await client.rpc('ai_reserve', { p_business: business,p_request:requestId });
     if (error) {
       if(error.code==='23505')return json({error:'duplicate'},409);
       const status = error.code === '42501' ? 403 : /(?:quota|rate) exceeded/.test(error.message) ? 429 : error.message === 'AI disabled' ? 503 : 502;
       return json({ error: error.message.endsWith('user rate exceeded') ? 'user_throttled' : status === 403 ? 'Access denied' : status === 429 ? 'Quota exceeded' : status === 503 ? 'AI unavailable' : 'Context unavailable' }, status);
     }
+    lease=data?.lease;
     let settled=false;
     async function release(reason:unknown){
-      if(!smart||settled)return;
+      if(settled)return;
       const state=request.signal.aborted?'cancelled':reason instanceof GeminiThrottled?'throttled':
         reason instanceof Error&&reason.message.includes('budget')?'budget':reason instanceof Error&&reason.message==='invalid scan'?'invalid':'provider';
-      await operation(state);
+      const code=reason instanceof GeminiThrottled?'provider_throttled':
+        reason instanceof GeminiFailure?reason.message:
+        reason instanceof Error&&reason.name==='TimeoutError'?'timeout':
+        state==='budget'?'budget':state==='cancelled'?'cancelled':'provider_error';
+      const released=await operation(state);
+      console.warn('ai_failure',{requestId,code,detail:reason instanceof GeminiFailure?reason.detail:undefined,
+        releaseError:released.error?.code});
+      return code;
     }
     try{
     const analytics = scan?{data:{},error:null}:await client.rpc('ai_analytics_context', { p_business: business });
@@ -136,7 +147,7 @@ Deno.serve(async request => {
         (feature==='forecast'?'Use ONLY server reorder_7d based on net units for 30 days, no inbound orders or stockout adjustments. Flag shortage and slow products. Say insufficient history when enough_history is false or data is absent. Never infer quantities.':
         'Compare the two supplied 7-day periods. Discuss revenue, expenses, profit and product performance. Distinguish hypotheses from evidence. Never invent causes or unavailable numbers.');
       const result = await provider.analyze(scan?{}:statistics, scan?'Extract the image':question, image ?? undefined, previous, { instruction,json:scan,signal, language, onDelta, reserve: async input => {
-        const reserved = await server.rpc('reserve_ai_budget', { p_model: model, p_input: input, p_output: 1200 });
+        const reserved = await server.rpc('reserve_ai_budget', { p_model: model, p_input: input, p_output: outputLimit });
         return reserved.data === true;
       } });
       const [display, proposal] = result.answer.split(marker, 2);
@@ -147,14 +158,11 @@ Deno.serve(async request => {
         try{extracted=parseScan(feature,answer)}catch{throw Error('invalid scan')}
       }
       signal.throwIfAborted();
-      const logged = smart?await operation('success',{chat:conversation??null,question:scan?feature:question,
-        answer:scan?'OCR · '+feature:answer,model,input:result.inputTokens,output:result.outputTokens,profit:scan?false:profitScope}):await server.rpc('record_ai_turn', {
-        p_business: business, p_user: user, p_chat: conversation ?? null, p_question: question, p_answer: answer,
-        p_model: model, p_input: result.inputTokens, p_output: result.outputTokens, p_profit: profitScope,
-      });
-      if (logged.error) throw new Error('AI history could not be saved');
+      const logged = await operation('success',{chat:conversation??null,question:scan?feature:question,
+        answer:scan?'OCR · '+feature:answer,model,input:result.inputTokens,output:result.outputTokens,profit:scan?false:profitScope});
+      if (logged.error || !logged.data?.id) throw new GeminiFailure('history_error',logged.error?.code);
       settled=true;
-      const id=smart?logged.data.id:logged.data;
+      const id=logged.data.id;
       if(scan)return {extracted,id};
       if (proposal && conversation && !image&&feature==='assistant') {
         try {
@@ -196,8 +204,8 @@ Deno.serve(async request => {
           });
           send({ done: result });
         } catch (error) {
-          await release(error);
-          send({ error: error instanceof GeminiThrottled ? 'provider_throttled' : 'AI unavailable' });
+          const code=await release(error);
+          send({ error:code??'interrupted',requestId });
         } finally {
           if (!cancel.signal.aborted) controller.close();
         }
@@ -206,9 +214,9 @@ Deno.serve(async request => {
     });
     return new Response(output, { headers: { ...headers, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' } });
     }catch(error){
-      await release(error);
+      const code=await release(error);
       if(error instanceof Error&&error.message==='invalid scan')return json({error:'Unreadable image'},422);
-      throw error;
+      return json({error:code,requestId},code==='timeout'?504:code==='provider_throttled'?503:502);
     }
   } catch (error) {
     if (error instanceof GeminiThrottled) return json({ error: 'provider_throttled' }, 503);

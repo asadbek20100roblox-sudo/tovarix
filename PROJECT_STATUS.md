@@ -168,3 +168,10 @@ GitHub Actions 50853003821 passed all four jobs including 104 unit/SQL tests, re
 - Client dpl_GMYywuPoDXrrJqkRxXN9f9xgWYny, rollback dpl_8JccwViFS18hZs4ZWDbLWKmgqres
 - CONTROL dpl_8beYJXheVeYVFUyGeua3ZXDecTf7, rollback dpl_GfGt9nU3QfaPoknpMxHZmPcV8qHy
 - DEMO dpl_Ai4tHWxuEwZz4oXXKC8RLy6BoMEn, rollback dpl_AHiuJ9rvg571PtQmFCZLtvNokMeh
+
+## AI P0 candidate following 1.0.5 build 26
+Based on f59b7d8. Client release.json already advertises build 26. No AI release, Tvx migration, tariff, credential or customer data change. The 21 December window (16:51–16:55 UTC) has three Edge POST 200 logs and one saved turn. The runtime logs do not identify the other two terminal events. The deployed provider omitted finish checks, silently truncated text, and reported generic SSE failures after ai_context had already charged usage.
+
+Local checks covered disposable PostgreSQL concurrent last-slot allocation and duplicate completion, PGlite on the first 52 and full 82 migrations, tenant permissions, a stalled loopback HTTP stream, 24 synthetic Edge cases, Chromium preview/retry/reload, and Retail 105 import/printing. The first suite run failed the 81-file assertion. Both catalog tests passed after updating it to 82 and checking anonymous access to the new RPCs.
+
+Release remains blocked on live Gemini verification and the existing Tvx restore and migration gates. Use tests/integration/ai-live.mjs only with a test provider key. Verify the complete authenticated chain on staging. Drain the old Edge before switching to the new quota RPCs. Keep SMART_AI_104 and catalog write capabilities off until their own migrations and access checks pass. The 52-migration test is a compatibility test only. Applying 82 out of sequence would conflict with the intervening ai_user_window migration. Do not run the backlog as part of an AI hotfix without review.

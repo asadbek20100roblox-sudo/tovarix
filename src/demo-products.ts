@@ -1,6 +1,6 @@
 export function demoCount(input:string) {
   const s=input.trim().toLowerCase();
-  if(!/(?:yarat|qo[‘’'ʻ]?sh|создай|создать|добавь|сгенерир|generate|create|add)/u.test(s)
+  if(!/(?:kerak|нужн|yarat|qo[‘’'ʻ]?sh|создай|создать|добавь|сгенерир|generate|create|add)/u.test(s)
     || !/(demo|test|демо|тест)/u.test(s)||!/(mahsulot|товар|продукт|product|item)/u.test(s))return null;
   return Number(s.match(/\d+/)?.[0]??50);
 }

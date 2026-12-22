@@ -16,7 +16,7 @@ test('catalog, customer and Tashkent sales filters',()=>{
   assert.ok(!saleMatch(sale,{to:'2026-01-01'}));
 });
 test('preview commands are local and bounded',()=>{
-  for(const s of ['Menga 50 ta demo mahsulot yarat.', 'Создай 50 тестовых товаров','Create 50 demo items'])assert.equal(demoCount(s),50);
+  for(const s of ['Bro men razrabotchikman, menga 50 ta demo mahsulotlar kerak!', 'Menga 50 ta demo mahsulot yarat.', 'Создай 50 тестовых товаров','Create 50 demo items'])assert.equal(demoCount(s),50);
   assert.equal(demoCount('Create 50 products'),null);
   assert.deepEqual(demoProducts(101,'Tea'),[]);
 });

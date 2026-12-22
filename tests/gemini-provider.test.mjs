@@ -8,7 +8,7 @@ test('Gemini retries one short 429 without reserving the generation budget again
   const fake = t.mock.method(globalThis, 'fetch', async url => {
     if (url.endsWith(':countTokens')) return Response.json({ totalTokens: 123 });
     if (++generationCalls === 1) return new Response(null, { status: 429, headers: { 'Retry-After': '0' } });
-    return Response.json({ candidates: [{ content: { parts: [{ text: 'Synthetic answer' }] } }] });
+    return Response.json({ candidates: [{ finishReason:'STOP', content: { parts: [{ text: 'Synthetic answer' }] } }] });
   });
   const provider = new GeminiProvider('mock-key', 'gemini-3.1-flash-lite');
   const result = await provider.analyze({}, 'synthetic request', undefined, [], {
@@ -27,6 +27,51 @@ test('Gemini rejects long Retry-After and does not retry a server failure', asyn
   await assert.rejects(provider.analyze({}, 'test'), GeminiThrottled);
   assert.equal(fake.mock.callCount(), 1);
   status = 503;
-  await assert.rejects(provider.analyze({}, 'test'), /provider unavailable/);
+  await assert.rejects(provider.analyze({}, 'test'), /provider_error/);
   assert.equal(fake.mock.callCount(), 2);
+});
+
+test('HTTP 200 SSE requires STOP, preserves split UTF-8 and rejects partial responses', async t=>{
+  const provider=new GeminiProvider('synthetic','gemini-3.1-flash-lite');
+  const frame=(text,finishReason)=>({candidates:[{finishReason,content:{parts:[{text}]}}]});
+  let events;
+  t.mock.method(globalThis,'fetch',async()=>{
+    const bytes=new TextEncoder().encode(events.map(e=>'data: '+JSON.stringify(e)).join('\r\n\r\n'));
+    return new Response(new ReadableStream({start(controller){
+      for(let i=0;i<bytes.length;i+=113)controller.enqueue(bytes.slice(i,i+113));
+      controller.close();
+    }}));
+  });
+  const run=()=>provider.analyze({},'Salom',undefined,[],{onDelta:()=>{}});
+  const large='O‘zbekcha Ответ '.repeat(2400);
+  events=[frame(large),frame('!','STOP')];
+  assert.equal((await run()).answer,large+'!');
+  for(const [last,message] of [[frame(''),/incomplete/],[frame('','MAX_TOKENS'),/output_limit/],
+    [frame('','SAFETY'),/blocked/],[{error:{code:503}},/provider_error/],[{error:{code:429}},GeminiThrottled],
+    [frame('x'.repeat(64001),'STOP'),/output_limit/]]){
+    events=[frame('partial'),last];
+    await assert.rejects(run(),message);
+  }
+});
+
+test('a stalled SSE body after HTTP 200 is aborted by a real deadline',async t=>{
+  const {createServer}=await import('node:http');
+  const server=createServer((_,response)=>{
+    response.writeHead(200,{'content-type':'text/event-stream'});
+    response.write('data: {"candidates":[{"content":{"parts":[{"text":"partial"}]}}]}\n\n');
+  });
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>{server.closeAllConnections();server.close();});
+  const transport=globalThis.fetch;
+  t.mock.method(globalThis,'fetch',(_,init)=>transport('http://127.0.0.1:'+server.address().port,init));
+  const controller=new AbortController();
+  const provider=new GeminiProvider('fixture','gemini-3.1-flash-lite');
+  let partial='';
+  await assert.rejects(provider.analyze({},'Salom',undefined,[],{
+    signal:controller.signal,onDelta:text=>{
+      partial+=text;
+      setTimeout(()=>controller.abort(new DOMException('deadline','TimeoutError')),50);
+    },
+  }),{name:'TimeoutError'});
+  assert.equal(partial,'partial');
 });

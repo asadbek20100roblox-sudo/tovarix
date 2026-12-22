@@ -37,6 +37,7 @@ test('per-user AI cap atomically limits reservations and period respects tenant 
     await assert.rejects(period(), /permission denied/);
     await assert.rejects(ask(), /permission denied/);
     await db.exec('reset role');
-    assert.equal((await db.query('select count from commerce_private.ai_usage')).rows[0].count, 6);
+    assert.equal((await db.query('select count from commerce_private.ai_usage')).rows.length, 0);
+    assert.equal((await db.query('select count(*) n from commerce_private.ai_holds')).rows[0].n, 6);
   } finally { await db.close(); }
 });

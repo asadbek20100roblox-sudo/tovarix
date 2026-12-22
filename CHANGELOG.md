@@ -67,3 +67,8 @@ Allow an administrator to set an earlier future end date for active paid access,
 - Saved device profiles, receipt logo and contacts, 58/80 mm print dialog, optional printing after confirmation, change and reprinting.
 - Staged migration and provider interfaces for plan gates, price batches, GS1 serial claims, receipt branding, mixed settlement and returns, CONTROL diagnostics and toggles.
 - No production database changes or live merchant connections.
+
+## Unreleased · AI completion and chat recovery
+- Reserve shop and pilot allowances until history commits, with expiration, replay protection and separate global cost controls.
+- Check Gemini termination and SSE errors, increase input and output capacity, restore the current chat on reload, and offer retries.
+- Recognize Uzbek and Russian demo requests in chat and open the local review list before any catalog write.
