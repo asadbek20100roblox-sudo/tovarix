@@ -96,3 +96,13 @@
 .receipt .slip-foot{display:block;text-align:center;margin-block:8px;font-size:11px;color:inherit}
 .receipt small{display:block}
 @media print{.receipt *{color:black!important}.receipt .no-print{display:none!important}}
+.ai-tool-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,154px),1fr));gap:8px}
+.ai-tool-grid button{display:flex;align-items:center;text-align:start;gap:9px;min-height:52px;padding:10px;border-radius:15px;white-space:normal;overflow-wrap:anywhere}
+.ai-tool-grid svg{flex:none;color:var(--blue-text)}
+.ai-tool-grid button:disabled{opacity:1;background:var(--card);cursor:default}
+.ai-tool-grid button[aria-pressed=true]{background:var(--blue-soft);color:var(--blue-text);border-color:currentColor}
+.ai-tool-grid small{display:block;font-size:12px;font-weight:400;line-height:1.35;margin-top:4px}
+.ai-report{margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.ai-report table{width:100%;table-layout:fixed;font-size:13px;overflow-wrap:anywhere}
+.ai-report th,.ai-report td{padding:6px 2px;text-align:start;white-space:normal}
+@media(max-width:480px){.ai-tool-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ai-tool-grid button:first-child{grid-column:1/-1}.ai-tool-grid button{font-size:13px;gap:6px}}

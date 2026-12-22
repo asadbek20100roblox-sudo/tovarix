@@ -12,25 +12,29 @@ type Product={id:string;name:string;attributes?:Record<string,string>};
 export type ScanProduct={name:string;unit:string;brand:string;category:string;barcode:string};
 export type PurchaseLine={product_id:string;quantity:number;total:number};
 type Row={name:string;quantity:string;cost:string;product_id:string};
-type Props={lang:Language;products:Product[];client?:SupabaseClient;business?:string;sample?:boolean;
+type Props={autoOpen?:boolean;lang:Language;products:Product[];client?:SupabaseClient;business?:string;sample?:boolean;
  onProduct?:(p:ScanProduct)=>void;onInvoice?:(rows:PurchaseLine[])=>void};
 const copy={
  uz:['Nomi','Brend','Kategoriya','Birlik','Shtrix-kod','Miqdor','Tannarx / birlik','Tekshirib, qoralamaga o‘tkazish','Bekor qilish','Ma’lumotlarni tekshiring','Rasmni o‘qib bo‘lmadi','Avval shaxsiy ma’lumotlarni yoping. Surat Gemini xizmatiga yuboriladi.','Namunani ko‘rish','Qoralama tayyor. Saqlashdan oldin tekshiring.','AI limiti tugadi','AI vaqtincha mavjud emas','Yuborish','Katalogdan tanlang'],
  ru:['Название','Бренд','Категория','Единица','Штрихкод','Количество','Закупка за единицу','Проверить и перенести в черновик','Отмена','Проверьте данные','Не удалось прочитать фото','Скройте личные данные. Фото будет отправлено в Gemini.','Посмотреть пример','Черновик готов. Проверьте перед сохранением.','Лимит AI исчерпан','AI временно недоступен','Отправить','Выберите из каталога'],
  en:['Name','Brand','Category','Unit','Barcode','Quantity','Unit cost','Review and use draft','Cancel','Check the values','Unreadable photo','Hide personal details first. The photo will be sent to Gemini.','View example','Draft ready. Check before saving.','AI limit reached','AI temporarily unavailable','Send','Choose from catalog']
 };
-export function ScanReview({client,business,products,lang,onProduct,onInvoice,sample}:Props){
+export function ScanReview({autoOpen,client,business,products,lang,onProduct,onInvoice,sample}:Props){
  const kind=onProduct?'product':'invoice',t=copy[lang];
  const [access,set]=useState<Access>(),[file,pick]=useState<File>(),[busy,lock]=useState(false),[status,notice]=useState('');
  const [product,edit]=useState<ScanProduct>(),[rows,change]=useState<Row[]>([]);
  const sending=useRef(false);
+ const section=useRef<HTMLDetailsElement>(null);
+ useEffect(()=>{
+  if(autoOpen&&section.current){section.current.open=true;section.current.scrollIntoView({block:'center'})}
+ },[autoOpen,access?.enabled]);
  useEffect(()=>{
   if(!client||!business)return;
   let active=true;
   void client.rpc('smart_ai_access',{p_business:business}).then(r=>{if(active&&!r.error)set(r.data)});
   return ()=>{active=false};
  },[client,business]);
- if(!sample&&(!access?.enabled||!access.features?.includes(kind)))return null;
+ if(!sample&&!product&&!rows.length&&(!access?.enabled||!access.features?.includes(kind)))return autoOpen?<p role="status">{t[15]} · PRO+</p>:null;
  function clear(){edit(undefined);change([]);pick(undefined);notice('')}
  async function scan(){
   if(sending.current)return;
@@ -82,7 +86,7 @@ export function ScanReview({client,business,products,lang,onProduct,onInvoice,sa
    clear();notice(t[13]);
   }catch{notice(t[9])}
  }
- return <details className="scan-review"><summary><ScanLine size={18}/>{modeNames[lang][kind]} {sample?'· DEMO':''}</summary>
+ return <details ref={section} data-update-blocked={busy||!!file||!!product||!!rows.length} className="scan-review"><summary><ScanLine size={18}/>{modeNames[lang][kind]} {sample?'· DEMO':''}</summary>
  {access&&<small>{allowance(lang,access)}</small>}
  {!product&&!rows.length&&<>
  {!sample&&<><p>{t[11]}</p><input type="file" aria-label={modeNames[lang][kind]} accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e=>pick(e.target.files?.[0])}/></>}

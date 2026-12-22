@@ -23,6 +23,7 @@ node --test tests/integration/pwa.mjs
 node --test tests/integration/notices.mjs
 node --test tests/integration/smart103.mjs
 node --test tests/integration/smart104.mjs
+node --test tests/integration/ai-chat.mjs tests/integration/ai-tools.mjs
 node --test tests/integration/retail105.mjs
 node --test tests/integration/forecast104.mjs
 node --test tests/integration/smart-admin.mjs

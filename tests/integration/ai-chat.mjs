@@ -26,7 +26,7 @@ test('AI chat preview, interrupted delivery, retry and scoped reload',async t=>{
   }}
  };
  createRoot(document.body).render(<AIChat client={client} business="shop" user="owner" lang="ru" shop="Test" canEdit updated={()=>{}} notify={()=>{}}/>);
- `},define:{'import.meta.env':'{}','process.env.NODE_ENV':'"production"'},jsx:'automatic',bundle:true,write:false});
+ `},define:{'import.meta.env':'{ "VITE_AI_COMPLETION":"1","VITE_RETAIL_SCHEMA_67":"1" }','process.env.NODE_ENV':'"production"'},jsx:'automatic',bundle:true,write:false});
  const browser=await chromium.launch({executablePath:process.env.TOVARIX_CHROMIUM});
  t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:390,height:844}});

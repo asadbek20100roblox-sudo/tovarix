@@ -5,7 +5,7 @@ import {ask} from './ControlUI';
 
 export const smartAI=import.meta.env.VITE_SMART_AI_104==='1';
 export type Mode='assistant'|'forecast'|'advisor'|'product'|'invoice';
-export type Access={enabled:boolean;remaining:number;weekly?:boolean;limit?:number;features?:Mode[]};
+export type Access={plan?:string;enabled:boolean;remaining:number;weekly?:boolean;limit?:number;features?:Mode[]};
 export const modeNames={
  uz:{assistant:'Yordamchi',forecast:'Talab prognozi',advisor:'Biznes maslahatchi',product:'Mahsulotni aniqlash',invoice:'Yukxatni o‘qish'},
  ru:{assistant:'Помощник',forecast:'Прогноз спроса',advisor:'Бизнес-советник',product:'Распознать товар',invoice:'Распознать накладную'},

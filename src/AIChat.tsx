@@ -1,4 +1,5 @@
-import {smartAI,allowance,modeNames,prompts,type Access} from './SmartAI';
+import {AITools} from './AITools';
+import {smartAI,allowance,prompts,type Access} from './SmartAI';
 import {attachment} from './ai-image';
 import { demoCount } from './demo-products';
 import { DemoProducts } from './DemoProducts';
@@ -62,8 +63,9 @@ const periodLabels = {
 const presets = ['today','yesterday','week','month','custom'] as const;
 type AiEvent = { delta?: string; done?: { answer: string; id: string; chart: Point[]; period?: SourcePeriod }; error?: string };
 
-export function AIChat({ client, business, user, lang,shop,canEdit,updated,notify }: {notify:(text:string)=>void;shop:string;canEdit:boolean;updated:()=>void; client: SupabaseClient; business: string; user: string; lang: Language }) {
+export function AIChat({ client, business, user, lang,shop,canEdit,updated,notify,scan,plan,analytics }: {scan?:Partial<Record<"product"|"invoice",()=>void>>;plan?:string;analytics?:boolean;notify:(text:string)=>void;shop:string;canEdit:boolean;updated:()=>void; client: SupabaseClient; business: string; user: string; lang: Language }) {
   const t = copy[lang];
+  const maxQuestion=smartAI||import.meta.env.VITE_AI_COMPLETION==='1'?16000:2000;
   const storageKey='tvx.ai.chat.'+business+'.'+user;
   const attempt=useRef<{id:string;prompt:string;file?:File;scope:string}|null>(null);
   const errors:Record<string,string>={
@@ -201,16 +203,16 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
     finally { setLoading(false); }
   }
 
-  const blocked = smartAI&&quota&&!current?message.forbidden:!online ? message.offline : denied ? message.forbidden : quota?.enabled === false ? message.disabled : quota?.remaining === 0 ? limitMessage : null;
+  const blocked = smartAI&&quota?.enabled&&!current?message.forbidden:!online ? message.offline : denied ? message.forbidden : quota?.enabled === false ? message.disabled : quota?.remaining === 0 ? limitMessage : null;
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if(question.length>16000){
-      setError({ru:'Максимум 16 000 символов. Разделите запрос.',uz:'Ko‘pi bilan 16 000 belgi. So‘rovni bo‘ling.',en:'Maximum 16,000 characters. Split the request.'}[lang]);
+    if(question.length>maxQuestion){
+      setError({ru:'Максимум 16 000 символов. Разделите запрос.',uz:'Ko‘pi bilan 16 000 belgi. So‘rovni bo‘ling.',en:'Maximum 16,000 characters. Split the request.'}[lang].replace(/16[ ,]000/,String(maxQuestion)));
       return;
     }
     if (loading || !question.trim() || generation.current || blocked || !quota || !period) return;
     const count=demoCount(question);
-    if(count!==null){
+    if(count!==null&&extendedRetail){
       if(!canEdit){setError(message.forbidden);return;}
       if(file){setError(t.size);return;}
       setDemo(count);setQuestion('');setError('');
@@ -298,7 +300,7 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
       if (!final?.id||!final.answer?.trim()){failure=errors.incomplete;throw new Error('Response interrupted');}
       attempt.current=null;
       setMessages(old => [...old,{id:final.id,question:prompt,answer:final.answer}]);
-      setChart(final.chart);
+      setChart(final.chart??[]);
       setSourcePeriod(final.period);
       setQuestion(''); setFile(undefined);
       if (attachmentInput.current) attachmentInput.current.value = '';
@@ -329,7 +331,7 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
 
   const maximum = Math.max(1,...chart.map(point => point.revenue));
   const controlsDisabled = busy || loading;
-  return <section className="ai-chat page-enter" aria-label="TOVARIX AI">
+  return <section data-update-blocked={busy||!!question||!!file} className="ai-chat page-enter" aria-label="TOVARIX AI">
     <header className="ai-chat-header"><div className="ai-brand"><Sparkles aria-hidden /><div><h2>TOVARIX AI</h2><small>BY PIXELFORGE UZ</small></div></div>
       <div className="controls">
         <button type="button" className="icon-button" disabled={controlsDisabled} onClick={() => history.current?.showModal()} aria-label={t.history}><History size={19}/></button>
@@ -341,9 +343,12 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
       {(!quota || blocked) && !loading && online && !denied &&
         <button type="button" onClick={()=>void refresh().then(()=>setError('')).catch(()=>setError(message.retry))}>{message.check}</button>}
     </header>
-    {smartAI&&!!modes.length&&<div className="controls ai-modes">{modes.map(m=><button type="button" key={m} aria-pressed={current===m} disabled={busy} onClick={()=>{
+    <AITools {...{lang,plan,quota,current,scan,client,business,analytics}} busy={controlsDisabled} choose={m=>{
+      if((current??'assistant')===m&&m==='assistant'){
+        document.querySelector<HTMLTextAreaElement>('.ai-compose textarea')?.focus();return;
+      }
       setMode(m);setPreset('week');setQuestion(m==='assistant'?'':prompts[lang][m]);setError('');
-    }}>{modeNames[lang][m]}</button>)}</div>}
+    }}/>
     {extendedRetail && (!smartAI||current==='assistant') && <div className="controls">
       <label>{periodText[0]} <select value={preset} disabled={busy} onChange={e => setPreset(e.target.value as typeof preset)}>
         {presets.map((value,index) => <option key={value} value={value}>{periodText[index+1]}</option>)}
@@ -406,8 +411,9 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
     {demo!==null&&canEdit&&<DemoProducts key={business+':'+demo} {...{client,business,shop,lang,updated}} initial={demo} close={()=>setDemo(null)}/>}
     <div ref={tail}/>
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
+    {error&&maxQuestion===2000&&<small>{{uz:'Qayta yuborishdan oldin tarix va limitni tekshiring. Server so‘rovni hisoblagan bo‘lishi mumkin.',ru:'Перед повтором проверьте историю и остаток запросов. Сервер мог уже учесть попытку.',en:'Check your history and remaining requests before retrying. The server may have counted the attempt.'}[lang]}</small>}
     <form className="ai-compose" onSubmit={event=>void submit(event)}>
-      {error&&question.length<=16000&&question.trim()&&!busy&&<button type="submit" disabled={loading||!quota||Boolean(blocked)||!period}>{{uz:'Qayta yuborish',ru:'Отправить повторно',en:'Retry'}[lang]}</button>}
+      {error&&question.length<=maxQuestion&&question.trim()&&!busy&&<button type="submit" disabled={loading||!quota||Boolean(blocked)||!period}>{{uz:'Qayta yuborish',ru:'Отправить повторно',en:'Retry'}[lang]}</button>}
       <textarea aria-label={t.input} placeholder={t.input} value={question} onChange={event=>setQuestion(event.target.value)} rows={2} disabled={controlsDisabled} enterKeyHint="send" onKeyDown={event=>{
         if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing) {
           event.preventDefault();

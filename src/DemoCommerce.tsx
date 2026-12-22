@@ -16,6 +16,7 @@ export function DemoCommerce({lang,items}:{lang:Language;items:Item[]}){
  const total=promo==='2+1'?price*(count-Math.floor(count/3)):promo==='10%'?Math.round(price*0.9)*count:Math.max(0,price-1000)*count;
  return <div className="demo-commerce">
  <strong>Smart AI &amp; Commerce · DEMO</strong><small>{t[0]}</small>
+ <p className="notice" role="note">{{uz:'Bu namuna. Asosiy ilovada aksiyalar, prognoz va maslahatchi (STANDARD+), foto skanerlar (PRO+) hali yoqilmagan.',ru:'Это пример. В основном приложении пока не включены акции, прогноз и советник (STANDARD+), сканеры по фото (PRO+).',en:'Preview only. Promotions, forecast and advisor (STANDARD+), and photo scanners (PRO+) are not enabled in the live app yet.'}[lang]}</p>
  <ScanReview sample lang={lang} products={items} onProduct={p=>set(p.name+' · '+p.unit)}/>
  <ScanReview sample lang={lang} products={items} onInvoice={rows=>set(rows.map(r=>items.find(p=>p.id===r.product_id)?.name+' × '+r.quantity+' · '+r.total+' UZS').join(' / '))}/>
  {draft&&<output>{t[8]} · {draft}</output>}

@@ -437,6 +437,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
   const [syncState, setSyncState] = useState<'idle' | 'syncing' | 'error'>('idle');
   const [online, setOnline] = useState(navigator.onLine);
   const [tab, setTab] = useState(0);
+  const [scanTarget,openScan]=useState<number>();
   const [visited,setVisited]=useState([0]);
   const [features,setFeatures]=useState<{purchases:boolean;expenses:boolean;suppliers:boolean}>();
   useEffect(()=>{
@@ -736,7 +737,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
         .not('closed_at', 'is', null).order('closed_at', { ascending: false }).limit(1).maybeSingle()
         .then(result => { if (active) setShiftSummary(result.data); });
     }
-    if (tab === 5 || (owner && tab===0)) {
+    if (tab === 5 || (owner && (tab===0||tab===9))) {
       void client.rpc('billing_overview', { p_business: business }).then(result => {
         if (active) setBilling(result.data);
       });
@@ -1143,6 +1144,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
   const access=(id:number)=>toolAccess(id,owner,member?.permissions??[],Boolean(member?.scoped),features?.purchases);
   function change(page: number) {
     if(access(page)==='hidden')return;
+    openScan(undefined);
     setVisited(old=>old.includes(page)?old:[...old,page]);
     setScanInfo(undefined); setLabel(null); setTab(page); setCategory(''); setCatalogPage(0); setScanning(false); setError('');
     window.scrollTo(0, 0);
@@ -1273,6 +1275,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
           }
           catch (err) { setError(explain(err)); }
         }}>{lifecycle[7]}</button>
+        {owner&&!policies&&<small className="notice">{{uz:'Aksiyalar va chegirmalar · FREE+ · Server yangilanishi kerak',ru:'Акции и скидки · FREE+ · Требуется обновление сервера',en:'Promotions and discounts · FREE+ · Server update required'}[lang]}</small>}
         {owner&&retail?.prices&&finance.cost&&<RetailPrices items={snapshot.products} {...{client,business,lang}} done={()=>reload(n=>n+1)}/>}
         {finance.cost && (owner || member?.permissions.includes('catalog')) && <CatalogImport existing={snapshot.products.map(p=>p.barcode)} write={retail105?!!retail?.import:extendedRetail} prices={retail105?!!retail?.prices:extendedRetail} {...{ client, business, user, store, lang }} done={()=>reload(n=>n+1)} />}
       </div>}
@@ -1283,7 +1286,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
           return <button type="button" key={id} disabled={busy||(cart[id]||0)>=(isWeighted(p)?quantity(id):Math.floor(quantity(id)))} onClick={()=>add(id)}>{p.name} · {n}</button>
         })}</div>
       </details>}
-      {smartAI&&tab===2&&activeTab===2&&canEdit&&!productDraft.name&&!barcode&&<ScanReview key={scope} client={client} business={business} products={snapshot.products} lang={lang} onProduct={p=>{
+      {smartAI&&tab===2&&activeTab===2&&canEdit&&!productDraft.name&&!barcode&&<ScanReview autoOpen={scanTarget===tab} key={scope} client={client} business={business} products={snapshot.products} lang={lang} onProduct={p=>{
         draftProduct({...productDraft,name:p.name,unit:p.unit});
         setBarcode(p.barcode);setFormat(detectedFormat(p.barcode));
         for(const k of ['brand','category'] as const){
@@ -1687,7 +1690,12 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
         </details></article>)}
     </>}
     {tab === 9 && <Suspense fallback={<div className="loading-skeleton" aria-busy="true"/>}>
-      <AIChat notify={aiNotify} canEdit={canEdit&&!member?.scoped} shop={businessName} updated={()=>reload(n=>n+1)} key={business+'-'+user} {...{client,business,user,lang}} />
+      <AIChat plan={trialActive?'PREMIUM':paidActive?billing?.plan:billing?'FREE':undefined}
+        analytics={owner||!!member?.permissions.includes('analytics')&&!member.scoped}
+        scan={{
+          product:canEdit&&access(2)==='open'&&!productDraft.name&&!barcode?()=>{change(2);openScan(2)}:undefined,
+          invoice:access(10)==='open'&&finance.cost&&features?.purchases&&!purchaseDraft&&!invoice&&purchaseRows===1?()=>{change(10);openScan(10)}:undefined
+        }} notify={aiNotify} canEdit={canEdit&&!member?.scoped} shop={businessName} updated={()=>reload(n=>n+1)} key={business+'-'+user} {...{client,business,user,lang}} />
     </Suspense>}
     {tab === 10 && <>
       {extendedRetail && finance.cost && <PurchaseOrders suggestion={suggestion} clear={()=>suggest(undefined)} {...{client,business,store,user,suppliers,lang}} products={snapshot.products} done={()=>reload(n=>n+1)} />}
@@ -1695,7 +1703,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
         {({uz:'Yangi xaridlar: START yoki yuqori tarif',ru:'Новые закупки доступны с тарифа START',en:'New purchases require START or higher'})[lang]}
         {owner&&<button type="button" onClick={()=>change(5)}>{({uz:'Tariflar',ru:'Тарифы',en:'Plans'})[lang]}</button>}
       </p>}
-      {smartAI&&activeTab===10&&finance.cost&&features?.purchases&&!purchaseDraft&&!invoice&&purchaseRows===1&&<ScanReview key={scope} client={client} business={business} lang={lang} products={snapshot.products} onInvoice={rows=>{
+      {smartAI&&activeTab===10&&finance.cost&&features?.purchases&&!purchaseDraft&&!invoice&&purchaseRows===1&&<ScanReview autoOpen={scanTarget===tab} key={scope} client={client} business={business} lang={lang} products={snapshot.products} onInvoice={rows=>{
        const form=document.querySelector<HTMLFormElement>('form.purchase-entry');
        if(form&&['quantity','product','total'].some(n=>(form.elements.namedItem(n) as HTMLInputElement)?.value))throw Error();
        setInvoice(rows);setPurchaseRows(rows.length);
