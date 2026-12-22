@@ -38,3 +38,6 @@ The Tvx baseline grant-plan RPC has no server-side compare-and-set parameter. Th
 
 ## 1.0.5 Smart Retail
 Tvx lacks the pending retail migration chain. Keep VITE_RETAIL_105 off. New bulk writes, serial claims, server snapshots, scales and administrative switches await isolated restore and approval. Local reprints depend on device storage. Live VCR, marking and payment transports, physical devices, silent printing and drawer control are unverified or unavailable. See docs/SMART_105.md.
+
+## AI parity · build 27
+Tvx Edge v2 charges via ai_context before Gemini returns. Production failed requests can still consume allowance. Ordered reserve/settle and Smart AI changes remain staged. No authenticated live Gemini test key was available. Do not use customer accounts for provider verification. Smart scanners, forecast, advisor and promotions require the verified backend rollout in docs/SMART_104.md. DEMO examples are synthetic.

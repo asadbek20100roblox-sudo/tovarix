@@ -72,3 +72,8 @@ Allow an administrator to set an earlier future end date for active paid access,
 - Reserve shop and pilot allowances until history commits, with expiration, replay protection and separate global cost controls.
 - Check Gemini termination and SSE errors, increase input and output capacity, restore the current chat on reload, and offer retries.
 - Recognize Uzbek and Russian demo requests in chat and open the local review list before any catalog write.
+
+## 1.0.5 build 27 · Client and DEMO
+- Added plan and server availability to TOVARIX AI with routes to both existing review flows when enabled. Added on-demand weekly comparison from the authenticated shop RPC.
+- Clarified simulated capabilities in DEMO, protected unsent prompts and scans during shell updates, and retained the legacy Edge input bound.
+- Updated the Capacitor plist dependency after the npm audit finding. No tariff, subscription, trial, billing or production schema changes.
