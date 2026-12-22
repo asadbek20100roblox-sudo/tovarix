@@ -3,7 +3,7 @@ import {build} from 'esbuild';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-test('AI tools route only entitled requests, preserve plan locks and query the current store',async t=>{
+for(const live of [true,false])test((live?'Tvx':'RPC')+' AI tools route only entitled requests, preserve plan locks and query the current store',async t=>{
  const bundle=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`
  import {createRoot} from 'react-dom/client';
  import {AIChat} from './src/AIChat';
@@ -19,11 +19,12 @@ test('AI tools route only entitled requests, preserve plan locks and query the c
   if(name==='ai_conversations')return {data:args.p_action==='list'?[]:{id:'chat'}};
   return {data:null};
  },functions:{invoke:async(name,{body})=>{
+  if(body.action==='access'&&name==='tovarix-smart-tools')return {data:{enabled:true,features,plan,remaining:1,limit:1}};
   window.calls.push([name,body.business,body.feature]);
   return {data:new Response('data: '+JSON.stringify({done:{id:'answer',answer:'Received',chart:[]}}))};
  }}};
  createRoot(document.body).render(<AIChat client={client} business="scope" user="test" lang="uz" shop="Shop" analytics canEdit updated={()=>{}} notify={()=>{}} scan={{product:()=>window.calls.push('product'),invoice:()=>window.calls.push('invoice')}}/>);
- `},define:{'import.meta.env':'{"VITE_SMART_AI_104":"1"}','process.env.NODE_ENV':'"production"'},jsx:'automatic',bundle:true,write:false});
+ `},define:{'import.meta.env':live?'{"VITE_TVX_TOOLS":"1"}':'{"VITE_SMART_AI_104":"1"}','process.env.NODE_ENV':'"production"'},jsx:'automatic',bundle:true,write:false});
  const browser=await chromium.launch({executablePath:process.env.TOVARIX_CHROMIUM});
  t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:320,height:700}});
@@ -48,7 +49,43 @@ test('AI tools route only entitled requests, preserve plan locks and query the c
    await page.locator('[data-tool='+mode+']').click();
    await page.locator('textarea').press('Enter');
    await page.getByText('Received').waitFor();
-   assert.deepEqual(await page.evaluate(()=>window.calls.at(-1)),['tovarix-ai','scope',mode]);
+   assert.deepEqual(await page.evaluate(()=>window.calls.at(-1)),[live?'tovarix-smart-tools':'tovarix-ai','scope',mode]);
   }
  }
+});
+
+test('CONTROL requires confirmation, shows only saved tools and rejects stale edits',async t=>{
+ const bundle=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`
+ import {createRoot} from 'react-dom/client';
+ import {AIPlans} from './src/SmartAI';
+ const tools=['forecast','advisor','product','invoice'];
+ window.changes=[];
+ const client={functions:{invoke:async(name,{body})=>{
+   if(name!=='tovarix-smart-tools'||body.action!=='control')throw Error();
+   if(body.change)window.changes.push(body.change);
+   if(window.changes.length>1)return {error:{context:{status:409}}};
+   return {data:{plans:[{plan:'PREMIUM',limit:300,revision:String(window.changes.length),options:tools,features:body.change?.features??tools}],stats:[]}};
+ }}};
+ createRoot(document.body).render(<main className="control-workspace"><AIPlans client={client} lang="ru"/></main>);
+ `},define:{'import.meta.env':'{"VITE_TVX_TOOLS":"1"}','process.env.NODE_ENV':'"production"'},jsx:'automatic',bundle:true,write:false});
+ const browser=await chromium.launch({executablePath:process.env.TOVARIX_CHROMIUM});
+ t.after(()=>browser.close());
+ const p=await browser.newPage({viewport:{width:320,height:700}});
+ p.setDefaultTimeout(5000);
+ await p.setContent('<!doctype html><body></body>');
+ await p.addScriptTag({content:bundle.outputFiles[0].text});
+ await p.locator('summary').click();
+ await p.locator('[value=invoice]').uncheck();
+ const save=p.getByText('Сохранить',{exact:true});
+ await save.click();
+ await p.getByText('Назад').click();
+ assert.deepEqual(await p.evaluate(()=>window.changes),[]);
+ await save.click();
+ await p.locator('dialog button').last().click();
+ await p.getByText(/Сохранено/).waitFor();
+ assert.deepEqual(await p.evaluate(()=>window.changes),[{plan:'PREMIUM',revision:'0',features:['forecast','advisor','product']}]);
+ await save.click();
+ await p.locator('dialog button').last().click();
+ await p.getByText(/Настройки изменились/).waitFor();
+ assert.equal(await p.locator('[role=status]').count(),0);
 });

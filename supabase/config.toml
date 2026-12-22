@@ -14,3 +14,7 @@ verify_jwt = false
 
 [functions.control-shop-invite]
 verify_jwt = false
+
+[functions.tovarix-smart-tools]
+# Authenticated inside the function via getClaims and a live session check.
+verify_jwt = false

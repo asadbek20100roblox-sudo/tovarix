@@ -3,7 +3,7 @@ import {ScanLine} from 'lucide-react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import type {Language} from './labels';
 import {attachment} from './ai-image';
-import {modeNames,allowance,type Access} from './SmartAI';
+import {modeNames,getSmartAccess,liveTools,allowance,type Access} from './SmartAI';
 import {milli,unitName,units} from './units';
 import {saleTotal} from './commerce';
 import {validCode,detectedFormat} from './barcode-lookup';
@@ -31,7 +31,7 @@ export function ScanReview({autoOpen,client,business,products,lang,onProduct,onI
  useEffect(()=>{
   if(!client||!business)return;
   let active=true;
-  void client.rpc('smart_ai_access',{p_business:business}).then(r=>{if(active&&!r.error)set(r.data)});
+  void getSmartAccess(client,business).then(r=>{if(active&&!r.error)set(r.data)});
   return ()=>{active=false};
  },[client,business]);
  if(!sample&&!product&&!rows.length&&(!access?.enabled||!access.features?.includes(kind)))return autoOpen?<p role="status">{t[15]} · PRO+</p>:null;
@@ -47,7 +47,7 @@ export function ScanReview({autoOpen,client,business,products,lang,onProduct,onI
    }
    if(!client||!business||!file)return;
    const image=await attachment(file);
-   const result=await client.functions.invoke('tovarix-ai',{body:{business,feature:kind,requestId:crypto.randomUUID(),language:lang,question:modeNames[lang][kind],image}});
+   const result=await client.functions.invoke(liveTools?'tovarix-smart-tools':'tovarix-ai',{body:{business,feature:kind,requestId:crypto.randomUUID(),language:lang,question:modeNames[lang][kind],image}});
    if(result.error){
     const code=result.error.context?.status;
     notice(t[code===429?14:code===422?10:15]);return;
@@ -61,7 +61,8 @@ export function ScanReview({autoOpen,client,business,products,lang,onProduct,onI
    pick(undefined);
   }catch{notice(t[10])}
   finally{
-   if(client&&business)void client.rpc('smart_ai_access',{p_business:business}).then(r=>{if(!r.error)set(r.data)});
+   if(client&&business)void getSmartAccess(client,business).then(r=>{if(!r.error)set(r.data)});
+   if(liveTools)window.dispatchEvent(new Event('tvx-ai-refresh'));
    sending.current=false;lock(false);
   }
  }

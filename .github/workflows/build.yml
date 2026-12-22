@@ -35,6 +35,11 @@ jobs:
         with:
           deno-version: v2.x
       - run: deno check supabase/functions/*/index.ts supabase/functions/_shared/retail105.ts
+      - run: |
+          node -e "const db=new (require('pg').Client)({connectionString:process.env.TOVARIX_TEST_POSTGRES});db.connect().then(()=>db.query('create database tools_test')).then(()=>db.end())"
+          TOVARIX_TEST_POSTGRES="${TOVARIX_TEST_POSTGRES%/*}/tools_test" node tests/integration/live-tools.mjs
+        env:
+          TOVARIX_TEST_POSTGRES: postgresql://postgres:integration-only@127.0.0.1:5432/postgres
       - run: npm run test:postgres
         env:
           TOVARIX_TEST_POSTGRES: postgresql://postgres:integration-only@127.0.0.1:5432/postgres

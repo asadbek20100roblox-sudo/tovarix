@@ -34,6 +34,7 @@ export function AITools({lang,quota,plan,current,busy,choose,scan,client,busines
   if(mode==='assistant'&&!smartAI)return '';
   if(effective&&min!=='FREE'&&!(min==='PRO'?['PRO','PREMIUM']:['STANDARD','PLUS','PRO','PREMIUM']).includes(effective))return min+'+';
   if(!smartAI)return t[0]+' · '+min+'+';
+  if(mode!=='assistant'&&quota?.unavailable)return {ru:'Сервис недоступен',uz:'Xizmat mavjud emas',en:'Service unavailable'}[lang];
   if(!quota?.enabled||!quota.features?.includes(mode))return t[1]+' · '+min+'+';
   if((mode==='product'||mode==='invoice')&&!scan?.[mode])return t[7];
   return '';

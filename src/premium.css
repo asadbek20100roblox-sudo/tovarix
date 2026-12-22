@@ -151,3 +151,8 @@
 .control-record .term-editor{width:100%;min-width:0;grid-column:1/-1;flex-basis:100%}
 .control-content .term-editor form label{width:100%}
 .term-editor button[type=submit]:enabled{background:#2254d3;color:#fff;border-color:transparent}
+
+.ai-plan-control details {padding: .65rem .85rem; margin-block: .5rem; border: 1px solid color-mix(in srgb,currentColor 14%,transparent); border-radius: 14px}
+.ai-plan-control summary {cursor:pointer; font-weight:600; padding-block:.35rem}
+.ai-plan-control form label:has([type=checkbox]) {display:flex; align-items:center; gap:.75rem; min-height:44px}
+.ai-plan-control form input[type=checkbox] {width:21px;height:21px;accent-color:#2465df}

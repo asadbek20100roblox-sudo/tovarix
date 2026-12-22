@@ -1,5 +1,5 @@
 import {AITools} from './AITools';
-import {smartAI,allowance,prompts,type Access} from './SmartAI';
+import {smartAI,getSmartAccess,liveTools,allowance,prompts,type Access} from './SmartAI';
 import {attachment} from './ai-image';
 import { demoCount } from './demo-products';
 import { DemoProducts } from './DemoProducts';
@@ -65,7 +65,7 @@ type AiEvent = { delta?: string; done?: { answer: string; id: string; chart: Poi
 
 export function AIChat({ client, business, user, lang,shop,canEdit,updated,notify,scan,plan,analytics }: {scan?:Partial<Record<"product"|"invoice",()=>void>>;plan?:string;analytics?:boolean;notify:(text:string)=>void;shop:string;canEdit:boolean;updated:()=>void; client: SupabaseClient; business: string; user: string; lang: Language }) {
   const t = copy[lang];
-  const maxQuestion=smartAI||import.meta.env.VITE_AI_COMPLETION==='1'?16000:2000;
+  const maxQuestion=(smartAI&&!liveTools)||import.meta.env.VITE_AI_COMPLETION==='1'?16000:2000;
   const storageKey='tvx.ai.chat.'+business+'.'+user;
   const attempt=useRef<{id:string;prompt:string;file?:File;scope:string}|null>(null);
   const errors:Record<string,string>={
@@ -94,7 +94,8 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
   const [mode,setMode]=useState<'assistant'|'forecast'|'advisor'>('assistant');
   const modes=(['assistant','forecast','advisor'] as const).filter(m=>quota?.features?.includes(m));
   const current=modes.includes(mode)?mode:modes[0];
-  const allowPhoto=!smartAI||(quota?.features?.includes('product')&&quota?.features?.includes('invoice'));
+  const advanced=liveTools&&!!current&&current!=='assistant';
+  const allowPhoto=!smartAI||(liveTools?current==='assistant':(quota?.features?.includes('product')&&quota?.features?.includes('invoice')));
 
   useEffect(()=>{
     notify(quota?.enabled===false?message.disabled:quota?.remaining===0?limitMessage:'');
@@ -127,7 +128,7 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
   const refresh = useCallback(async () => {
     const [list, remaining] = await Promise.all([
       client.rpc('ai_conversations',{ p_business: business, p_action: 'list' }),
-      smartAI?client.rpc('smart_ai_access',{p_business:business}):client.rpc('ai_remaining',{ p_business: business }),
+      smartAI?getSmartAccess(client,business):client.rpc('ai_remaining',{ p_business: business }),
     ]);
     setDenied(remaining.error?.code==='42501');
     if (remaining.error?.code==='42501') { setQuota(undefined); return; }
@@ -164,6 +165,13 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
     }).catch(() => {if(active)setError(t.failure);}).finally(() => {if(active)setLoading(false);});
     return () => {active=false;generation.current?.abort();};
   }, [refresh,t.failure,load,storageKey]);
+  useEffect(()=>{
+    if(!liveTools)return;
+    const check=()=>{void refresh().catch(()=>undefined)};
+    window.addEventListener('focus',check);
+    window.addEventListener('tvx-ai-refresh',check);
+    return ()=>{window.removeEventListener('focus',check);window.removeEventListener('tvx-ai-refresh',check)};
+  },[refresh]);
   useEffect(()=>{
     if(loading)return;
     try {
@@ -210,6 +218,7 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
       setError({ru:'Максимум 16 000 символов. Разделите запрос.',uz:'Ko‘pi bilan 16 000 belgi. So‘rovni bo‘ling.',en:'Maximum 16,000 characters. Split the request.'}[lang].replace(/16[ ,]000/,String(maxQuestion)));
       return;
     }
+    if (liveTools&&mode!==current){setError(message.forbidden);return;}
     if (loading || !question.trim() || generation.current || blocked || !quota || !period) return;
     const count=demoCount(question);
     if(count!==null&&extendedRetail){
@@ -238,18 +247,21 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
         id = created.data.id as string;
         setSelected(id); setLegacy(false); setMessages([]);
       }
-      const image = file ? await attachment(file) : undefined;
+      const image = file && allowPhoto ? await attachment(file) : undefined;
       request.signal.throwIfAborted();
       const scope=JSON.stringify([business,user,id,current,period,lang]);
       if(!attempt.current||attempt.current.prompt!==prompt||attempt.current.file!==file||attempt.current.scope!==scope)
         attempt.current={id:crypto.randomUUID(),prompt,file,scope};
-      const response = await client.functions.invoke<Response>('tovarix-ai',{
+      const response = await client.functions.invoke<Response>(advanced?'tovarix-smart-tools':'tovarix-ai',{
         headers: { Authorization: 'Bearer '+session.data.session.access_token },
-        body: { requestId:attempt.current.id,...(smartAI?{feature:current}:{}),business, question: prompt, image, conversation: id, language: lang, stream: true, ...(extendedRetail&&(!smartAI||current==='assistant') ? {period} : {}) }, signal: request.signal,
+        body: { requestId:attempt.current.id,...(smartAI&&(!liveTools||advanced)?{feature:current}:{}),business, question: prompt, image, conversation: id, language: lang, stream: true, ...(extendedRetail&&(!smartAI||current==='assistant') ? {period} : {}) }, signal: request.signal,
       });
       if (response.error || !response.data?.body) {
         const status = (response.error?.context as Response | undefined)?.status;
         failure = status===401 ? message.auth : status===403 ? message.forbidden : status===429 ? message.quota : message.retry;
+        if(advanced&&status&&[403,422,429,502,503].includes(status))attempt.current=null;
+        if(advanced&&status===422)failure={ru:'Для прогноза нужны продажи минимум в 7 разных днях за последние 30 дней.',uz:'Prognoz uchun oxirgi 30 kunda kamida 7 turli kunda savdo kerak.',en:'Forecast needs sales on at least 7 distinct days in the last 30 days.'}[lang];
+        if(advanced&&status===502)failure=errors.provider_error;
         if(status===409)failure=errors.duplicate;
         if(status===503){
           const code=(await (response.error?.context as Response).json().catch(()=>null))?.error;
@@ -339,15 +351,15 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
         {selected && <><button type="button" className="icon-button" disabled={controlsDisabled} onClick={() => void changeChat('rename')} aria-label={t.rename}><Pencil size={17}/></button>
         <button type="button" className="icon-button" disabled={controlsDisabled} onClick={() => void changeChat('delete')} aria-label={t.remove}><Trash2 size={17}/></button></>}
       </div>
-      {blocked ? <p className="ai-quota" role="status">{blocked}</p> : quota && <small className="ai-quota">{smartAI?allowance(lang,quota):t.remaining+' · '+quota.remaining}</small>}
+      {blocked ? <p className="ai-quota" role="status">{blocked}</p> : quota && <small className="ai-quota">{smartAI&&quota.limit!=null?allowance(lang,quota):t.remaining+' · '+quota.remaining}</small>}
       {(!quota || blocked) && !loading && online && !denied &&
         <button type="button" onClick={()=>void refresh().then(()=>setError('')).catch(()=>setError(message.retry))}>{message.check}</button>}
     </header>
     <AITools {...{lang,plan,quota,current,scan,client,business,analytics}} busy={controlsDisabled} choose={m=>{
-      if((current??'assistant')===m&&m==='assistant'){
+      if(mode===m&&m==='assistant'){
         document.querySelector<HTMLTextAreaElement>('.ai-compose textarea')?.focus();return;
       }
-      setMode(m);setPreset('week');setQuestion(m==='assistant'?'':prompts[lang][m]);setError('');
+      setFile(undefined);setMode(m);setPreset('week');setQuestion(m==='assistant'?'':prompts[lang][m]);setError('');
     }}/>
     {extendedRetail && (!smartAI||current==='assistant') && <div className="controls">
       <label>{periodText[0]} <select value={preset} disabled={busy} onChange={e => setPreset(e.target.value as typeof preset)}>
@@ -411,7 +423,7 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
     {demo!==null&&canEdit&&<DemoProducts key={business+':'+demo} {...{client,business,shop,lang,updated}} initial={demo} close={()=>setDemo(null)}/>}
     <div ref={tail}/>
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
-    {error&&maxQuestion===2000&&<small>{{uz:'Qayta yuborishdan oldin tarix va limitni tekshiring. Server so‘rovni hisoblagan bo‘lishi mumkin.',ru:'Перед повтором проверьте историю и остаток запросов. Сервер мог уже учесть попытку.',en:'Check your history and remaining requests before retrying. The server may have counted the attempt.'}[lang]}</small>}
+    {error&&!advanced&&maxQuestion===2000&&<small>{{uz:'Qayta yuborishdan oldin tarix va limitni tekshiring. Server so‘rovni hisoblagan bo‘lishi mumkin.',ru:'Перед повтором проверьте историю и остаток запросов. Сервер мог уже учесть попытку.',en:'Check your history and remaining requests before retrying. The server may have counted the attempt.'}[lang]}</small>}
     <form className="ai-compose" onSubmit={event=>void submit(event)}>
       {error&&question.length<=maxQuestion&&question.trim()&&!busy&&<button type="submit" disabled={loading||!quota||Boolean(blocked)||!period}>{{uz:'Qayta yuborish',ru:'Отправить повторно',en:'Retry'}[lang]}</button>}
       <textarea aria-label={t.input} placeholder={t.input} value={question} onChange={event=>setQuestion(event.target.value)} rows={2} disabled={controlsDisabled} enterKeyHint="send" onKeyDown={event=>{
