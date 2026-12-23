@@ -20,6 +20,7 @@ unset VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY VITE_TOVARIX_AUTH_REDIRECT
 npm run build
 npm run build:control
 node --test tests/integration/pwa.mjs
+node --test tests/integration/client-palette.mjs
 node --test tests/integration/notices.mjs
 node --test tests/integration/smart103.mjs
 node --test tests/integration/smart104.mjs

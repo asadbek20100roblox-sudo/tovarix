@@ -2,9 +2,10 @@ import {useEffect,useState,type ReactNode} from 'react';
 import {ArrowLeft,Bell,Building2,ChevronRight,Cloud,Languages,LogOut,Palette,Printer,Ruler,ShieldCheck,Sparkles,Tag,UserRound,Wallet,Send,Info} from 'lucide-react';
 import {languageNames,type Language} from './labels';
 import {units} from './units';
+import {PalettePicker,type PaletteControls} from './ClientPalette';
 import './retail.css';
 
-export type Preferences={dark:boolean;theme:(v:boolean)=>void;language:(v:Language)=>void;logout?:()=>void;email?:string;phone?:string};
+export type Preferences={dark:boolean;theme:(v:boolean)=>void;language:(v:Language)=>void;logout?:()=>void;email?:string;phone?:string}&Partial<PaletteControls>;
 const text={
  uz:['Mening profilim','Mening biznesim','Tashqi ko‘rinish','Til','Bildirishnomalar','Balans va obuna','Xavfsizlik','Sinxronlash','TOVARIX AI','O‘lchov birliklari','Kassa va uskunalar','Telegram hisobotlari','Shtrix-kod va narxnomalar','Ilova haqida','Hisobdan chiqish','Orqaga','Yorug‘','Qorong‘i','Tizim','Animatsiyani kamaytirish','Yuborilmagan operatsiyalar bor. Chiqasizmi?','Navbat','Do‘kon turi'],
  ru:['Мой профиль','Мой бизнес','Оформление','Язык','Уведомления','Баланс и подписка','Безопасность','Синхронизация','TOVARIX AI','Единицы измерения','Касса и оборудование','Отчёты Telegram','Штрихкоды и ценники','О приложении','Выйти','Назад','Светлая','Тёмная','Системная','Меньше анимации','Есть неотправленные операции. Выйти?','Очередь','Тип магазина'],
@@ -45,7 +46,7 @@ export function SettingsHub({lang,prefs,profile,shop,role,plan,children,unsynced
  }
  const cards:Record<number,ReactNode>={
   0:<p>{[profile,prefs.email,prefs.phone].filter((v,i,a)=>v&&a.indexOf(v)===i).join(' · ')}</p>,
-  2:<><div className="controls">{[16,17,18].map(i=><button key={i} aria-pressed={system?i===18:i===(prefs.dark?17:16)} onClick={()=>theme(i)}>{t[i]}</button>)}</div>
+  2:<>{prefs.palette&&prefs.choosePalette&&<PalettePicker lang={lang} palette={prefs.palette} choosePalette={v=>{follow(false);prefs.choosePalette?.(v)}}/>}<div className="controls">{[16,17,18].map(i=><button key={i} aria-pressed={system?i===18:i===(prefs.dark?17:16)} onClick={()=>theme(i)}>{t[i]}</button>)}</div>
   <label><input type="checkbox" checked={reduce} onChange={e=>{const v=e.target.checked;motion(v);document.documentElement.classList.toggle('tv-reduce',v);try{localStorage.setItem('tovarix.reduce',v?'1':'0')}catch{/* optional */}}}/>{t[19]}</label></>,
   3:<select aria-label="Language" value={lang} onChange={e=>prefs.language(e.target.value as Language)}>{Object.entries(languageNames).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>,
   5:children,

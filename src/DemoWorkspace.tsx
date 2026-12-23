@@ -10,6 +10,7 @@ import {tashkentDate} from './report-period';
 import {PublicPresentation,signupUrl} from './PublicPresentation';
 import {unitName,units,milli,searchKey} from './units';
 import {SettingsHub,useAppearance} from './SettingsHub';
+import {useClientPalette} from './ClientPalette';
 import {stockNotice} from './NoticeCenter';
 import { CartJump } from './CartJump';
 import { Suspense, useEffect, useRef, useState } from 'react';
@@ -81,6 +82,7 @@ export function DemoWorkspace({ standalone = false,Studio }: {
   });
   const [dark, setDark] = useState(() => readPreference('tovarix.theme') === 'dark');
   useAppearance(setDark);
+  const paletteControls=useClientPalette(dark,setDark);
   const [query, setQuery] = useState('');
   const cartPanel = useRef<HTMLElement>(null);
   const [printer,setup]=useState(()=>options('demo'));
@@ -168,7 +170,7 @@ export function DemoWorkspace({ standalone = false,Studio }: {
 
   function renderPage(tab:number, pageVisible:boolean) {
     return <>
-    {(tab === 0 || tab === 11 || tab === 15) && <Dashboard lang={lang} days={period} setDays={setPeriod} storeName={words[0]} money={money} go={change} data={{
+    {(tab === 0 || tab === 11 || tab === 15) && <Dashboard lang={lang} days={period} setDays={setPeriod} storeName={words[0]} money={money} go={change} profile="Aziza" paletteControls={paletteControls} shortcuts={{scan:()=>{change(1);requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('form.demo-scan input')?.focus())},product:()=>{change(2);requestAnimationFrame(()=>{const entry=Array.from(document.querySelectorAll<HTMLDetailsElement>('details.demo-add')).find(el=>el.getClientRects().length);if(entry){entry.open=true;entry.querySelector('input')?.focus()}})},customer:()=>change(6),ai:()=>change(9)}} data={{
       revenue: sales.reduce((sum, s) => sum + s.total, 0),
       profit: sales.reduce((sum, s) => sum + s.total - s.cost, 0), count: sales.length,
       inventoryValue: state.products.reduce((sum, p) => sum + p.cost * p.stock, 0),
@@ -248,7 +250,7 @@ export function DemoWorkspace({ standalone = false,Studio }: {
         <details><summary>{t[23]}<ChevronRight size={16} /></summary><p>{t[24]}</p></details>
       </article>)}</div>
     </div>}
-    {tab===5&&pageVisible&&<SettingsHub sections={{10:<PrinterSetup scope="demo" lang={lang} value={printer} update={setup}/>,11:preview}} lang={lang} prefs={{dark,theme:setDark,language:setLang}} shop={words[0]} profile="Aziza" role={t[19]} actions={{4:()=>window.dispatchEvent(new Event('tv-notice-settings'))}}>
+    {tab===5&&pageVisible&&<SettingsHub sections={{10:<PrinterSetup scope="demo" lang={lang} value={printer} update={setup}/>,11:preview}} lang={lang} prefs={{dark,theme:setDark,language:setLang,...paletteControls}} shop={words[0]} profile="Aziza" role={t[19]} actions={{4:()=>window.dispatchEvent(new Event('tv-notice-settings'))}}>
       {!standalone && <a className="download-link" href="/downloads/TOVARIX.html" download><Download size={17} />{t[26]}</a>}
       <PlanCarousel lang={lang}/>
     </SettingsHub>}
@@ -308,7 +310,7 @@ export function DemoWorkspace({ standalone = false,Studio }: {
     {[7,13].includes(tab) && <div className="page-enter"><h1>{pages[tab]}</h1><p className="empty-state">{t[24]}</p></div>}
     </>;
   }
-  return <main className={'workspace demo-workspace ' + (dark ? 'dark' : 'light')}>
+  return <main className={'workspace demo-workspace ' + (dark ? 'dark' : 'light')} data-palette={paletteControls.palette}>
     <AppNavigation labels={!!Studio} quick={[1,2,3,10,12,15]} scan={()=>{change(1);requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('form.demo-scan input')?.focus())}} desktop account="demo" pages={pages} tab={tab} go={change} lang={lang} online={false} profile="Aziza" role={t[19]} noticeScope="demo" access={id=>[7,13].includes(id)?'hidden':'open'} alerts={[...expiryNotices(lots,lang,()=>change(3)),...critical.map(p=>stockNotice(lang,p,()=>{change(3);setQuery(p.name)}))]} />
     <div className="demo-banner"><CircleAlert size={16} /><strong>{t[0]}</strong><span>{t[1]} · {words[11]}</span></div>
     {!standalone&&tab===0&&<><PublicPresentation demo={()=>change(1)}/><div className="demo-actions"><button className="primary-button" onClick={()=>change(1)}>{words[3]}</button><a href={signupUrl}>{t[34]}</a></div></>}

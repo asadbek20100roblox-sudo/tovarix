@@ -356,3 +356,38 @@ dialog.trial-welcome{position:fixed;inset:0;margin:auto;isolation:isolate;width:
 .signup-legal{display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center;font-size:14px}
 .signup-legal a{min-height:44px;display:inline-flex;align-items:center}
 .signup-legal p{flex-basis:100%;margin:0;background:var(--blue-soft);color:var(--blue-text);border-radius:12px;padding:10px 12px}
+
+/* Retail Organic — device-local color selection, no change to access or sales. */
+@media screen {
+main.workspace[data-palette] {--organic-primary:#216c52;--organic-surface:#dce9d8;--organic-ink:#205c46;--primary:var(--organic-primary);--blue-soft:var(--organic-surface);--blue-text:var(--organic-ink);--accent:linear-gradient(116deg,var(--organic-primary),var(--organic-primary));--radius-card:20px;--bg:#f6f5ee;--card:#fffdf8;--surface:#edf0e6;--text:#213e35;--muted:#54695e;--border:#dde3d6}
+main.workspace[data-palette=blue]{--organic-primary:#285ce1;--organic-surface:#dce7ff;--organic-ink:#214ba9;--bg:#f0f4fa;--surface:#eaf0f8;--card:#fff;--text:#192d49;--muted:#53657f;--border:#dbe3ef}
+main.workspace[data-palette=red]{--organic-primary:#a9363f;--organic-surface:#f6dddf;--organic-ink:#8e2c34;--bg:#fbf3f1;--surface:#f9e8e5;--card:#fffdfc;--text:#422a2a;--muted:#795e5e;--border:#edddda}
+main.workspace[data-palette=gray],main.workspace[data-palette=black]{--organic-primary:#576371;--organic-surface:#e1e5e9;--organic-ink:#495565;--bg:#f2f3f4;--surface:#eceef0;--card:#fff;--text:#222c36;--muted:#55606a;--border:#e0e3e6}
+main.workspace.dark[data-palette]{--bg:#151917;--card:#202824;--surface:#2a3530;--text:#f2f7f2;--muted:#b1c0b6;--border:#35433a;--organic-surface:#314a3a;--organic-ink:#b7e4c5}
+main.workspace.dark[data-palette=blue]{--bg:#111925;--card:#19263a;--surface:#26354a;--border:#35485f;--organic-surface:#2a4067;--organic-ink:#b3ccff}
+main.workspace.dark[data-palette=red]{--bg:#21191a;--card:#302526;--surface:#403033;--border:#594246;--organic-surface:#573638;--organic-ink:#f5bfc0}
+main.workspace.dark[data-palette=gray],main.workspace.dark[data-palette=black]{--bg:#131516;--card:#1c2022;--surface:#293032;--text:#f7f7f4;--muted:#b1b9b8;--border:#343b3c;--organic-primary:#505e64;--organic-surface:#384347;--organic-ink:#e0e8e7}
+main.workspace[data-palette] :is(.primary-button,.quick-add):enabled:hover{background:color-mix(in srgb,var(--primary) 85%,#000)}
+main.workspace[data-palette] .bar-track>span{background:color-mix(in srgb,var(--primary) 55%,var(--card))}main.workspace[data-palette] .bar-track>span.last{background:var(--primary)}
+main.workspace[data-palette] .bottom-navigation [aria-current=page]{color:var(--blue-text)}
+main.workspace[data-palette] .nav-selection{background:var(--blue-soft)}
+.client-palette-picker{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px 12px;margin:10px 0 14px;background:var(--card);border:1px solid var(--border);border-radius:16px}
+.client-palette-label{display:flex;align-items:center;gap:8px;color:var(--blue-text)}.client-palette-label strong{color:var(--text);font-size:13px}.client-palette-label small{font-size:12px}
+.client-palette-swatches{display:flex;flex-wrap:wrap;gap:5px}
+.client-palette-swatches .client-palette-swatch{width:42px;height:42px;min-height:42px;flex:0 0 42px;padding:0;border:3px solid var(--card);border-radius:50%;background:var(--swatch);color:#fff;box-shadow:0 0 0 1px var(--border);transition:transform .12s var(--curve-out)}
+.client-palette-swatches .client-palette-swatch[aria-pressed=true]{box-shadow:0 0 0 2px var(--blue-text)}
+.client-palette-swatches .client-palette-swatch:hover{background:var(--swatch)}
+.retail-organic-sale{display:flex;align-items:center;justify-content:space-between;text-align:left;width:100%;border:0;border-radius:24px;padding:20px;background:var(--primary);color:white;gap:12px;min-height:132px;box-shadow:var(--shadow)}
+.retail-organic-sale:hover{background:color-mix(in srgb,var(--primary) 90%,#000);color:white}.retail-organic-sale-copy{display:grid;gap:6px;min-width:0}.retail-organic-sale-copy strong{font-size:clamp(23px,5vw,30px);letter-spacing:-.04em;line-height:1.12}.retail-organic-sale-copy span{font-size:13px;color:#fff}.retail-organic-shift{font-weight:650}.retail-organic-sale-icon{display:grid;place-items:center;background:var(--blue-soft);color:var(--blue-text);border-radius:20px;min-width:60px;height:60px}
+.retail-organic-shortcuts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(90px,100%),1fr));gap:9px;margin:12px 0}
+.retail-organic-shortcuts button{min-width:0;min-height:82px;display:flex;align-items:flex-start;justify-content:center;flex-direction:column;text-align:left;padding:10px;background:var(--card);border:1px solid var(--border);border-radius:16px;white-space:normal;overflow-wrap:anywhere;text-wrap:balance}
+.retail-organic-shortcuts button>span,.retail-organic-ai>span{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:var(--blue-soft);color:var(--blue-text)}
+.retail-organic-title{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:20px 0 8px}
+.retail-organic-ai{display:flex;width:100%;justify-content:flex-start;min-height:64px;background:var(--blue-soft);color:var(--blue-text);border:0;border-radius:18px;margin:12px 0;padding:12px}
+.retail-organic-ai>span{background:var(--card)}
+main.workspace[data-palette] .dashboard .metric-card:first-child{background:var(--card);color:var(--text);border:1px solid var(--border);box-shadow:var(--shadow)}
+main.workspace[data-palette] .dashboard .metric-card:first-child :is(.metric-label,small){color:var(--muted)}main.workspace[data-palette] .dashboard .metric-card:first-child strong{color:var(--text)}main.workspace[data-palette] .dashboard .metric-card:first-child .metric-icon{background:var(--blue-soft);color:var(--blue-text)}
+@media(max-width:600px){.dashboard .page-heading{margin-bottom:10px}.dashboard .dashboard-actions{width:auto}.dashboard .dashboard-actions select{min-height:38px}.client-palette-picker{padding:10px;gap:8px}.client-palette-swatches{gap:5px}.client-palette-swatches .client-palette-swatch{width:40px;height:40px;min-height:40px;flex-basis:40px}.dashboard .metric-card:first-child strong{font-size:28px}}
+@media(prefers-reduced-motion:reduce){.client-palette-picker *,.retail-organic-sale,.retail-organic-shortcuts button,.retail-organic-ai{transition:none!important;animation:none!important}}
+html.tv-reduce :is(.client-palette-picker *,.retail-organic-sale,.retail-organic-shortcuts button,.retail-organic-ai){transition:none!important;animation:none!important}
+}
