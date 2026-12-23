@@ -1,6 +1,7 @@
 import { Counter } from './Counter';
-import { ShoppingBag, Activity, ArrowDownLeft, ArrowUpRight, Boxes, CircleAlert, Clock3, Landmark, ReceiptText, Wallet } from 'lucide-react';
+import { ShoppingBag, Activity, ArrowDownLeft, ArrowUpRight, Boxes, CircleAlert, Clock3, Landmark, ReceiptText, Wallet, ScanLine, Plus, Users, Sparkles } from 'lucide-react';
 import type { Language } from './labels';
+import {PalettePicker,type PaletteControls} from './ClientPalette';
 
 export const dashboardCopy = {
   uz: ['Savdo ko‘rsatkichlari', 'Tushum', 'Yalpi foyda', 'Savdolar', 'Ombor qiymati', 'Savdo dinamikasi', 'So‘nggi operatsiyalar', 'Bugun', '7 kun', '30 kun', 'Kritik qoldiq', 'Kassa smenasi', 'Ochiq', 'Yopiq', 'Kassadagi boshlang‘ich naqd', 'Xarajatlar', 'Hali operatsiyalar yo‘q', 'Sotuv', 'Filial', 'Davr', 'Sotuvlar ro‘yxati', 'Omborni ochish', 'Tanlangan davr', 'Joriy qoldiq', 'Qaytarilgan'],
@@ -18,13 +19,16 @@ export type DashboardData = {
   recent: { id: string; date: string; total: number; title: string; returned?: boolean }[];
 };
 
-export function Dashboard({ data, lang, days, setDays, storeName, money, go, canSell = true, canReview = true, limited = false }: {
+export function Dashboard({ data, lang, days, setDays, storeName, money, go, canSell = true, canReview = true, limited = false, profile, paletteControls, shortcuts }: {
   data: DashboardData; lang: Language; days: number; setDays: (days: number) => void; storeName: string;
-  money: (value: number) => string; go: (page: number) => void; limited?: boolean; canSell?: boolean; canReview?: boolean;
+  money: (value: number) => string; go: (page: number) => void; limited?: boolean; canSell?: boolean; canReview?: boolean; profile?:string;paletteControls?:PaletteControls;shortcuts?:Partial<Record<'scan'|'product'|'customer'|'ai',()=>void>>;
 }) {
   const t = dashboardCopy[lang];
   const greeting = { uz: 'Assalomu alaykum', ru: 'Здравствуйте', en: 'Welcome' }[lang];
   const newSale = { uz: 'Yangi savdo', ru: 'Новая продажа', en: 'New sale' }[lang];
+  const shortLabels={uz:['Skaner','Tovar qo‘shish','Mijozlar','TOVARIX AI','Sotishni boshlash','Bugungi natija'],ru:['Сканер','Добавить товар','Клиенты','TOVARIX AI','Начать продажу','Результаты'],en:['Scanner','Add product','Customers','TOVARIX AI','Start selling','Results']}[lang];
+  const firstName=profile&&!profile.includes('@')?profile.trim().split(/\s+/)[0]:undefined;
+  const actions=[{id:'scan',label:shortLabels[0],icon:ScanLine},{id:'product',label:shortLabels[1],icon:Plus},{id:'customer',label:shortLabels[2],icon:Users}] as const;
   const scale = Math.max(1, ...data.days.map(day => day.value));
   const countFormat = new Intl.NumberFormat(lang).format;
   const metrics = [
@@ -36,17 +40,24 @@ export function Dashboard({ data, lang, days, setDays, storeName, money, go, can
     { icon: Boxes, label: t[4], value: data.inventoryValue, tone: 'amber', note: t[23] },
   ];
   return <div className="dashboard page-enter">
-    <div className="page-heading"><div><p className="section-caption">{greeting} · <strong className="branch-caption">{storeName}</strong></p><h1>{t[0]}</h1></div>
-      <div className="dashboard-actions">{canSell && <button className="primary-button" onClick={() => go(1)}><ShoppingBag size={17}/>{newSale}</button>}
-      <label className="period-filter"><Clock3 size={16} /><select aria-label={t[19]} value={days} onChange={e => setDays(Number(e.target.value))}>
+    <div className="page-heading"><div><p className="section-caption">{greeting}{firstName ? ', '+firstName : ''} · <strong className="branch-caption">{storeName}</strong></p><h1>{t[0]}</h1></div>
+      <div className="dashboard-actions"><label className="period-filter"><Clock3 size={16} /><select aria-label={t[19]} value={days} onChange={e => setDays(Number(e.target.value))}>
         <option value={1}>{t[7]}</option><option value={7}>{t[8]}</option><option value={30}>{t[9]}</option>
       </select></label></div>
     </div>
+    {paletteControls&&<PalettePicker lang={lang} {...paletteControls}/>}
+    {canSell&&<button type="button" className="retail-organic-sale" aria-label={newSale} onClick={()=>go(1)}>
+      <span className="retail-organic-sale-copy"><span className="retail-organic-shift">{t[11]} · {data.openingCash===null?t[13]:t[12]}</span><strong>{newSale}</strong><span>{shortLabels[4]}</span></span>
+      <span className="retail-organic-sale-icon"><ShoppingBag size={30}/></span>
+    </button>}
+    {shortcuts&&actions.some(a=>shortcuts[a.id])&&<div className="retail-organic-shortcuts">{actions.map(({id,label,icon:Icon})=>shortcuts[id]&&<button type="button" key={id} onClick={shortcuts[id]}><span><Icon size={20}/></span>{label}</button>)}</div>}
+    <div className="retail-organic-title"><h2>{shortLabels[5]}</h2></div>
     {limited && <small className="data-note">{lang === 'ru' ? 'По последним 250 доступным продажам филиала' : lang === 'uz' ? 'Filialning oxirgi 250 ta mavjud savdosi' : 'Based on the latest 250 visible sales for this branch'}</small>}
     <div className="metrics-grid">{metrics.map(({ icon: Icon, label, value, tone, note, format }) => <article className="metric-card" key={label}>
       <span className={'metric-icon ' + tone}><Icon size={19} /></span><span className="metric-label">{label}</span>
       <strong>{value===null?'—':<Counter amount={value} format={format??money}/>}</strong><small>{note === t[22] ? (days === 1 ? t[7] : days === 7 ? t[8] : t[9]) : note}</small>
     </article>)}</div>
+    {shortcuts?.ai&&<button type="button" className="retail-organic-ai" onClick={shortcuts.ai}><span><Sparkles size={22}/></span><strong>{shortLabels[3]}</strong></button>}
     <div className="dashboard-columns">
       <section className="dash-panel sales-chart">
         <div className="panel-heading"><div><span className="panel-icon blue"><Activity size={17} /></span><h2>{t[5]}</h2></div><span className="chart-key"><i />{data.days.length === 7 ? t[8] : t[9]}</span></div>
