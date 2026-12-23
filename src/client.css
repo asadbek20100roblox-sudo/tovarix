@@ -374,9 +374,6 @@ main.workspace[data-palette] .nav-selection{background:var(--blue-soft)}
 .client-palette-picker{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px 12px;margin:10px 0 14px;background:var(--card);border:1px solid var(--border);border-radius:16px}
 .client-palette-label{display:flex;align-items:center;gap:8px;color:var(--blue-text)}.client-palette-label strong{color:var(--text);font-size:13px}.client-palette-label small{font-size:12px}
 .client-palette-swatches{display:flex;flex-wrap:wrap;gap:5px}
-.client-palette-swatches .client-palette-swatch{width:42px;height:42px;min-height:42px;flex:0 0 42px;padding:0;border:3px solid var(--card);border-radius:50%;background:var(--swatch);color:#fff;box-shadow:0 0 0 1px var(--border);transition:transform .12s var(--curve-out)}
-.client-palette-swatches .client-palette-swatch[aria-pressed=true]{box-shadow:0 0 0 2px var(--blue-text)}
-.client-palette-swatches .client-palette-swatch:hover{background:var(--swatch)}
 .retail-organic-sale{display:flex;align-items:center;justify-content:space-between;text-align:left;width:100%;border:0;border-radius:24px;padding:20px;background:var(--primary);color:white;gap:12px;min-height:132px;box-shadow:var(--shadow)}
 .retail-organic-sale:hover{background:color-mix(in srgb,var(--primary) 90%,#000);color:white}.retail-organic-sale-copy{display:grid;gap:6px;min-width:0}.retail-organic-sale-copy strong{font-size:clamp(23px,5vw,30px);letter-spacing:-.04em;line-height:1.12}.retail-organic-sale-copy span{font-size:13px;color:#fff}.retail-organic-shift{font-weight:650}.retail-organic-sale-icon{display:grid;place-items:center;background:var(--blue-soft);color:var(--blue-text);border-radius:20px;min-width:60px;height:60px}
 .retail-organic-shortcuts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(90px,100%),1fr));gap:9px;margin:12px 0}
@@ -387,7 +384,7 @@ main.workspace[data-palette] .nav-selection{background:var(--blue-soft)}
 .retail-organic-ai>span{background:var(--card)}
 main.workspace[data-palette] .dashboard .metric-card:first-child{background:var(--card);color:var(--text);border:1px solid var(--border);box-shadow:var(--shadow)}
 main.workspace[data-palette] .dashboard .metric-card:first-child :is(.metric-label,small){color:var(--muted)}main.workspace[data-palette] .dashboard .metric-card:first-child strong{color:var(--text)}main.workspace[data-palette] .dashboard .metric-card:first-child .metric-icon{background:var(--blue-soft);color:var(--blue-text)}
-@media(max-width:600px){.dashboard .page-heading{margin-bottom:10px}.dashboard .dashboard-actions{width:auto}.dashboard .dashboard-actions select{min-height:38px}.client-palette-picker{padding:10px;gap:8px}.client-palette-swatches{gap:5px}.client-palette-swatches .client-palette-swatch{width:40px;height:40px;min-height:40px;flex-basis:40px}.dashboard .metric-card:first-child strong{font-size:28px}}
+@media(max-width:600px){.dashboard .page-heading{margin-bottom:10px}.dashboard .dashboard-actions{width:auto}.dashboard .dashboard-actions select{min-height:38px}.client-palette-picker{padding:10px;gap:8px}.client-palette-swatches{gap:5px}.dashboard .metric-card:first-child strong{font-size:28px}}
 @media(prefers-reduced-motion:reduce){.client-palette-picker *,.retail-organic-sale,.retail-organic-shortcuts button,.retail-organic-ai{transition:none!important;animation:none!important}}
 html.tv-reduce :is(.client-palette-picker *,.retail-organic-sale,.retail-organic-shortcuts button,.retail-organic-ai){transition:none!important;animation:none!important}
 }
@@ -412,7 +409,7 @@ main.workspace[data-palette] .bottom-navigation{background:var(--card)}
 main.workspace[data-palette] .settings-hub .retail-page .controls button{font-size:15px;min-height:48px}
 .appearance-mode-controls{margin:8px 0 12px}
 .appearance-mode-controls button{flex:1 1 100px}
-main.workspace[data-palette] .appearance-motion-control{padding:8px;border:1px solid var(--border);border-radius:12px;cursor:pointer;min-height:48px}
+main.workspace[data-palette] .settings-hub .retail-page>.appearance-motion-control{padding:8px;border:1px solid var(--border);border-radius:12px;cursor:pointer;min-height:52px}
 main.workspace[data-palette] .appearance-motion-control input[type=checkbox]{width:24px;height:24px;min-height:24px;flex:none}
 main.workspace[data-palette] .settings-hub .retail-page>label{min-height:44px;font-size:15px}
 main.workspace:has(.ai-chat){scroll-padding-top:80px}
@@ -423,9 +420,10 @@ main.workspace[data-palette] .menu-drawer :is(button,input,select,textarea,summa
 .client-palette-label strong{font-size:16px}.client-palette-label small{font-size:14px}
 .client-palette-description{font-size:14px;color:var(--muted);line-height:1.5}
 .client-palette-swatches{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(115px,100%),1fr));gap:8px}
-.client-palette-swatches .client-palette-swatch{width:100%;height:auto;min-height:48px;display:flex;justify-content:flex-start;align-items:center;gap:8px;padding:8px;border:1px solid var(--border);border-radius:12px;background:var(--card);color:var(--text);box-shadow:none;font-size:15px}
-.client-palette-swatches .client-palette-swatch:hover{background:var(--surface)}
-.client-palette-swatches .client-palette-swatch[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--blue-text);background:var(--blue-soft);color:var(--blue-text)}
+main.workspace[data-palette] .client-palette-picker .client-palette-swatches .client-palette-swatch{width:100%;height:auto;min-height:52px;min-block-size:52px;flex-basis:auto;display:flex;justify-content:flex-start;align-items:center;gap:8px;padding:8px;border:1px solid var(--border);border-radius:12px;background:var(--card);color:var(--text);box-shadow:none;font-size:15px}
+main.workspace[data-palette] .client-palette-picker .client-palette-swatches .client-palette-swatch:hover{background:var(--surface)}
+main.workspace[data-palette] .client-palette-picker .client-palette-swatches .client-palette-swatch:active:not(:disabled){transform:none}
+main.workspace[data-palette] .client-palette-picker .client-palette-swatches .client-palette-swatch[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--blue-text);background:var(--blue-soft);color:var(--blue-text)}
 .client-palette-color{display:grid;place-items:center;width:28px;height:28px;flex:none;border-radius:50%;background:var(--swatch);color:white}
 .ai-chat{gap:12px;padding:clamp(10px,3vw,20px);overflow:visible}
 .ai-chat .ai-brand{min-width:0;gap:8px}.ai-chat .ai-brand>svg{flex:none}.ai-chat .ai-brand small,.ai-chat .ai-quota{font-size:14px}
