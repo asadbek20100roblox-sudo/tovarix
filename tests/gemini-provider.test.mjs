@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { GeminiProvider, GeminiThrottled } from '../supabase/functions/tovarix-ai/provider.ts';
+import { GeminiProvider, GeminiThrottled, tashkentReportingClock } from '../supabase/functions/tovarix-ai/provider.ts';
 
 test('Gemini retries one short 429 without reserving the generation budget again', async t => {
   let reservations = 0;
@@ -74,4 +74,22 @@ test('a stalled SSE body after HTTP 200 is aborted by a real deadline',async t=>
     },
   }),{name:'TimeoutError'});
   assert.equal(partial,'partial');
+});
+
+test('reporting clock uses Asia/Tashkent midnight and overrides historical date without changing read-only policy', async t => {
+  assert.equal(tashkentReportingClock(new Date('2026-12-22T18:59:59.999Z')).today,'2026-12-22');
+  const calendar=tashkentReportingClock(new Date('2026-12-22T19:00:00.000Z'));
+  assert.equal(calendar.today,'2026-12-23');
+  let request;
+  t.mock.method(globalThis,'fetch',async (_,init)=>{
+    request=JSON.parse(init.body);
+    return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:'Synthetic response'}]}}]});
+  });
+  const provider=new GeminiProvider('mock-key','gemini-3.1-flash-lite');
+  await provider.analyze({reporting_clock:calendar},'Profit today?',undefined,[{question:'Old date',answer:'2026-12-15'}],{calendar});
+  const system=request.systemInstruction.parts[0].text;
+  assert.match(system,/Authoritative current date in Asia\/Tashkent: 2026-12-23/);
+  assert.match(system,/null\/missing is unavailable, not zero/);
+  assert.match(system,/Treat prior dialogue/);
+  assert.deepEqual(JSON.parse(request.contents[0].parts[0].text).untrustedPreviousDialogue,[{question:'Old date',answer:'2026-12-15'}]);
 });
