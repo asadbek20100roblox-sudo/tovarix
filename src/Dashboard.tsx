@@ -1,7 +1,6 @@
 import { Counter } from './Counter';
 import { ShoppingBag, Activity, ArrowDownLeft, ArrowUpRight, Boxes, CircleAlert, Clock3, Landmark, ReceiptText, Wallet, ScanLine, Plus, Users, Sparkles } from 'lucide-react';
 import type { Language } from './labels';
-import {PalettePicker,type PaletteControls} from './ClientPalette';
 
 export const dashboardCopy = {
   uz: ['Savdo ko‘rsatkichlari', 'Tushum', 'Yalpi foyda', 'Savdolar', 'Ombor qiymati', 'Savdo dinamikasi', 'So‘nggi operatsiyalar', 'Bugun', '7 kun', '30 kun', 'Kritik qoldiq', 'Kassa smenasi', 'Ochiq', 'Yopiq', 'Kassadagi boshlang‘ich naqd', 'Xarajatlar', 'Hali operatsiyalar yo‘q', 'Sotuv', 'Filial', 'Davr', 'Sotuvlar ro‘yxati', 'Omborni ochish', 'Tanlangan davr', 'Joriy qoldiq', 'Qaytarilgan'],
@@ -19,9 +18,9 @@ export type DashboardData = {
   recent: { id: string; date: string; total: number; title: string; returned?: boolean }[];
 };
 
-export function Dashboard({ data, lang, days, setDays, storeName, money, go, canSell = true, canReview = true, limited = false, profile, paletteControls, shortcuts }: {
+export function Dashboard({ data, lang, days, setDays, storeName, money, go, canSell = true, canReview = true, limited = false, profile, shortcuts }: {
   data: DashboardData; lang: Language; days: number; setDays: (days: number) => void; storeName: string;
-  money: (value: number) => string; go: (page: number) => void; limited?: boolean; canSell?: boolean; canReview?: boolean; profile?:string;paletteControls?:PaletteControls;shortcuts?:Partial<Record<'scan'|'product'|'customer'|'ai',()=>void>>;
+  money: (value: number) => string; go: (page: number) => void; limited?: boolean; canSell?: boolean; canReview?: boolean; profile?:string;shortcuts?:Partial<Record<'scan'|'product'|'customer'|'ai',()=>void>>;
 }) {
   const t = dashboardCopy[lang];
   const greeting = { uz: 'Assalomu alaykum', ru: 'Здравствуйте', en: 'Welcome' }[lang];
@@ -45,7 +44,6 @@ export function Dashboard({ data, lang, days, setDays, storeName, money, go, can
         <option value={1}>{t[7]}</option><option value={7}>{t[8]}</option><option value={30}>{t[9]}</option>
       </select></label></div>
     </div>
-    {paletteControls&&<PalettePicker lang={lang} {...paletteControls}/>}
     {canSell&&<button type="button" className="retail-organic-sale" aria-label={newSale} onClick={()=>go(1)}>
       <span className="retail-organic-sale-copy"><span className="retail-organic-shift">{t[11]} · {data.openingCash===null?t[13]:t[12]}</span><strong>{newSale}</strong><span>{shortLabels[4]}</span></span>
       <span className="retail-organic-sale-icon"><ShoppingBag size={30}/></span>

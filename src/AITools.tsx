@@ -8,9 +8,9 @@ type ChatMode='assistant'|'forecast'|'advisor';
 type Scanner='product'|'invoice';
 const tools=[['assistant','FREE',Sparkles],['forecast','STANDARD',ChartNoAxesCombined],['advisor','STANDARD',BarChart3],['product','PRO',ScanBarcode],['invoice','PRO',FileScan]] as const;
 const copy={
- uz:['Server yangilanishi kerak','Ruxsat yo‘q','Oxirgi 7 kun · UZS','Tushum','Foyda','Xarajatlar','Hisobot mavjud emas','Avval qoralamani tekshiring','Oldingi 7 kun','AI vositalari'],
- ru:['Требуется обновление сервера','Нет доступа','Последние 7 дней · UZS','Выручка','Прибыль','Расходы','Отчёт недоступен','Проверьте текущий черновик','Предыдущие 7 дней','Инструменты AI'],
- en:['Server update required','No access','Last 7 days · UZS','Revenue','Profit','Expenses','Report unavailable','Check your open draft','Previous 7 days','AI tools']
+ uz:['Server yangilanishi kerak','Ruxsat yo‘q','Oxirgi 7 kun · UZS','Tushum','Foyda','Xarajatlar','Hisobot mavjud emas','Avval qoralamani tekshiring','Oldingi 7 kun','AI vositalari','Qo‘shimcha vositalar','Bu vositalar server yangilanganidan keyin ishlaydi. Tarifni almashtirishning o‘zi yetarli emas.','Kerakli tarif'],
+ ru:['Требуется обновление сервера','Нет доступа','Последние 7 дней · UZS','Выручка','Прибыль','Расходы','Отчёт недоступен','Проверьте текущий черновик','Предыдущие 7 дней','Инструменты AI','Дополнительные инструменты','Эти инструменты требуют обновления сервера. Смена тарифа сама по себе не поможет.','Необходимый тариф'],
+ en:['Server update required','No access','Last 7 days · UZS','Revenue','Profit','Expenses','Report unavailable','Check your open draft','Previous 7 days','AI tools','More tools','These tools need a server update. Changing your plan alone will not enable them.','Required plan']
 };
 export function AITools({lang,quota,plan,current,busy,choose,scan,client,business,analytics}:{
  lang:Language;quota?:Access;plan?:string;current?:ChatMode;busy:boolean;choose:(mode:ChatMode)=>void;
@@ -32,20 +32,25 @@ export function AITools({lang,quota,plan,current,busy,choose,scan,client,busines
  }
  function reason(mode:Mode,min:string){
   if(mode==='assistant'&&!smartAI)return '';
-  if(effective&&min!=='FREE'&&!(min==='PRO'?['PRO','PREMIUM']:['STANDARD','PLUS','PRO','PREMIUM']).includes(effective))return min+'+';
-  if(!smartAI)return t[0]+' · '+min+'+';
-  if(!quota?.enabled||!quota.features?.includes(mode))return t[1]+' · '+min+'+';
+  if(effective&&min!=='FREE'&&!(min==='PRO'?['PRO','PREMIUM']:['STANDARD','PLUS','PRO','PREMIUM']).includes(effective))return t[12]+': '+min+'+';
+  if(!smartAI)return t[0];
+  if(!quota?.enabled||!quota.features?.includes(mode))return t[1];
   if((mode==='product'||mode==='invoice')&&!scan?.[mode])return t[7];
   return '';
  }
- return <section aria-label={t[9]}>
- <div className="ai-tool-grid">{tools.map(([mode,min,Icon])=>{
+ const renderTool=([mode,min,Icon]:typeof tools[number])=>{
   const why=reason(mode,min);
   return <button key={mode} type="button" data-tool={mode} disabled={!!why||busy}
    aria-pressed={mode==='product'||mode==='invoice'?undefined:(smartAI?current:'assistant')===mode}
    onClick={()=>mode==='product'||mode==='invoice'?scan?.[mode]?.():choose(mode)}>
-   <Icon size={18}/><span>{modeNames[lang][mode]}{why&&<small><LockKeyhole size={12}/> {why}</small>}</span></button>
- })}</div>
+   <Icon size={18}/><span>{modeNames[lang][mode]}{why&&<small><LockKeyhole size={14}/> {why}</small>}</span></button>
+ };
+ return <section className="ai-tools" aria-label={t[9]}>
+ <div className="ai-tool-grid ai-assistant-tool">{renderTool(tools[0])}</div>
+ <details className="ai-more-tools"><summary>{t[10]}</summary>
+ <div className="ai-tool-grid">{tools.slice(1).map(renderTool)}</div>
+ {!smartAI&&<p className="ai-tool-explanation">{t[11]}</p>}
+ </details>
  {analytics&&<details className="ai-report" onToggle={e=>{if(e.currentTarget.open)void report();else set(undefined)}}>
  <summary>{t[2]}</summary>
  {loading?<progress/>:data?.length?<table><thead><tr><th>UZS</th><th>{t[2]}</th><th>{t[8]}</th></tr></thead>

@@ -348,6 +348,7 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
         document.querySelector<HTMLTextAreaElement>('.ai-compose textarea')?.focus();return;
       }
       setMode(m);setPreset('week');setQuestion(m==='assistant'?'':prompts[lang][m]);setError('');
+      requestAnimationFrame(()=>document.querySelector<HTMLTextAreaElement>('.ai-compose textarea')?.focus());
     }}/>
     {extendedRetail && (!smartAI||current==='assistant') && <div className="controls">
       <label>{periodText[0]} <select value={preset} disabled={busy} onChange={e => setPreset(e.target.value as typeof preset)}>
@@ -379,6 +380,7 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
             setPreset('custom'); setFrom(today.slice(0,8)+'01'); setThrough(today);
           }
           if(modes.includes("assistant"))setMode("assistant");setQuestion(prompt);
+          requestAnimationFrame(()=>document.querySelector<HTMLTextAreaElement>('.ai-compose textarea')?.focus());
         }}>{prompt}</button>)}</div>
     </div>}
     {messages.map(turn=><div className="ai-turn" key={turn.id}>
@@ -412,8 +414,8 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
     <div ref={tail}/>
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
     {error&&maxQuestion===2000&&<small>{{uz:'Qayta yuborishdan oldin tarix va limitni tekshiring. Server so‘rovni hisoblagan bo‘lishi mumkin.',ru:'Перед повтором проверьте историю и остаток запросов. Сервер мог уже учесть попытку.',en:'Check your history and remaining requests before retrying. The server may have counted the attempt.'}[lang]}</small>}
-    <form className="ai-compose" onSubmit={event=>void submit(event)}>
-      {error&&question.length<=maxQuestion&&question.trim()&&!busy&&<button type="submit" disabled={loading||!quota||Boolean(blocked)||!period}>{{uz:'Qayta yuborish',ru:'Отправить повторно',en:'Retry'}[lang]}</button>}
+    <form className="ai-compose" aria-label={t.input} onSubmit={event=>void submit(event)}>
+      {error&&question.length<=maxQuestion&&question.trim()&&!busy&&<button className="ai-retry" type="submit" disabled={loading||!quota||Boolean(blocked)||!period}>{{uz:'Qayta yuborish',ru:'Отправить повторно',en:'Retry'}[lang]}</button>}
       <textarea aria-label={t.input} placeholder={t.input} value={question} onChange={event=>setQuestion(event.target.value)} rows={2} disabled={controlsDisabled} enterKeyHint="send" onKeyDown={event=>{
         if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing) {
           event.preventDefault();

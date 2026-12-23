@@ -31,9 +31,14 @@ test('AI tools route only entitled requests, preserve plan locks and query the c
  await page.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><body></body>'}));
  for(const [plan,count] of [['FREE',1],['START',1],['STANDARD',3],['PLUS',3],['PRO',5],['PREMIUM',5]]){
   await page.goto('http://127.0.0.1/?'+plan);
+  await page.addStyleTag({path:'src/style.css'});
   await page.addStyleTag({path:'src/retail.css'});
+  await page.addStyleTag({path:'src/client.css'});
   await page.addScriptTag({content:bundle.outputFiles[0].text});
   await page.locator('[data-tool=assistant]:enabled').waitFor();
+  assert.equal(await page.locator('.ai-more-tools').evaluate(el=>el.open),false);
+  assert.equal(await page.locator('.ai-compose').evaluate(el=>getComputedStyle(el).position),'static');
+  await page.locator('.ai-more-tools summary').click();
   assert.equal(await page.locator('[data-tool]:enabled').count(),count);
   if(count<5)assert.match(await page.locator('[data-tool=invoice]').innerText(),/PRO/);
   if(count===1)assert.match(await page.locator('[data-tool=forecast]').innerText(),/STANDARD/);
@@ -50,5 +55,40 @@ test('AI tools route only entitled requests, preserve plan locks and query the c
    await page.getByText('Received').waitFor();
    assert.deepEqual(await page.evaluate(()=>window.calls.at(-1)),['tovarix-ai','scope',mode]);
   }
+ }
+});
+
+test('closed production AI features remain locked and explanations translate for each language',async t=>{
+ const bundle=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`
+ import {createRoot} from 'react-dom/client';
+ import {AITools} from './src/AITools';
+ const lang=location.search.slice(1);
+ window.calls=[];
+ createRoot(document.body).render(<main className="workspace" data-palette="green"><section className="ai-chat">
+  <AITools lang={lang} plan="PREMIUM" quota={{plan:'PREMIUM',enabled:true,features:['assistant','forecast','advisor','product','invoice']}} busy={false} current="assistant" choose={m=>window.calls.push(m)} scan={{product:()=>window.calls.push('product'),invoice:()=>window.calls.push('invoice')}} client={{rpc:()=>{window.calls.push('rpc')}}} business="synthetic" />
+  <div className="ai-welcome"><button>Sample prompt</button></div><form className="ai-compose"><textarea aria-label="Sample question"/><div className="controls"><button>Send</button></div></form></section><nav className="bottom-navigation"><button>Home</button></nav></main>);
+ `},define:{'import.meta.env':'{"VITE_SMART_AI_104":"0"}','process.env.NODE_ENV':'"production"'},jsx:'automatic',bundle:true,write:false});
+ const browser=await chromium.launch({executablePath:process.env.TOVARIX_CHROMIUM||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:320,height:700}});
+ await page.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><body></body>'}));
+ for(const [lang,explanation] of [['uz','Tarifni almashtirishning o‘zi yetarli emas'],['ru','Смена тарифа сама по себе не поможет'],['en','Changing your plan alone will not enable them']]){
+  await page.goto('http://127.0.0.1/?'+lang);
+  for(const path of ['src/style.css','src/retail.css','src/client.css'])await page.addStyleTag({path});
+  await page.addScriptTag({content:bundle.outputFiles[0].text});
+  await page.locator('.ai-more-tools summary').click();
+  assert.equal(await page.locator('[data-tool]:enabled').count(),1);
+  assert.equal(await page.locator('[data-tool]:disabled').count(),4);
+  assert.ok((await page.locator('.ai-tool-explanation').innerText()).includes(explanation));
+  for(const width of [320,360,390,430]){
+   await page.setViewportSize({width,height:700});
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   const [welcome,compose]=await Promise.all([page.locator('.ai-welcome').boundingBox(),page.locator('.ai-compose').boundingBox()]);
+   assert.ok(compose.y>=welcome.y+welcome.height,'composer must not cover welcome');
+   await page.locator('.ai-compose textarea').scrollIntoViewIfNeeded();
+   await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+   const [input,nav]=await Promise.all([page.locator('.ai-compose').boundingBox(),page.locator('.bottom-navigation').boundingBox()]);
+   assert.ok(input.y+input.height<=nav.y,'composer must be reachable above navigation');
+  }
+  assert.deepEqual(await page.evaluate(()=>window.calls),[]);
  }
 });

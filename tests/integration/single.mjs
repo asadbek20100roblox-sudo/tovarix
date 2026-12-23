@@ -35,8 +35,18 @@ test('HTML opens offline from file with no adjacent assets', { timeout: 90000 },
     const nav = page.locator('.bottom-navigation');
     await capture('dashboard');
     const colorChoices=[['Yashil','green'],['Ko‘k','blue'],['Qizil','red'],['Kulrang','gray'],['Qora','black']];
-    for(const [name,id] of colorChoices){
-      await page.locator('.dashboard .client-palette-picker').getByRole('button',{name,exact:true}).click();
+
+ async function choosePalette(name){
+   assert.equal(await page.locator('.dashboard .client-palette-picker').count(),0);
+   await page.locator('.menu-button').click();
+   await page.locator('.menu-drawer .navigation-settings').click();
+   await page.locator('[data-setting="2"]').click();
+   await page.locator('.client-palette-picker').getByRole('button',{name,exact:true}).click();
+   await page.locator('.bottom-navigation button').first().click();
+   await page.getByRole('heading',{name:'Savdo ko‘rsatkichlari'}).waitFor();
+ }
+ for(const [name,id] of colorChoices){
+      await choosePalette(name);
       await page.locator('main[data-palette="'+id+'"]').waitFor();
       assert.equal(await page.locator('main').evaluate(el=>el.classList.contains('dark')),id==='black');
       await page.reload();
@@ -47,7 +57,7 @@ test('HTML opens offline from file with no adjacent assets', { timeout: 90000 },
       }
       await page.setViewportSize({width:390,height:844});
     }
-    await page.locator('.dashboard .client-palette-picker').getByRole('button',{name:'Yashil',exact:true}).click();
+    await choosePalette('Yashil');
     await page.getByRole('button',{name:'Yangi savdo',exact:true}).click();
     await page.locator('.cart-panel').waitFor();
     await nav.getByRole('button', { name: 'Kassa', exact: true }).click();
