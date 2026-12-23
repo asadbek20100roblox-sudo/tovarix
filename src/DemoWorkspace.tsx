@@ -170,7 +170,7 @@ export function DemoWorkspace({ standalone = false,Studio }: {
 
   function renderPage(tab:number, pageVisible:boolean) {
     return <>
-    {(tab === 0 || tab === 11 || tab === 15) && <Dashboard lang={lang} days={period} setDays={setPeriod} storeName={words[0]} money={money} go={change} profile="Aziza" paletteControls={paletteControls} shortcuts={{scan:()=>{change(1);requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('form.demo-scan input')?.focus())},product:()=>{change(2);requestAnimationFrame(()=>{const entry=Array.from(document.querySelectorAll<HTMLDetailsElement>('details.demo-add')).find(el=>el.getClientRects().length);if(entry){entry.open=true;entry.querySelector('input')?.focus()}})},customer:()=>change(6),ai:()=>change(9)}} data={{
+    {(tab === 0 || tab === 11 || tab === 15) && <Dashboard lang={lang} days={period} setDays={setPeriod} storeName={words[0]} money={money} go={change} profile="Aziza" shortcuts={{scan:()=>{change(1);requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('form.demo-scan input')?.focus())},product:()=>{change(2);requestAnimationFrame(()=>{const entry=Array.from(document.querySelectorAll<HTMLDetailsElement>('details.demo-add')).find(el=>el.getClientRects().length);if(entry){entry.open=true;entry.querySelector('input')?.focus()}})},customer:()=>change(6),ai:()=>change(9)}} data={{
       revenue: sales.reduce((sum, s) => sum + s.total, 0),
       profit: sales.reduce((sum, s) => sum + s.total - s.cost, 0), count: sales.length,
       inventoryValue: state.products.reduce((sum, p) => sum + p.cost * p.stock, 0),

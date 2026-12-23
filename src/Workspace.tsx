@@ -1172,7 +1172,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
       draft={extendedRetail&&finance.cost&&access(10)==='open'&&features?.purchases?lines=>{suggest(lines);change(10)}:undefined}/>}
     {tab===0&&owner&&extendedRetail&&<OnboardingProgress {...{client,business,store,revision,lang}} go={change}/>}
     {tab === 0 && <Dashboard lang={lang} days={period} setDays={setPeriod} storeName={branchName} money={money} go={change}
-      canSell={access(1) === 'open'} canReview={access(14) === 'open'} limited={true} profile={profile} paletteControls={prefs.palette&&prefs.choosePalette?{palette:prefs.palette,choosePalette:prefs.choosePalette}:undefined}
+      canSell={access(1) === 'open'} canReview={access(14) === 'open'} limited={true} profile={profile}
       shortcuts={{scan:access(1)==='open'?()=>{change(1);setScanning(true)}:undefined,product:canEdit?()=>{change(2);requestAnimationFrame(()=>Array.from(document.querySelectorAll<HTMLInputElement>('.create-product input')).find(el=>el.getClientRects().length)?.focus())}:undefined,customer:access(6)==='open'?()=>change(6):undefined,ai:access(9)==='open'?()=>change(9):undefined}} data={{
         revenue: periodSales.reduce((sum, s) => sum + s.total, 0),
         profit: finance.profit && periodSales.every(s => s.cost !== null && !s.partial_returns?.length)

@@ -11,6 +11,7 @@ const text={
  ru:['Мой профиль','Мой бизнес','Оформление','Язык','Уведомления','Баланс и подписка','Безопасность','Синхронизация','TOVARIX AI','Единицы измерения','Касса и оборудование','Отчёты Telegram','Штрихкоды и ценники','О приложении','Выйти','Назад','Светлая','Тёмная','Системная','Меньше анимации','Есть неотправленные операции. Выйти?','Очередь','Тип магазина'],
  en:['My profile','My business','Appearance','Language','Notifications','Balance and subscription','Security','Sync','TOVARIX AI','Units','Checkout and hardware','Telegram reports','Barcodes and labels','About','Sign out','Back','Light theme','Dark theme','System','Reduce motion','Unsynced operations remain. Sign out?','Queue','Shop type']
 };
+const appearanceMode={uz:'Ekran rejimi',ru:'Режим экрана',en:'Screen mode'};
 const icons=[UserRound,Building2,Palette,Languages,Bell,Wallet,ShieldCheck,Cloud,Sparkles,Ruler,Printer,Send,Tag,Info];
 
 export function useAppearance(setDark:(v:boolean)=>void){
@@ -46,8 +47,8 @@ export function SettingsHub({lang,prefs,profile,shop,role,plan,children,unsynced
  }
  const cards:Record<number,ReactNode>={
   0:<p>{[profile,prefs.email,prefs.phone].filter((v,i,a)=>v&&a.indexOf(v)===i).join(' · ')}</p>,
-  2:<>{prefs.palette&&prefs.choosePalette&&<PalettePicker lang={lang} palette={prefs.palette} choosePalette={v=>{follow(false);prefs.choosePalette?.(v)}}/>}<div className="controls">{[16,17,18].map(i=><button key={i} aria-pressed={system?i===18:i===(prefs.dark?17:16)} onClick={()=>theme(i)}>{t[i]}</button>)}</div>
-  <label><input type="checkbox" checked={reduce} onChange={e=>{const v=e.target.checked;motion(v);document.documentElement.classList.toggle('tv-reduce',v);try{localStorage.setItem('tovarix.reduce',v?'1':'0')}catch{/* optional */}}}/>{t[19]}</label></>,
+  2:<>{prefs.palette&&prefs.choosePalette&&<PalettePicker lang={lang} palette={prefs.palette} choosePalette={v=>{follow(false);prefs.choosePalette?.(v)}}/>}<h3>{appearanceMode[lang]}</h3><div className="controls appearance-mode-controls" role="group" aria-label={appearanceMode[lang]}>{[16,17,18].map(i=><button key={i} aria-pressed={system?i===18:i===(prefs.dark?17:16)} onClick={()=>theme(i)}>{t[i]}</button>)}</div>
+  <label className="appearance-motion-control"><input type="checkbox" checked={reduce} onChange={e=>{const v=e.target.checked;motion(v);document.documentElement.classList.toggle('tv-reduce',v);try{localStorage.setItem('tovarix.reduce',v?'1':'0')}catch{/* optional */}}}/>{t[19]}</label></>,
   3:<select aria-label="Language" value={lang} onChange={e=>prefs.language(e.target.value as Language)}>{Object.entries(languageNames).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>,
   5:children,
   9:<div className="unit-list">{units.map(u=><span key={u.id}>{u.id} · {u.digits?'0.001':'1'}</span>)}</div>,...sections

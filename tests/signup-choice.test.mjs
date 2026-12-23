@@ -9,6 +9,15 @@ for(const premium of [false,true])test('first store PREMIUM opt-in '+premium, as
  const id=crypto.randomUUID();
  const create=async(choice,key=id)=>(await db.query("select public.onboard_with_choice($1,'Store','Main','grocery','','piece','POS',$2) id",[key,choice])).rows[0].id;
  const available=async()=>(await db.query("select public.signup_trial_available() ok")).rows[0].ok;
+ await assert.rejects(db.query('select * from commerce_private.declined_trial_context'), /permission denied/i);
+ await assert.rejects(db.query('insert into commerce_private.declined_trial_context(actor_id,tx) values(auth.uid(),pg_catalog.pg_current_xact_id())'), /permission denied/i);
+ await assert.rejects(create(false,null), /request required/);
+ const noGuard = async()=>{
+   await db.exec('reset role');
+   assert.equal(Number((await db.query('select count(*) as n from commerce_private.declined_trial_context')).rows[0].n),0);
+   await db.exec(login(1));
+ };
+ await noGuard();
  assert.equal(await available(),true);
  const first=await create(premium);
  assert.equal(await available(),false);
@@ -17,4 +26,5 @@ for(const premium of [false,true])test('first store PREMIUM opt-in '+premium, as
  const days=async b=>(await db.query("select extract(epoch from trial_until-trial_started_at)/86400 days from public.subscriptions where business_id=$1",[b])).rows[0].days;
  if(premium)assert.equal(Number(await days(first)),30);else assert.equal(await days(first),null);
  assert.equal(await days(await create(true,crypto.randomUUID())),null);
+ await noGuard();
 });
