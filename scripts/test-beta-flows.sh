@@ -31,6 +31,8 @@ node --test tests/integration/smart103.mjs
 node --test tests/integration/smart104.mjs
 node --test tests/integration/ai-chat.mjs tests/integration/ai-tools.mjs
 node --test tests/integration/retail105.mjs
+# Daily store flows: synthetic, branch-scoped and without real writes.
+node --test --test-concurrency=1 tests/integration/receipt-search-workspace.mjs tests/integration/replenishment-night.mjs tests/integration/purchase-workbench.mjs tests/integration/shift-cash-count.mjs
 node --test tests/integration/forecast104.mjs
 node --test tests/integration/smart-admin.mjs
 node --test tests/integration/paid-term.mjs

@@ -53,7 +53,10 @@ test('Retail demo import, pricing and printing',async t=>{
  const prices=tools.locator('details').last();
  await prices.locator('summary').click();
  const line=prices.locator('label').filter({hasText:'Retail105'});
- assert.match(await line.innerText(),/10800/);
+ // Localized display adds group separators; verify the exact before/after values
+ // in the browser's default Uzbek demo locale, not an unformatted substring.
+ const priceChange=await page.evaluate(()=>[12000,10800].map(n=>n.toLocaleString('uz')).join(' → ')+' UZS');
+ assert.ok((await line.innerText()).includes(priceChange));
  await line.locator('input').check();
  page.once("dialog",d=>d.dismiss());
  await prices.locator("button").last().click();
