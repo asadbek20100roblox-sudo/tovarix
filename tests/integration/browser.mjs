@@ -417,8 +417,10 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     await page.getByRole('button',{name:/Synthetic Buyer.*5,000/}).waitFor();
     await page.locator('.desktop-navigation').getByRole('button',{name:'Sales',exact:true}).click();
     await page.getByRole('dialog',{name:'Sales'}).getByRole('button',{name:'Sales',exact:true}).click();
-    await page.getByText('Credit sale return',{exact:true}).click();
-    const creditForm=page.locator('details').filter({has:page.getByText('Credit sale return',{exact:true})});
+    const creditForm=page.locator('.tvx-credit-return');
+    await creditForm.locator('summary').filter({hasText:/^Credit sale return$/}).waitFor();
+    await creditForm.locator('summary').click();
+    assert.equal(await creditForm.getByRole('combobox',{name:'Credit sale return',exact:true}).inputValue(),'full');
     await creditForm.getByRole('textbox',{name:'Reason',exact:true}).fill('Synthetic return');
     await creditForm.getByRole('button',{name:'Confirm',exact:true}).click();
     await creditForm.getByText('Server confirmed the return. Stock and debt have been updated.').waitFor();

@@ -71,7 +71,7 @@ test('closed production AI features remain locked and explanations translate for
  const browser=await chromium.launch({executablePath:process.env.TOVARIX_CHROMIUM||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:320,height:700}});
  await page.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><body></body>'}));
- for(const [lang,explanation] of [['uz','Tarifni almashtirishning o‘zi yetarli emas'],['ru','Смена тарифа сама по себе не поможет'],['en','Changing your plan alone will not enable them']]){
+ for(const [lang,explanation] of [['uz','Bu vositalar hozircha yoqilmagan. Tarifni almashtirishning o‘zi yetarli emas.'],['ru','Эти инструменты пока не включены. Смена тарифа сама по себе их не активирует.'],['en','These tools are not enabled yet. Changing your plan alone will not activate them.']]){
   await page.goto('http://127.0.0.1/?'+lang);
   for(const path of ['src/style.css','src/retail.css','src/client.css'])await page.addStyleTag({path});
   await page.addScriptTag({content:bundle.outputFiles[0].text});
