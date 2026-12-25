@@ -16,6 +16,7 @@ export type QueueEntry = {
   status: 'pending' | 'confirmed' | 'conflict';
   reason?: string;
   replacementId?: string;
+  receiptId?: string; // confirmed server sale ID, for read-only receipt recovery
 };
 
 function openQueue(): Promise<IDBDatabase> {

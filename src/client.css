@@ -1,3 +1,5 @@
+@import "./client-theme.css";
+
 /* Web, Android and the standalone demo share these tokens. */
 @media screen {
   main {
@@ -359,14 +361,6 @@ dialog.trial-welcome{position:fixed;inset:0;margin:auto;isolation:isolate;width:
 
 /* Retail Organic — device-local color selection, no change to access or sales. */
 @media screen {
-main.workspace[data-palette] {--organic-primary:#216c52;--organic-surface:#dce9d8;--organic-ink:#205c46;--primary:var(--organic-primary);--blue-soft:var(--organic-surface);--blue-text:var(--organic-ink);--accent:linear-gradient(116deg,var(--organic-primary),var(--organic-primary));--radius-card:20px;--bg:#f6f5ee;--card:#fffdf8;--surface:#edf0e6;--text:#213e35;--muted:#54695e;--border:#dde3d6}
-main.workspace[data-palette=blue]{--organic-primary:#285ce1;--organic-surface:#dce7ff;--organic-ink:#214ba9;--bg:#f0f4fa;--surface:#eaf0f8;--card:#fff;--text:#192d49;--muted:#53657f;--border:#dbe3ef}
-main.workspace[data-palette=red]{--organic-primary:#a9363f;--organic-surface:#f6dddf;--organic-ink:#8e2c34;--bg:#fbf3f1;--surface:#f9e8e5;--card:#fffdfc;--text:#422a2a;--muted:#795e5e;--border:#edddda}
-main.workspace[data-palette=gray],main.workspace[data-palette=black]{--organic-primary:#576371;--organic-surface:#e1e5e9;--organic-ink:#495565;--bg:#f2f3f4;--surface:#eceef0;--card:#fff;--text:#222c36;--muted:#55606a;--border:#e0e3e6}
-main.workspace.dark[data-palette]{--bg:#151917;--card:#202824;--surface:#2a3530;--text:#f2f7f2;--muted:#b1c0b6;--border:#35433a;--organic-surface:#314a3a;--organic-ink:#b7e4c5}
-main.workspace.dark[data-palette=blue]{--bg:#111925;--card:#19263a;--surface:#26354a;--border:#35485f;--organic-surface:#2a4067;--organic-ink:#b3ccff}
-main.workspace.dark[data-palette=red]{--bg:#21191a;--card:#302526;--surface:#403033;--border:#594246;--organic-surface:#573638;--organic-ink:#f5bfc0}
-main.workspace.dark[data-palette=gray],main.workspace.dark[data-palette=black]{--bg:#131516;--card:#1c2022;--surface:#293032;--text:#f7f7f4;--muted:#b1b9b8;--border:#343b3c;--organic-primary:#505e64;--organic-surface:#384347;--organic-ink:#e0e8e7}
 main.workspace[data-palette] :is(.primary-button,.quick-add):enabled:hover{background:color-mix(in srgb,var(--primary) 85%,#000)}
 main.workspace[data-palette] .bar-track>span{background:color-mix(in srgb,var(--primary) 55%,var(--card))}main.workspace[data-palette] .bar-track>span.last{background:var(--primary)}
 main.workspace[data-palette] .bottom-navigation [aria-current=page]{color:var(--blue-text)}
@@ -391,16 +385,6 @@ html.tv-reduce :is(.client-palette-picker *,.retail-organic-sale,.retail-organic
 
 /* Client readability: named appearance choices and a normal-flow AI composer. */
 @media screen {
-main.workspace[data-palette]{--border:#bdcbbd;--muted:#435b4b;font-size:16px}
-main.workspace[data-palette=blue]{--border:#bdcadc;--muted:#435670}
-main.workspace[data-palette=red]{--border:#ddc3c0;--muted:#644c4c}
-main.workspace[data-palette=gray],main.workspace[data-palette=black]{--border:#c0c7cd;--muted:#45505b}
-main.workspace.dark[data-palette]{--border:#63736a;--muted:#c5d0c8}
-main.workspace.dark[data-palette=blue]{--border:#687b96;--muted:#c5d2e5}
-main.workspace.dark[data-palette=red]{--border:#876d70;--muted:#e1c9c9}
-main.workspace.dark[data-palette=gray],main.workspace.dark[data-palette=black]{--border:#69747a;--muted:#c7d1d3}
-main.workspace[data-palette=black]:not(.dark){--organic-primary:#252b30;--organic-ink:#252b30;--organic-surface:#e5e8eb}
-main.workspace[data-palette=black].dark{--bg:#101214;--card:#171a1c;--surface:#25292c;--organic-primary:#505e64}
 main.workspace[data-palette] :is(.retail-links button,.settings-back,.ai-chat button,.retail-organic-shortcuts button){font-size:15px;min-height:48px}
 main.workspace[data-palette] .retail-links button{min-height:56px}
 main.workspace[data-palette] .bottom-navigation button{font-size:12px;min-height:52px;line-height:1.2}
@@ -415,7 +399,7 @@ main.workspace[data-palette] .settings-hub .retail-page>label{min-height:44px;fo
 main.workspace:has(.ai-chat){scroll-padding-top:80px}
 .ai-chat :is(button,input,select,textarea,summary){scroll-margin-top:80px;scroll-margin-bottom:100px}
 main.workspace[data-palette] :is(button,input,select,textarea,summary,a):focus-visible{outline:3px solid var(--blue-text);outline-offset:2px}
-main.workspace[data-palette] .menu-drawer :is(button,input,select,textarea,summary,a):focus-visible{outline:3px solid #9ecaff;outline-offset:-3px}
+main.workspace[data-palette] .menu-drawer :is(button,input,select,textarea,summary,a):focus-visible{outline:3px solid var(--tx-drawer-ink);outline-offset:-3px}
 .client-palette-picker{display:grid;gap:12px}
 .client-palette-label strong{font-size:16px}.client-palette-label small{font-size:14px}
 .client-palette-description{font-size:14px;color:var(--muted);line-height:1.5}
@@ -455,4 +439,47 @@ main.workspace[data-palette] .client-palette-picker .client-palette-swatches .cl
  .ai-chat .ai-compose .controls{grid-column:1}
  .ai-chat .ai-chat-header{gap:6px}
 }
+}
+
+/* Customers and Finance: keep actions in flow and give long names/UZS amounts real space. */
+@media screen {
+  .debt-screen .debt-heading {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;margin-bottom:12px}
+  .debt-heading h2 {margin:0}
+  .debt-screen .debt-options {align-items:end}
+  .debt-options label {display:grid;gap:5px;min-width:0;color:var(--text)}
+  .debt-heading button svg {flex:none}
+  .customer-actions {margin:12px 0;gap:10px}
+}
+@media screen and (max-width:600px) {
+  .workspace :is([data-screen="6"],[data-screen="12"],[data-screen="15"]) {min-inline-size:0;overflow-wrap:anywhere}
+  .workspace :is([data-screen="6"] .contact-entry,[data-screen="12"] .expense-entry,.customer-profile form) {display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+  .workspace :is([data-screen="6"] .contact-entry,[data-screen="12"] .expense-entry,.customer-profile form,.debt-form) :is(input,select,textarea,label,button) {width:100%;min-width:0;max-width:100%}
+  .workspace .customer-profile summary {min-height:44px;padding:12px 0;line-height:1.4;font-size:1rem}
+  .workspace .customer-balance {display:grid;gap:6px;justify-content:start}
+  .workspace .customer-balance strong {font-variant-numeric:tabular-nums}
+  .workspace .customer-actions {display:flex;flex-wrap:wrap;gap:10px}
+  .workspace .customer-actions > button {flex:1 1 auto;min-width:0;white-space:normal}
+  .workspace [data-screen="12"] > .controls {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:10px}
+  .workspace [data-screen="12"] > .controls :is(label,p) {grid-column:1 / -1}
+  .workspace [data-screen="12"] > .controls label {display:grid;gap:5px}
+  .workspace [data-screen="12"] > .controls :is(input,select,button) {width:100%;min-width:0}
+  .workspace [data-screen="12"] .grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:10px}
+  .workspace .debt-screen .debt-summary {grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:8px}
+  .workspace .debt-summary article {min-width:0;padding:10px 14px}
+  .workspace :is(.debt-hero,.debt-summary) strong {font-variant-numeric:tabular-nums}
+  .workspace .debt-screen .debt-person {grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto auto;gap:7px 10px;align-items:start;padding:14px;text-align:start}
+  .workspace .debt-person .avatar {grid-column:1;grid-row:1 / span 2}
+  .workspace .debt-person > svg {grid-column:3;grid-row:1 / span 2;align-self:center}
+  .workspace .debt-person :is(.debt-identity,.debt-value) {display:grid;grid-column:2;min-width:0;gap:3px;text-align:start;line-height:1.35}
+  .workspace .debt-person .debt-identity {grid-row:1}
+  .workspace .debt-person .debt-value {grid-row:2;font-variant-numeric:tabular-nums}
+  .workspace .debt-screen .debt-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:10px}
+  .workspace .debt-options > *, .workspace .debt-options label > :is(input,select) {width:100%;min-width:0}
+  .workspace .debt-filter button {min-height:44px;white-space:normal}
+  .workspace .debt-sheet .notice-title {align-items:start;gap:12px}
+  .workspace .debt-sheet .notice-title h2 {flex:1;min-width:0}
+  .workspace .debt-sheet .notice-title button {flex:none}
+  .workspace .debt-history li {grid-template-columns:auto minmax(0,1fr);gap:4px 8px}
+  .workspace .debt-history li > strong {grid-column:2;font-variant-numeric:tabular-nums}
+  .workspace :is(.debt-history li small,.debt-identity small,.debt-value small){line-height:1.4}
 }

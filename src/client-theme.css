@@ -1,0 +1,103 @@
+/* Retail Organic. These are the only palette tables: shell chrome, dialogs and
+   native controls read the same tokens. Status colors and printed paper stay independent. */
+@media screen {
+  html[data-tvx-palette] {
+    --tx-canvas:#f6f5ee; --tx-card:#fffdf8; --tx-surface:#edf0e6; --tx-line:#bdcbbd;
+    --tx-ink:#213e35; --tx-muted:#435b4b; --tx-action:#216c52; --tx-on-action:#ffffff;
+    --tx-tint:#dce9d8; --tx-accent-ink:#205c46;
+    --tx-drawer:#193b2f; --tx-drawer-ink:#ffffff; --tx-drawer-muted:#c4d8c9;
+    background-color:var(--tx-canvas);
+    color-scheme:light;
+  }
+  html[data-tvx-palette="blue"] {
+    --tx-canvas:#f0f4fa; --tx-card:#ffffff; --tx-surface:#eaf0f8; --tx-line:#bdcadc;
+    --tx-ink:#192d49; --tx-muted:#435670; --tx-action:#285ce1;
+    --tx-tint:#dce7ff; --tx-accent-ink:#214ba9; --tx-drawer:#192e55; --tx-drawer-muted:#cad7eb;
+  }
+  html[data-tvx-palette="red"] {
+    --tx-canvas:#fbf3f1; --tx-card:#fffdfc; --tx-surface:#f9e8e5; --tx-line:#ddc3c0;
+    --tx-ink:#422a2a; --tx-muted:#644c4c; --tx-action:#a9363f;
+    --tx-tint:#f6dddf; --tx-accent-ink:#8e2c34; --tx-drawer:#492328; --tx-drawer-muted:#ebcdcf;
+  }
+  html[data-tvx-palette="gray"] {
+    --tx-canvas:#f2f3f4; --tx-card:#ffffff; --tx-surface:#eceef0; --tx-line:#c0c7cd;
+    --tx-ink:#222c36; --tx-muted:#45505b; --tx-action:#576371; --tx-tint:#e1e5e9;
+    --tx-accent-ink:#495565; --tx-drawer:#30383f; --tx-drawer-muted:#d0d4d7;
+  }
+  html[data-tvx-palette="black"] {
+    --tx-canvas:#f4f4f3; --tx-card:#ffffff; --tx-surface:#ededec; --tx-line:#c5c5c2;
+    --tx-ink:#252524; --tx-muted:#555553; --tx-action:#30302f; --tx-tint:#e5e5e3;
+    --tx-accent-ink:#30302e; --tx-drawer:#20201f; --tx-drawer-muted:#d4d4d1;
+  }
+  html[data-tvx-palette][data-tvx-mode="dark"] {
+    color-scheme:dark; --tx-canvas:#151917; --tx-card:#202824; --tx-surface:#2a3530; --tx-line:#63736a;
+    --tx-ink:#f2f7f2; --tx-muted:#c5d0c8; --tx-tint:#314a3a; --tx-accent-ink:#b7e4c5;
+  }
+  html[data-tvx-palette="blue"][data-tvx-mode="dark"] {
+    --tx-canvas:#111925; --tx-card:#19263a; --tx-surface:#26354a; --tx-line:#687b96;
+    --tx-ink:#f0f5ff; --tx-muted:#c5d2e5; --tx-tint:#2a4067; --tx-accent-ink:#b3ccff;
+  }
+  html[data-tvx-palette="red"][data-tvx-mode="dark"] {
+    --tx-canvas:#21191a; --tx-card:#302526; --tx-surface:#403033; --tx-line:#876d70;
+    --tx-ink:#fff2f2; --tx-muted:#e1c9c9; --tx-tint:#573638; --tx-accent-ink:#f5bfc0;
+  }
+  html[data-tvx-palette="gray"][data-tvx-mode="dark"] {
+    --tx-canvas:#131516; --tx-card:#1c2022; --tx-surface:#293032; --tx-line:#69747a;
+    --tx-ink:#f7f7f4; --tx-muted:#c7d1d3; --tx-tint:#384347; --tx-accent-ink:#e0e8e7;
+  }
+  html[data-tvx-palette="black"][data-tvx-mode="dark"] {
+    --tx-canvas:#101010; --tx-card:#1b1b1b; --tx-surface:#282828; --tx-line:#656565;
+    --tx-ink:#f5f5f3; --tx-muted:#c6c6c3; --tx-action:#606060; --tx-tint:#393939;
+    --tx-accent-ink:#eeeeeb; --tx-drawer:#202020;
+  }
+  main.workspace[data-palette] {
+    --bg:var(--tx-canvas); --card:var(--tx-card); --surface:var(--tx-surface); --border:var(--tx-line);
+    --text:var(--tx-ink); --muted:var(--tx-muted); --primary:var(--tx-action); --blue-soft:var(--tx-tint); --blue-text:var(--tx-accent-ink);
+    --line:var(--tx-line); --navy:var(--tx-drawer); --tv-action:var(--tx-accent-ink);
+    --shadow:0 1px 2px rgb(0 0 0 / .06),0 4px 14px rgb(0 0 0 / .04);
+    --tv-shadow:0 12px 40px rgb(0 0 0 / .18);
+    --accent:linear-gradient(116deg,var(--tx-action),color-mix(in srgb,var(--tx-action) 75%,#181818));
+    --radius-card:20px; font-size:16px;
+    accent-color:var(--tx-accent-ink);
+  }
+
+  /* Navigation: consistent, deliberately darker drawer with a clear active row. */
+  main.workspace[data-palette] .menu-drawer {color:var(--tx-drawer-ink);background:var(--tx-drawer)}
+  main.workspace[data-palette] .menu-drawer small {color:var(--tx-drawer-muted)}
+  main.workspace[data-palette] .drawer-links button {color:var(--tx-drawer-ink)}
+  main.workspace[data-palette] .drawer-links button:hover {background:rgb(255 255 255 / .10)}
+  main.workspace[data-palette] .drawer-links button[aria-current] {background:rgb(255 255 255 / .15);box-shadow:inset 3px 0 var(--tx-drawer-ink)}
+  main.workspace[data-palette] .menu-drawer :is(button,input,select,textarea,summary,a):focus-visible {outline-color:var(--tx-drawer-ink)}
+  main.workspace[data-palette] .drawer-brand .brand-mark,
+  main.workspace[data-palette] .retail-profile>span {background:var(--tx-action);color:var(--tx-on-action)}
+  main.workspace[data-palette] .bottom-navigation {box-shadow:0 4px 24px rgb(0 0 0 / .13)}
+  main.workspace[data-palette] :is(.primary-button,.quick-add,.brand-mark) {box-shadow:inset 0 1px rgb(255 255 255 / .16),0 2px 5px rgb(0 0 0 / .10)}
+  main.workspace[data-palette] .menu-button {color:var(--tx-drawer-ink);border-color:var(--tx-line)}
+  main.workspace[data-palette] :is(select,input,textarea,button):not(:disabled):focus-visible {outline-color:var(--tx-accent-ink)}
+
+  /* Information, conversations and sheets follow the selected ink/surface.
+     Positive, negative, warning, low-stock, plan-tier and favorite states retain meaning. */
+  main.workspace[data-palette] :is(.chart-key i,.ai-brand>svg,.smart-tools) {color:var(--tx-accent-ink)}
+  main.workspace[data-palette] .debt-hero {background:var(--accent);box-shadow:var(--shadow)}
+  main.workspace[data-palette] .debt-hero small {color:var(--tx-on-action)}
+  main.workspace[data-palette] :is(.cart-jump,.debt-fab) {box-shadow:0 6px 18px rgb(0 0 0 / .15)}
+  main.workspace[data-palette] .ai-welcome {background:linear-gradient(140deg,var(--tx-tint),var(--tx-surface) 85%)}
+  main.workspace[data-palette] .ai-user-message {background:var(--tx-tint);color:var(--tx-ink)}
+  main.workspace[data-palette] .ai-chart span {background:var(--tx-action)}
+  main.workspace[data-palette] .ai-chart [aria-pressed=true] span {background:var(--tx-accent-ink);outline:1px solid currentColor}
+  main.workspace[data-palette] .ai-proposal {border-inline-start-color:var(--tx-accent-ink)}
+  main.workspace[data-palette] :is(.balance-grid div,.balance-review) {background:var(--tx-surface)}
+  main.workspace[data-palette] :is(.balance-entry,.demo-commerce details) {border-color:var(--tx-line)}
+  main.workspace[data-palette] .smart-panel header::before {background:var(--tx-line)}
+  main.workspace[data-palette] .smart-panel :is(button[aria-pressed=true],button.smart-undo) {background:var(--tx-tint);color:var(--tx-accent-ink)}
+  main.workspace[data-palette] dialog::backdrop {background:rgb(0 0 0 / .47)}
+  main.workspace[data-palette] .auth-card .signup-entry {border-color:var(--tx-accent-ink)}
+  main.workspace[data-palette] :is(.signup-head,.presentation,dialog.trial-welcome) {background:var(--accent);color:var(--tx-on-action)}
+  main.workspace[data-palette] :is(.signup-head p,.presentation-top small,.presentation p,.trial-welcome p,.trial-welcome small) {color:var(--tx-on-action)}
+  main.workspace[data-palette] .signup-head {--tx-art-light:color-mix(in srgb,var(--tx-action) 22%,white);--tx-art-mid:color-mix(in srgb,var(--tx-action) 63%,white)}
+  main.workspace[data-palette] .signup .permission input {accent-color:var(--tx-action)}
+  main.workspace[data-palette] .signup .primary-button {background:var(--tx-action)}
+  main.workspace[data-palette] .signup .access-field input:focus {outline-color:var(--tx-accent-ink);border-color:var(--tx-accent-ink)}
+  html[data-tvx-palette] .pwa-update {background:var(--tx-drawer);color:var(--tx-drawer-ink);border-color:var(--tx-line)}
+  html[data-tvx-palette] .pwa-update button {background:var(--tx-action);color:var(--tx-on-action);border-color:var(--tx-drawer-muted)}
+}

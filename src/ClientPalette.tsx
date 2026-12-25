@@ -1,4 +1,4 @@
-import {useState,useCallback} from 'react';
+import {useState,useCallback,useLayoutEffect} from 'react';
 import {Check,Palette} from 'lucide-react';
 import type {Language} from './labels';
 import {palettes,readPalette,selectPalette,type ClientPalette} from './client-palette';
@@ -9,6 +9,21 @@ const label={uz:'Rang mavzusi',ru:'Цветовая тема',en:'Color theme'};
 const description={uz:'Rangni tanlang. Ekranning yorug‘ yoki qorong‘i rejimini quyida alohida sozlashingiz mumkin.',ru:'Выберите цвет. Светлый или тёмный режим экрана можно настроить отдельно ниже.',en:'Choose a color. Adjust light or dark screen mode separately below.'};
 export function useClientPalette(dark:boolean,setDark:(value:boolean)=>void):PaletteControls{
  const [palette,setPalette]=useState(()=>readPalette(localStorage,dark));
+ // Attach the palette above the React shell so browser chrome and sibling PWA notices match it.
+ useLayoutEffect(()=>{
+   const root=document.documentElement;
+   const meta=document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+   const previous=meta?.content;
+   root.dataset.tvxPalette=palette;
+   root.dataset.tvxMode=dark?'dark':'light';
+   const canvas=getComputedStyle(root).getPropertyValue('--tx-canvas').trim();
+   if(meta && canvas)meta.content=canvas;
+   return ()=>{
+     delete root.dataset.tvxPalette;
+     delete root.dataset.tvxMode;
+     if(meta && previous!==undefined)meta.content=previous;
+   };
+ },[palette,dark]);
  const choosePalette=useCallback((value:ClientPalette)=>{setPalette(value);setDark(selectPalette(localStorage,value));},[setDark]);
  return {palette,choosePalette};
 }

@@ -181,7 +181,9 @@ export function CustomerDebts({ client, business, store, user, lang,notify }: {n
       <strong>{money(pending.payload.p_amount)}</strong><p>{pending.payload.p_note}</p>{panelError&&<p role="alert">{panelError}</p>}
       <button disabled={busy} onClick={()=>void perform(pending)}>{({uz:'Qayta yuborish',ru:'Повторить',en:'Retry'})[lang]}</button>
     </article>}
-    <h2>{debtTitle[lang]}</h2>
+    <header className="debt-heading"><h2>{debtTitle[lang]}</h2>
+      <button type="button" data-new-debt className="primary-button" onClick={()=>show('new')}><Plus size={20} aria-hidden="true"/>{t[8]}</button>
+    </header>
     <div className="controls">{(['customer','supplier'] as const).map((item,i)=><button type="button" key={item} aria-pressed={kind===item} onClick={()=>{setKind(item);setPage(0);setOverview(null);}}>{l[i]}</button>)}</div>
     <div className="debt-hero"><Wallet size={22}/><span>{kind==='customer'?t[0]:l[1]}</span>
       <strong>{overview ? money(BigInt(overview.total)) : '—'}</strong>
@@ -192,11 +194,11 @@ export function CustomerDebts({ client, business, store, user, lang,notify }: {n
     </article>)}</div>
     {overview?.smart && kind==='customer' && <p className="section-caption">{l[17]}</p>}
     <div className="controls debt-options">
-      <input type="date" aria-label={l[18]} value={from} onChange={e=>{setFrom(e.target.value);setPage(0);}}/>
-      <input type="date" aria-label={l[19]} value={until} onChange={e=>{setUntil(e.target.value);setPage(0);}}/>
-      <select aria-label={l[11]} value={sort} onChange={e=>{setSort(e.target.value);setPage(0);}}>
+      <label>{l[18]}<input type="date" value={from} onChange={e=>{setFrom(e.target.value);setPage(0);}}/></label>
+      <label>{l[19]}<input type="date" value={until} onChange={e=>{setUntil(e.target.value);setPage(0);}}/></label>
+      <label>{{uz:'Saralash',ru:'Сортировка',en:'Sort'}[lang]}<select value={sort} onChange={e=>{setSort(e.target.value);setPage(0);}}>
         <option value="due">{l[11]}</option><option value="balance">{l[9]}</option><option value="newest">{l[10]}</option>
-      </select>
+      </select></label>
       <button type="button" disabled={busy||!overview?.rows.length} onClick={()=>void download()}>{l[15]}</button>
       <button disabled={busy||!overview?.rows.length} onClick={()=>void download(true)}>XLSX</button>
     </div>
@@ -213,7 +215,6 @@ export function CustomerDebts({ client, business, store, user, lang,notify }: {n
     {(page>0 || (overview?.rows.length ?? 0)>20) && <div className="controls">
       <button disabled={!page} onClick={()=>setPage(page-1)}>{t[24]}</button>
       <button disabled={(overview?.rows.length??0)<=20} onClick={()=>setPage(page+1)}>{t[25]}</button></div>}
-    <button className="debt-fab primary-button" aria-label={t[8]} onClick={()=>show('new')}><Plus size={24}/></button>
     <dialog ref={dialog} className="debt-sheet" onClose={()=>setPanel(null)} aria-label={panel==='new'?t[8]:panel?.name}>
       <div className="notice-title"><h2>{panel==='new'?t[8]:panel?.name}</h2>
         <button type="button" className="icon-button" aria-label={t[14]} onClick={()=>dialog.current?.close()}><X size={20}/></button></div>

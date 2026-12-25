@@ -1,0 +1,56 @@
+// Actual loopback-only Auth, Edge, PostgREST and browser. Never accepts a hosted URL.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
+import {chromium} from 'playwright';
+import {createClient} from '@supabase/supabase-js';
+import {confirmationLink} from './mail.mjs';
+test('owner creates a staff account; employee uses its login/password in the real mobile sign-in page', {timeout:120000},async()=>{
+ const base=process.env.TOVARIX_TEST_WEB,url=process.env.VITE_SUPABASE_URL,key=process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+ assert.equal(base,'http://127.0.0.1:4173');assert.equal(url,'http://127.0.0.1:54321');assert.ok(key);
+ const c=()=>createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}}),owner=c(),staff=c();
+ const suffix=randomBytes(6).toString('hex'),email='staff-check-'+suffix+'@example.test',pass='T!'+randomBytes(16).toString('hex'),login='cashier.'+suffix,employeePass='P!'+randomBytes(16).toString('hex');
+ const browser=await chromium.launch({executablePath:process.env.TOVARIX_CHROMIUM||undefined,args:['--no-sandbox']});
+ try{
+  assert.ifError((await owner.auth.signUp({email,password:pass,options:{emailRedirectTo:base+'/'}})).error);
+  await fetch(await confirmationLink(email),{redirect:'manual'});
+  const signed=await owner.auth.signInWithPassword({email,password:pass});assert.ifError(signed.error);
+  const shop=await owner.rpc('onboard_business',{p_request:crypto.randomUUID(),p_name:'Staff test '+suffix,p_store:'Main',p_type:'grocery',p_address:'',p_unit:'piece',p_register:'Cash'});assert.ifError(shop.error);
+  const body={business:shop.data,name:'Test Cashier',login,password:employeePass,role:'cashier',permissions:['sell']};
+  const ownerPage=await browser.newPage({viewport:{width:390,height:844}});
+  await ownerPage.goto(base+'/');await ownerPage.getByRole('combobox',{name:'Language'}).selectOption('en');
+  await ownerPage.getByRole('textbox',{name:'Email',exact:true}).fill(email);await ownerPage.getByLabel('Password',{exact:true}).fill(pass);
+  await ownerPage.getByRole('button',{name:'Sign in',exact:true}).click();
+  await ownerPage.locator('.bottom-navigation').getByRole('button',{name:'More',exact:true}).click();
+  await ownerPage.getByRole('dialog',{name:'All tools'}).getByRole('button',{name:'Staff',exact:true}).click();
+  const createForm=ownerPage.locator('details').filter({has:ownerPage.locator('summary',{hasText:'Add employee'})});
+  await createForm.locator('summary').click();
+  await createForm.getByLabel('Full name',{exact:true}).fill(body.name);
+  await createForm.getByLabel('Employee login',{exact:true}).fill(login);
+  await createForm.getByLabel('New password',{exact:true}).fill(employeePass);
+  const request=ownerPage.waitForResponse(r=>new URL(r.url()).pathname==='/functions/v1/staff-account'&&r.request().method()==='POST');
+  await createForm.getByRole('button',{name:'Add employee',exact:true}).click();
+  assert.equal((await request).status(),201);await createForm.getByRole('status').filter({hasText:'Account created'}).waitFor();
+  assert.equal(await createForm.getByLabel('New password',{exact:true}).inputValue(),'');
+  const card=ownerPage.locator('.staff-card').filter({hasText:body.name});await card.waitFor();assert.match(await card.innerText(),/Cashier/);
+  assert.equal((await owner.auth.getUser()).data.user.id,signed.data.user.id);
+  assert.ok((await owner.functions.invoke('staff-account',{body})).error,'existing login cannot be overwritten');
+  const page=await browser.newPage({viewport:{width:390,height:844}});
+  await page.goto(base+'/');await page.getByRole('combobox',{name:'Language'}).selectOption('en');
+  await page.getByRole('button',{name:'Employee sign-in',exact:true}).click();
+  await page.getByRole('textbox',{name:'Employee login',exact:true}).fill(login.toUpperCase());
+  await page.getByLabel('Password',{exact:true}).fill(employeePass);
+  const token=page.waitForResponse(r=>new URL(r.url()).pathname==='/auth/v1/token'&&r.request().method()==='POST');
+  await page.getByRole('button',{name:'Sign in',exact:true}).click();
+  const response=await token;assert.equal(response.status(),200);const employee=(await response.json()).user;
+  assert.notEqual(employee.id,signed.data.user.id);assert.ok(employee.app_metadata.tovarix_staff_request);
+  await page.locator('.menu-button').waitFor();
+  assert.ifError((await staff.auth.signInWithPassword({email:login+'@staff.tovarix.invalid',password:employeePass})).error);
+  assert.deepEqual((await staff.from('businesses').select('id')).data,[{id:shop.data}]);
+  const membership=await staff.from('members').select('role,permissions,display_name,staff_login').eq('business_id',shop.data).eq('user_id',employee.id).single();assert.ifError(membership.error);
+  assert.deepEqual(membership.data,{role:'cashier',permissions:['sell'],display_name:'Test Cashier',staff_login:login});
+  assert.ok((await staff.rpc('billing_overview',{p_business:shop.data})).error);
+  assert.ok((await staff.functions.invoke('staff-account',{body:{...body,login:'second.'+suffix}})).error);
+  assert.ok((await c().auth.signInWithPassword({email:login+'@staff.tovarix.invalid',password:'wrong.invalid.password'})).error);
+ }finally{await browser.close();await owner.auth.signOut();await staff.auth.signOut();}
+});

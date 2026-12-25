@@ -37,7 +37,7 @@ export function QuickActions({scope,lang,title,close,quick,scan,access,go,demo,l
   panel.current?.close();
   if(i===2&&scan){scan();return}
   go(demo&&i===5?4:tabs[i]);
-  const selector=['','.create-product input,details.demo-add summary','','.purchase-entry select','.expense-entry input','.debt-filter,.demo-ledger','.count-stock summary','.label-action','form.contact-entry input','.debt-fab'][i];
+  const selector=['','.create-product input,details.demo-add summary','','.purchase-entry select','.expense-entry input','.debt-filter,.demo-ledger','.count-stock summary','.label-action','form.contact-entry input','[data-new-debt]'][i];
   if(selector)requestAnimationFrame(()=>{
    const el=Array.from(document.querySelectorAll<HTMLElement>(selector)).find(node=>node.getClientRects().length);
    if(!el)return;

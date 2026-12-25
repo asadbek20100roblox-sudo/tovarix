@@ -14,3 +14,7 @@ verify_jwt = false
 
 [functions.control-shop-invite]
 verify_jwt = false
+
+# User JWT is verified via Auth getUser and again by the caller-scoped owner RPC.
+[functions.staff-account]
+verify_jwt = false

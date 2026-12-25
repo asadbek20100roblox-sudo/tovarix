@@ -106,9 +106,12 @@ export function AppNavigation({ quick=[1,2],labels=false,scan,showBusiness, page
       <span className="nav-selection" aria-hidden style={{transform:'translateX('+100*(selected<0?shortcuts.length:selected)+'%)'}}/>
       {shortcuts.map(({group,id,title})=>{
         const Icon=group.icon;
-        return <button type="button" key={group.id} aria-current={active===group?'page':undefined}
+        // The full Uzbek term wraps with a single letter on small phone tabs.
+        // Keep it in the accessible name and in the drawer; use the short synonym here.
+        const shortTitle=lang==='uz'&&group.id==='products'?'Tovarlar':title;
+        return <button type="button" key={group.id} aria-label={shortTitle===title?undefined:shortTitle+' ('+title+')'} aria-current={active===group?'page':undefined}
           onClick={()=>id!==undefined&&access(id)==='open'?route(id):showHub(group)}>
-          <Icon size={20}/><span>{title}</span>
+          <Icon size={20}/><span>{shortTitle}</span>
         </button>;
       })}
       <button type="button" aria-current={!shortcuts.some(item=>item.group===active)?'page':undefined} onClick={()=>showHub()}>

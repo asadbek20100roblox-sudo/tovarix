@@ -1,3 +1,5 @@
+import {staffAddress,staffCopy} from './staff-login';
+import {staffAccounts} from './capabilities';
 import {PublicPresentation} from './PublicPresentation';
 import {ArrowRight,Eye,EyeOff,Mail,Phone,LockKeyhole,ShieldCheck} from 'lucide-react';
 import {SignupHeader} from './SignupHeader';
@@ -52,6 +54,9 @@ export function AccountAccess({ client, lang, recovery, finishRecovery, showPubl
     return () => { active = false; };
   },[client,recovery,retry,lang]);
   const [mode, setMode] = useState<'sign-in' | 'register' | 'reset' | 'resend'>(()=>new URLSearchParams(location.search).get('signup')==='1'&&!recovery?'register':'sign-in');
+  const [employee,setEmployee]=useState(false);
+  const staffMode=employee&&mode==='sign-in'&&!recovery;
+  const sc=staffCopy[lang];
   const sending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
@@ -89,7 +94,7 @@ export function AccountAccess({ client, lang, recovery, finishRecovery, showPubl
       return;
     }
     setInvalidLink(false);
-    setLastEmail(email);
+    if(!staffMode)setLastEmail(email);
     sending.current = true;
     setBusy(true);
     setStatus('');
@@ -120,10 +125,12 @@ export function AccountAccess({ client, lang, recovery, finishRecovery, showPubl
         if (error) setStatus(previewSignup && ['email_exists','user_already_exists'].includes(error.code??'') ? previewCopy[3] : authError(error,lang));
         else if (!result.session) setStatus(previewSignup?previewCopy[2]:l[37]);
       } else {
-        const { error } = await client.auth.signInWithPassword({ email, password, options:{captchaToken:captcha||undefined} });
-        if (error) setStatus(authError(error,lang));
+        const address=staffMode ? staffAddress(email) : email;
+        if(!address){setStatus(sc.invalid);return;}
+        const { error } = await client.auth.signInWithPassword({ email:address, password, options:{captchaToken:captcha||undefined} });
+        if (error) setStatus(staffMode && error.code==='invalid_credentials'?sc.invalid:authError(error,lang));
       }
-    } catch { setStatus(messages[4]); } finally {
+    } catch { setStatus(staffMode?authError({},lang):messages[4]); } finally {
       if(requiresCaptcha){setCaptcha('');setChallenge(value=>value+1);}
       sending.current=false; setBusy(false);
     }
@@ -142,17 +149,19 @@ export function AccountAccess({ client, lang, recovery, finishRecovery, showPubl
   return <section className={registering?"auth-card signup page-enter":"auth-card page-enter"}>
     {registering?<SignupHeader {...{title,lang}}/>:<div className="auth-title"><Brand /><h1>{title}</h1></div>}
     {!recovery&&mode==='sign-in'&&<>
+      {staffAccounts&&<button type="button" aria-pressed={staffMode} disabled={busy} onClick={()=>{setEmployee(!employee);setStatus('');setCaptcha('');setChallenge(n=>n+1);}}>{employee?sc.owner:sc.choose}</button>}
       <button className="signup-entry" disabled={busy} onClick={()=>{setStatus('');setCaptcha('');reveal('');setMode('register')}}>{signupCopy[0]}<ArrowRight size={17}/></button>
     </>}
     {!recovery&&mode==='register'&&!registrationOpen?<div className="signup-closed" role="status">
       {registrationOpen===null?<progress/>:<><p>{signupCopy[1]}</p><button onClick={()=>{setRegistrationOpen(null);setStatus('');check(n=>n+1)}}>{signupCopy[2]}</button></>}
-    </div>:<form key={recovery?'recovery':mode} onSubmit={e => void submit(e)}>
+    </div>:<form key={recovery?'recovery':staffMode?'employee':mode} onSubmit={e => void submit(e)}>
       {registering && <>
         <div className="signup-names">{['given_name','family_name','middle_name'].map((name,i) => <label className="access-field" key={name}>{t[i]}<input autoComplete={['given-name','family-name','additional-name'][i]} name={name} aria-label={t[i]} maxLength={80} required={i<2} /></label>)}</div>
         {previewSignup&&<label className="access-field">{previewCopy[0]}<input name="shop" aria-label={previewCopy[0]} placeholder={previewCopy[0]} minLength={2} maxLength={100} required/></label>}
         <label className="access-field">{t[3]}<span className="signup-input"><Phone size={17}/><input autoComplete="tel" type="tel" name="contact_phone" aria-label={t[3]} placeholder="+998901234567" pattern={previewSignup?'\\+998[1-9][0-9]{8}':'\\+[1-9][0-9]{7,14}'} required maxLength={16} /></span></label>
       </>}
-      {!recovery && <label className="access-field">Email<span className={registering?"signup-input":undefined}>{registering&&<Mail size={17}/>}<input name="email" defaultValue={lastEmail} type="email" placeholder={registering?"name@example.com":"Email"} aria-label="Email" autoComplete="email" required /></span></label>}
+      {staffMode&&<label className="access-field">{sc.login}<input name="email" autoComplete="username" spellCheck={false} autoCorrect="off" autoCapitalize="none" minLength={3} maxLength={32} required /></label>}
+      {!recovery && !staffMode && <label className="access-field">Email<span className={registering?"signup-input":undefined}>{registering&&<Mail size={17}/>}<input name="email" defaultValue={lastEmail} type="email" placeholder={registering?"name@example.com":"Email"} aria-label="Email" autoComplete="email" required /></span></label>}
       {!resetting && !resending && field(l[26], <input name="password" type={registering&&shown===l[26]?'text':'password'} placeholder={registering?hints[0]:l[26]} aria-label={l[26]} autoComplete={registering || recovery ? 'new-password' : 'current-password'} minLength={8} required />)}
       {(registering || recovery) && field(t[4], <input name="confirmation" type={registering&&shown===t[4]?'text':'password'} placeholder={registering?'••••••••':t[4]} aria-label={t[4]} autoComplete="new-password" minLength={8} required />)}
       {registering && <>
@@ -169,7 +178,7 @@ export function AccountAccess({ client, lang, recovery, finishRecovery, showPubl
     </form>}
     {invalidLink && <p role="alert">{messages[2]}</p>}
     {status && <p role="status">{status}</p>}
-    {!recovery && <div className="controls">
+    {!recovery && !staffMode && <div className="controls">
       {!previewSignup&&mode !== 'resend' && <button onClick={() => { setStatus(''); setMode('resend'); }}>{messages[0]}</button>}
       {mode === 'sign-in' ? <>
 

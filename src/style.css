@@ -310,7 +310,6 @@ button:active:not(:disabled) { transform: scale(.98); }
 .debt-person { display: grid; grid-template-columns: auto minmax(0,1fr) minmax(78px,auto) auto; gap: 9px; text-align: start; width: 100%; min-height: 76px; border: 0; border-radius: 16px; box-shadow: var(--shadow); }
 .debt-value { text-align: end; }
 .debt-overdue, .debt-overdue small { color: var(--danger-text); }
-.debt-fab { position: sticky; bottom: 85px; margin-inline-start: auto; display: flex; width: 54px; height: 54px; border-radius: 18px; box-shadow: 0 8px 22px #2563eb44; }
 .debt-sheet { max-width: min(480px, calc(100vw - 24px)); width: 100%; max-height: min(82vh, 720px); padding: 18px; border: 1px solid var(--border); border-radius: 22px; background: var(--card); color: var(--text); }
 .debt-sheet[open] { animation: page-in var(--motion-panel) var(--curve-out) both; }
 .debt-form { display: grid; }

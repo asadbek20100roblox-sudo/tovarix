@@ -1,4 +1,5 @@
-import {useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
+import {browserPrinterUsb,pairUsbPrinter,type ReceiptDevice} from './automatic-receipts';
 import type {Language} from './labels';
 import {defaults,type PrintOptions} from './retail105';
 import {HardwareDiagnostics} from './HardwareDiagnostics';
@@ -7,9 +8,24 @@ const copy={
  ru:['Оборудование и чек','Адрес','Телефон','Логотип','Открывать печать после подтверждённой продажи','Сохранить','Сохранено на этом устройстве','Проверьте файл или доступ к памяти','USB / Bluetooth-сканер в режиме клавиатуры. Wi-Fi или USB-принтер через систему. Для ящика нужен совместимый драйвер.','Убрать'],
  en:['Hardware and receipts','Address','Phone','Logo','Open print dialog after confirmed checkout','Save','Saved on this device','Check file or local storage','USB / Bluetooth keyboard scanners. Wi-Fi or USB printers via the system dialog. Cash drawer requires a compatible driver.','Remove']
 };
-export function PrinterSetup({scope,lang,value=defaults,update}:{scope:string;lang:Language;value?:PrintOptions;update:(v:PrintOptions)=>void}){
+export function PrinterSetup({scope,lang,value=defaults,update,usbPrinter,onUsb}:{usbPrinter?:ReceiptDevice;onUsb?:(d?:ReceiptDevice)=>void;scope:string;lang:Language;value?:PrintOptions;update:(v:PrintOptions)=>void}){
  const [draft,set]=useState(value),[msg,report]=useState(''),[busy,lock]=useState(false);
+ const live=useRef(false);
+ useEffect(()=>{live.current=true;return ()=>{live.current=false}},[]);
  const t=copy[lang];
+ const usbCopy={
+  uz:['USB ESC/POS printerni ulash','Ulanishni uzish','Shu seansda tasdiqlangan savdo cheki ushbu termoprinterga yuboriladi. Faqat 58/80 mm ESC/POS (GS v 0) printerini tanlang.','Printer ulanmagan. Elektron chek baribir tayyor bo‘ladi.','USB ishlamasa, tizim orqali chop etish yoki PDF saqlash mumkin.'],
+  ru:['Подключить USB-принтер ESC/POS','Отключить','В этом сеансе чек подтверждённой продажи отправляется на этот термопринтер. Выберите только ESC/POS (GS v 0) 58/80 мм.','Принтер не подключён. Электронный чек останется доступен.','Если USB недоступен, используйте системную печать или PDF.'],
+  en:['Connect USB ESC/POS printer','Disconnect','Confirmed sales print on the selected thermal printer for this session. Select a 58/80 mm ESC/POS (GS v 0) printer only.','Printer not connected. Your digital receipt is still available.','If USB is unavailable, use system printing or PDF.']
+ }[lang];
+ async function pair(){
+  const usb=browserPrinterUsb();if(!usb||!onUsb)return;
+  lock(true);report('');
+  try{
+   const session=await pairUsbPrinter(usb);
+   if(live.current)onUsb(session);else await session.disconnect();
+  }catch{if(live.current)report(usbCopy[3])}finally{if(live.current)lock(false)}
+ }
  async function logo(file:File){
   lock(true);
   try{
@@ -35,6 +51,8 @@ export function PrinterSetup({scope,lang,value=defaults,update}:{scope:string;la
   try{localStorage.setItem('tvx.print.'+scope,JSON.stringify(draft));update(draft);report(t[6])}catch{report(t[7])}
  }}>{t[5]}</button>
  {msg&&<output>{msg}</output>}
+ {onUsb&&<div className="receipt-usb no-print"><p>{browserPrinterUsb()?usbCopy[2]:usbCopy[4]}</p>{browserPrinterUsb()&&
+  <button type="button" disabled={busy} onClick={()=>{if(usbPrinter){onUsb(undefined);report('')}else void pair()}}>{usbPrinter?usbCopy[1]+' · '+(usbPrinter.productName||'USB'):usbCopy[0]}</button>}</div>}
  <HardwareDiagnostics key={draft.width} lang={lang} paper={draft.width}/>
  </section>
 }

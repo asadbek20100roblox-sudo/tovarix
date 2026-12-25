@@ -1,3 +1,6 @@
+import {staffCopy} from './staff-login';
+import {StaffCreate,StaffFields} from './StaffCreate';
+import {staffAccounts} from './capabilities';
 import {SerialScale} from './SerialScale';
 import {markIdentity,markHash} from './retail105';
 import {RetailPrices} from './RetailPrices';
@@ -55,6 +58,8 @@ import { CreditReturns } from './CreditReturns';
 import { toolAccess } from './navigation';
 import { Dashboard, dashboardCopy } from './Dashboard';
 import {PrinterSetup} from './PrinterSetup';
+import {useConfirmedReceipt} from './useConfirmedReceipt';
+import {receiptBands,sendUsbReceipt,type ReceiptDevice} from './automatic-receipts';
 import {brandedAt,options,signature,slip,thanks} from './retail105';
 import { SupportDesk } from './SupportDesk';
 
@@ -67,6 +72,7 @@ import { CustomerProfile } from './CustomerProfile';
 import { InventoryLots } from './InventoryLots';
 import { LoyaltySettings } from './LoyaltySettings';
 import type { Loyalty } from './LoyaltySettings';
+import { AnalyticsReport, type SalesReport } from './AnalyticsReport';
 import { previousReportPeriod, reportPeriod, tashkentDate } from './report-period';
 
 const LabelStudio=lazy(()=>import('./LabelStudio'));
@@ -77,13 +83,7 @@ type Product = Named & { alias?:string; barcode: string; price: number; cost: nu
 type Stock = { product_id: string; quantity: number };
 type Item = { product_id: string; name: string; quantity: number; price: number; weighted?: boolean; unit?:string; pricing?:{label?:string;factor?:number;packs:number;pack_price?:number}; partial_returnable?: boolean };
 type Sale = { operator_id?: string; cash?:number;card?:number;credit?: boolean; id: string; total: number; cost: number | null; created_at: string; items: Item[]; sale_returns?: { sale_id: string } | null; partial_returns?: { product_id: string; quantity: number; total: number }[] };
-type Report = {
-  totals: { sales: number; revenue: number; profit: number | null; cash: number; card: number };
-  branches: { id: string; name: string; sales: number; revenue: number }[];
-  operators: { operator_id: string; sales: number; revenue: number }[];
-  popular: { id: string; name: string; units: number }[];
-  slow: { id: string; name: string; units: number }[];
-};
+type Report = SalesReport;
 type Billing = {
   plan: string; paid_until: string | null; trial_until: string | null; trial_started_at: string | null;
   payments: { amount_uzs: number; captured_at: string; provider: string; plan: string }[];
@@ -93,9 +93,9 @@ type ShiftSummary = { expected_cash: number | null; closing_cash: number; cash_v
 type Shift = { id: string; opening_cash: number; opened_at: string };
 type Snapshot = { products: Product[]; stock: Stock[]; sales: Sale[] };
 const extra = {
-  uz: ['Mijozlar', 'Yetkazib beruvchilar', 'Xodimlar', 'Telefon', 'Boshqa filialga o‘tkazish', 'Miqdor', 'Xodim UUID', 'Vakolatlar', 'Xodimni o‘chirish'],
-  ru: ['Клиенты', 'Поставщики', 'Сотрудники', 'Телефон', 'Перемещение в филиал', 'Количество', 'UUID сотрудника', 'Права', 'Удалить сотрудника'],
-  en: ['Customers', 'Suppliers', 'Staff', 'Phone', 'Transfer to location', 'Quantity', 'Employee UUID', 'Permissions', 'Remove employee'],
+  uz: ['Mijozlar', 'Yetkazib beruvchilar', 'Xodimlar', 'Telefon', 'Boshqa filialga o‘tkazish', 'Miqdor'],
+  ru: ['Клиенты', 'Поставщики', 'Сотрудники', 'Телефон', 'Перемещение в филиал', 'Количество'],
+  en: ['Customers', 'Suppliers', 'Staff', 'Phone', 'Transfer to location', 'Quantity'],
 } as const;
 const attributeNames = {
   uz: ['O‘lcham', 'Rang', 'Partiya', 'Yaroqlilik muddati', 'Seriya raqami', 'Kafolat', 'O‘lchov birligi', 'Toifa'],
@@ -103,10 +103,10 @@ const attributeNames = {
   en: ['Size', 'Color', 'Batch', 'Expires', 'Serial number', 'Warranty', 'Unit of measure', 'Category'],
 } as const;
 const attributeKeys = ['size','color','batch','expiry','serial','warranty','unit','category'] as const;
-const permissions = ['sell','discount','inventory','catalog','stores','analytics','audit','staff','supplier','customer','ai','returns','cost','profit'];
+
 type Purchase = { id: string; product_id: string; quantity: number; total_uzs: number | null; reference: string };
 type Contact = Named & { phone: string | null };
-type Staff = { user_id: string; role: string; permissions: string[]; store_scope: string[] | null; display_name: string | null; blocked_at: string | null };
+type Staff = { staff_login?:string|null; user_id: string; role: string; permissions: string[]; store_scope: string[] | null; display_name: string | null; blocked_at: string | null };
 const empty: Snapshot = { products: [], stock: [], sales: [] };
 const explain = (error: unknown) => error && typeof error === 'object' && 'message' in error
   ? String(error.message) : String(error);
@@ -151,6 +151,7 @@ export function Workspace({ client, showPublicPresentation=false }: { client: Su
     ru:'Не удалось создать магазин. Повторите попытку.',
     en:'Shop setup did not finish. Try again.',
   } as const)[lang];
+  const managedStaff=Boolean(session?.user.app_metadata?.tovarix_staff_request);
   const t = labels[lang];
   useEffect(() => {
     if (!previewSignup && session?.user.user_metadata.terms_revision === 'pilot-v0.4') {
@@ -158,7 +159,7 @@ export function Workspace({ client, showPublicPresentation=false }: { client: Su
     }
   }, [client, session?.user.id, session?.user.user_metadata.terms_revision]);
   useEffect(()=>{
-    if (!previewSignup || !uid) return;
+    if (!previewSignup || !uid || managedStaff) return;
     let active=true;
     void (async()=>{
       try {
@@ -167,7 +168,7 @@ export function Workspace({ client, showPublicPresentation=false }: { client: Su
       } catch {if(active)setSetup({uid,failed:true});}
     })();
     return ()=>{active=false;};
-  },[client,uid,setupRetry]);
+  },[client,uid,setupRetry,managedStaff]);
   useEffect(() => {
     const { data } = client.auth.onAuthStateChange((event, next) => {
       if (activeUser.current && activeUser.current !== (next?.user.id ?? null)) {
@@ -199,7 +200,7 @@ export function Workspace({ client, showPublicPresentation=false }: { client: Su
         }}><LogOut size={17} /></button>}
       </div>
     </header>;
-  const prefs:Preferences={dark,theme:setDark,...paletteControls,language:setLang,email:session?.user.email,phone:session?.user.phone,logout:async()=>{
+  const prefs:Preferences={dark,theme:setDark,...paletteControls,language:setLang,email:managedStaff?undefined:session?.user.email,phone:session?.user.phone,logout:async()=>{
     const {error}=await client.auth.signOut({scope:'local'});if(error)setStatus(error.message);
   }};
   return <main className={'workspace ' + (dark ? 'dark' : 'light')} data-palette={paletteControls.palette}>
@@ -213,15 +214,15 @@ export function Workspace({ client, showPublicPresentation=false }: { client: Su
     {(session === null || recovering) && <AccountAccess showPublicPresentation={showPublicPresentation} client={client} lang={lang} recovery={recovering} finishRecovery={() => setRecovering(false)} />}
     {session && !recovering && new URLSearchParams(location.search).get('mode') === 'platform' && <SupportDesk key={session.user.id} client={client} lang={lang} />}
     {session && !recovering && new URLSearchParams(location.search).get('mode') !== 'platform' &&
-      (previewSignup && (setup?.uid!==uid || setup?.failed)
+      (previewSignup && !managedStaff && (setup?.uid!==uid || setup?.failed)
         ? setup?.uid===uid && setup?.failed
           ? <button onClick={()=>{setSetup(undefined);setSetupRetry(value=>value+1);}}>{resumeSetup}</button>
           : <div className="loading-skeleton" aria-busy="true"/>
-        : <BusinessPicker prefs={prefs} strip={strip} key={session.user.id} client={client} user={session.user.id} profile={typeof session.user.user_metadata.full_name === 'string' && session.user.user_metadata.full_name.trim() || session.user.email || session.user.id} lang={lang} />)}
+        : <BusinessPicker managedStaff={managedStaff} prefs={prefs} strip={strip} key={session.user.id} client={client} user={session.user.id} profile={typeof session.user.user_metadata.full_name === 'string' && session.user.user_metadata.full_name.trim() || (managedStaff?staffCopy[lang].person:session.user.email) || staffCopy[lang].person} lang={lang} />)}
   </main>;
 }
 
-function BusinessPicker({ client, user, lang, profile,prefs,strip }: {prefs:Preferences;strip:React.ReactNode; client: SupabaseClient; user: string; lang: Language; profile: string }) {
+function BusinessPicker({ client, user, lang, profile,prefs,strip,managedStaff }: {managedStaff:boolean;prefs:Preferences;strip:React.ReactNode; client: SupabaseClient; user: string; lang: Language; profile: string }) {
   const picker=useRef<HTMLDialogElement>(null);
   const creating = useRef(false);
   const [createBusy, setCreateBusy] = useState(false);
@@ -229,6 +230,7 @@ function BusinessPicker({ client, user, lang, profile,prefs,strip }: {prefs:Pref
   const [onboardingDraft] = useState(() => operationDraft<Record<string,string>>(onboardingKey));
   const selectionKey = 'tovarix.cache.' + user + '.selection';
   const [preferred] = useState(() => load<{ business?: string; store?: string }>(selectionKey, {}));
+  const [shopsLoaded,setShopsLoaded]=useState(false);
   const [businesses, setBusinesses] = useState<(Named & { owner_id?: string })[]>(() => load('tovarix.cache.' + user + '.businesses', []));
   const [business, setBusiness] = useState(() => businesses.find(item => item.id === preferred.business)?.id ?? businesses[0]?.id ?? '');
   const [stores, setStores] = useState<Named[]>(() => load('tovarix.cache.' + user + '.stores.' + business, []));
@@ -272,7 +274,7 @@ function BusinessPicker({ client, user, lang, profile,prefs,strip }: {prefs:Pref
       if (!active) return;
       if (result.error) setError(result.error.message);
       else {
-        setBusinesses(result.data);
+        setShopsLoaded(true);setBusinesses(result.data);
         try { localStorage.setItem('tovarix.cache.' + user + '.businesses', JSON.stringify(result.data)); } catch { /* Storage quota. */ }
         if (!result.data.some(b => b.id === business)) {
           setStore(''); setStores([]); setMembership(null);
@@ -361,7 +363,8 @@ function BusinessPicker({ client, user, lang, profile,prefs,strip }: {prefs:Pref
       </select></label>
       <button className="icon-button" aria-label={t[42]} onClick={() => refresh(n => n + 1)}><RotateCw size={17} /></button>
     </div>
-    <details><summary>{t[27]}</summary><form onSubmit={e => void create(e)}>
+    {managedStaff&&shopsLoaded&&!businesses.length&&<p role="status">{staffCopy[lang].noAccess}</p>}
+    {!managedStaff&&<details><summary>{t[27]}</summary><form onSubmit={e => void create(e)}>
       <input name="name" defaultValue={onboardingDraft?.p_name} aria-label={t[6]} placeholder={t[6]} required maxLength={200} />
       <input name="store" defaultValue={onboardingDraft?.p_store} aria-label={t[7]} placeholder={t[7]} required maxLength={200} />
       <input name="businessAddress" defaultValue={onboardingDraft?.p_address} maxLength={250} aria-label={orgCopy[0]} placeholder={orgCopy[0]} />
@@ -371,7 +374,7 @@ function BusinessPicker({ client, user, lang, profile,prefs,strip }: {prefs:Pref
       </select>
       <input name="register" defaultValue={onboardingDraft?.p_register} maxLength={100} aria-label={orgCopy[3]} placeholder={orgCopy[3]} />
       <button disabled={createBusy} aria-busy={createBusy}>{t[27]}</button>
-    </form></details>
+    </form></details>}
   </>;
   if(!business||!store) return <>{strip}{choices}{offer&&<PremiumWelcome lang={lang} choose={premium=>{setOffer(null);void finishBusiness(offer,premium)}}/>}</>;
   return <>
@@ -380,7 +383,7 @@ function BusinessPicker({ client, user, lang, profile,prefs,strip }: {prefs:Pref
         <button className="icon-button" onClick={()=>picker.current?.close()} aria-label={lang==='uz'?'Yopish':lang==='ru'?'Закрыть':'Close'}>×</button></header>
       {choices}
     </dialog>
-    {business && store && <Operations prefs={prefs} showBusiness={()=>picker.current?.showModal()} key={business + store} {...{ client, user, business, store, stores, lang, refresh, businessName: businesses.find(item=>item.id===business)?.name ?? '', profile: membership?.business === business && membership.name || profile, role, owner }} member={membership?.business===business ? membership : null} />}
+    {business && store && <Operations prefs={prefs} showBusiness={()=>picker.current?.showModal()} key={[user,business,store].join('.')} {...{ client, user, business, store, stores, lang, refresh, businessName: businesses.find(item=>item.id===business)?.name ?? '', profile: membership?.business === business && membership.name || profile, role, owner }} member={membership?.business===business ? membership : null} />}
   </>;
 }
 
@@ -599,6 +602,21 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
   },[client]);
   const [report, setReport] = useState<Report | null>(null);
   const [previousReport, setPreviousReport] = useState<Report | null>(null);
+  const [operatorNames,setOperatorNames]=useState<Record<string,string>>({});
+  const canSeeStaffNames=owner||Boolean(member?.permissions.includes('staff')&&!member.scoped);
+  // Fetch only display names for operators already in the authorized report. Do not expose IDs or emails.
+  useEffect(()=>{
+    if(tab!==11||!report||!canSeeStaffNames)return;
+    const ids=report.operators.map(row=>row.operator_id).filter(id=>id!==user);
+    if(!ids.length)return;
+    let active=true;
+    const controller=new AbortController();
+    void client.from('members').select('user_id,display_name').eq('business_id',business).in('user_id',ids)
+      .abortSignal(controller.signal).then(({data})=>{
+        if(active)setOperatorNames(Object.fromEntries((data??[]).filter(row=>row.display_name).map(row=>[row.user_id,row.display_name])));
+      });
+    return ()=>{active=false;controller.abort()};
+  },[tab,report,canSeeStaffNames,client,business,user]);
   const [reportPreset, setReportPreset] = useState<'today'|'yesterday'|'week'|'month'|'custom'>('week');
   const [reportStart, setReportStart] = useState(tashkentDate);
   const [reportEnd, setReportEnd] = useState(tashkentDate);
@@ -618,17 +636,22 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
   const [printer,setup]=useState(()=>options(scope));
   const [width, setWidth] = useState<number>(printer.width);
   const [paper,describe]=useState<{brand:boolean;change?:number}>({brand:true});
+  const [usbPrinter,pairPrinter]=useState<ReceiptDevice>();
+  useEffect(()=>()=>{void usbPrinter?.disconnect()},[usbPrinter]);
+  const [receiptIssue,setReceiptIssue]=useState<{id:string;kind:'print'|'load'}>();
+  const [retryingReceipt,retryReceipt]=useState(false);
+  const receiptStatus = {uz:['Savdo saqlandi. Chek yuklanmadi.','Chekni qayta ochish','Chop etishni tasdiqlab bo‘lmadi. Savdo saqlandi. Qayta chop etishdan oldin qog‘ozni tekshiring.'],
+    ru:['Продажа сохранена, но чек не загрузился.','Загрузить чек','Печать не подтверждена. Продажа сохранена. Проверьте бумагу перед повторной печатью.'],
+    en:['Sale saved, but the receipt could not be loaded.','Load receipt','Printing was not confirmed. Your sale is saved. Check the paper before printing another copy.']}[lang];
   const printNext=useRef('');
   const printJob=useRef('');
   const cashier=receipt?.operator_id===user&&!profile.includes('@')&&profile!==user?profile:'—';
-  useEffect(()=>{
-    if(!receipt||printJob.current!==receipt.id)return;
-    const frame=requestAnimationFrame(()=>{
-      printJob.current='';
-      if(document.visibilityState==='visible'&&document.querySelector('.receipt')&&!document.querySelector('dialog[open],.label-print'))window.print();
+  const receiptNode=useConfirmedReceipt(receipt?.id,printJob,printer.auto,receipt&&usbPrinter?()=>{
+    const text=receiptText(receipt,businessName,branchName,lang,{...paper,cashier,address:printer.address,phone:printer.phone});
+    return sendUsbReceipt(usbPrinter,receiptBands(text,printer.width)).catch(error=>{
+      pairPrinter(current=>current===usbPrinter?undefined:current);throw error;
     });
-    return ()=>cancelAnimationFrame(frame);
-  },[receipt]);
+  }:null,id=>setReceiptIssue({id,kind:'print'}));
   function printable(s:Sale):Sale{
     // Legacy sales recorded a weight flag only. Never infer units from a subsequently edited catalog.
     return {...s,items:s.items.map(item=>({...item,unit:item.unit??(item.weighted?'kg':item.weighted===false?'dona':undefined)}))};
@@ -762,11 +785,11 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
       }
     }
     if (tab === 8) {
-      void client.from('members').select('user_id,role,permissions,store_scope,display_name,blocked_at').eq('business_id', business)
-        .then(result => { if (active) { setStaff(result.data ?? []); if (result.error) setError(result.error.message); } });
+      void client.from('members').select(staffAccounts?'user_id,role,permissions,store_scope,display_name,blocked_at,staff_login':'user_id,role,permissions,store_scope,display_name,blocked_at').eq('business_id',business).overrideTypes<Staff[],{merge:false}>()
+        .then(result => { if (active) { setStaff(result.data ?? []); if (result.error) setError(staffCopy[lang].errors.unknown); } });
     }
     return () => { active = false; };
-  }, [tab, business, store, client, revision, user, owner, reportFrom, reportUntil]);
+  }, [tab, business, store, client, revision, user, owner, reportFrom, reportUntil, lang]);
 
   function makeLabel(items:Product[]) {
     setReceipt(null);
@@ -961,7 +984,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
       if (result.error) throw result.error;
       form.reset();
       reload(n => n + 1);
-    } catch (err) { setError((err && typeof err==='object' && 'code' in err && err.code==='23505' && tab===2)?bc[9]:/pending operation mismatch/.test(explain(err))
+    } catch (err) { setError(tab===8?staffCopy[lang].errors.unknown:(err && typeof err==='object' && 'code' in err && err.code==='23505' && tab===2)?bc[9]:/pending operation mismatch/.test(explain(err))
       ? ({uz:'Natijasi tasdiqlanmagan so‘rov mavjud. Avvalgi ma’lumotlar bilan qayta yuborish uchun sahifani yangilang.',ru:'Есть неподтверждённый запрос. Обновите страницу и повторите исходную операцию.',en:'An operation is unconfirmed. Reload and retry the original details.'})[lang]
       : /network unavailable|fetch|network/i.test(explain(err))
       ? ({uz:'Internet bilan bog‘lanishda xatolik. Ma’lumotlarni o‘zgartirmasdan qayta urinib ko‘ring.',ru:'Ошибка сети. Повторите без изменения данных.',en:'Network error. Retry without changing details.'})[lang]
@@ -971,7 +994,28 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
     finally { delete form.dataset.submitting; form.removeAttribute('aria-busy'); buttons.forEach((button,index)=>{button.disabled=disabled[index];}); }
   }
 
-  const synchronize = useCallback(async () => {
+  // Read only after server confirmation. A receipt fetch/driver failure never retries checkout.
+  const readConfirmedReceipt=useCallback(async(id:string,entry:QueueEntry,fresh:boolean)=>{
+    try{
+      const row=await client.from('sales_access').select('id,total,created_at,items,credit,cash,card,operator_id')
+        .eq('business_id',business).eq('store_id',store).eq('id',id).single();
+      if(!row.data)throw Error();
+      let brand=true;
+      try{
+        if(retail105){
+          const result=await client.rpc('receipt_brand',{p_sale:row.data.id});
+          if(typeof result.data==='boolean')brand=result.data;
+        }else{
+          const result=await client.from('subscriptions').select('plan,paid_until,trial_until,trial_started_at').eq('business_id',entry.request.p_business).maybeSingle();
+          brand=brandedAt(result.data,row.data.created_at);
+        }
+      }catch{/* Missing branding metadata must not hide a confirmed receipt. */}
+      describe(slip(scope,row.data.id,{brand,change:entry.change}));
+      if(fresh&&printNext.current===entry.request.p_request){printNext.current='';printJob.current=row.data.id;}
+      setReceiptIssue(undefined);setLabel(null);setReceipt(printable({...row.data,cost:null}));
+    }catch{setReceiptIssue({id,kind:'load'})}
+  },[client,business,scope,store]);
+  const synchronize = useCallback(async (foregroundRequest?:string) => {
     if (sending.current) return;
     sending.current = true;
     setBusy(true);
@@ -999,26 +1043,10 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
             await saveSale({ ...entry, status: 'conflict', reason });
             continue;
           }
-          await saveSale({ ...entry, status: 'confirmed' });
+          await saveSale({ ...entry, status: 'confirmed', receiptId: data });
           setConfirmedSale({id:entry.request.p_request,amount:entry.request.p_expected});
           reload(n => n + 1);
-          const row = await client.from('sales_access').select('id,total,created_at,items,credit,cash,card,operator_id').eq('id', data).single();
-          if(row.data){
-            let brand=true;
-            if(retail105){
-              const result=await client.rpc('receipt_brand',{p_sale:row.data.id});
-              if(typeof result.data==='boolean')brand=result.data;
-            }else{
-              const result=await client.from('subscriptions').select('plan,paid_until,trial_until,trial_started_at').eq('business_id',entry.request.p_business).maybeSingle();
-              brand=brandedAt(result.data,row.data.created_at);
-            }
-            describe(slip(scope,row.data.id,{brand,change:entry.change}));
-            if(printNext.current===entry.request.p_request){
-              printNext.current='';
-              printJob.current=row.data.id;
-            }
-            setLabel(null);setReceipt(printable({...row.data,cost:null}));
-          }
+          await readConfirmedReceipt(data,entry,foregroundRequest===entry.request.p_request);
         }
         const all = await listSales(scope);
         const old = all.filter(entry => entry.status === 'confirmed').slice(0, -50);
@@ -1035,7 +1063,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
         en:'Sale synchronization failed. Check the connection and retry the same sale.'})[lang]);
     }
     finally { sending.current = false; setBusy(false); }
-  }, [client, outboxKey, scope, user, lang]);
+  }, [client, outboxKey, scope, user, lang,readConfirmedReceipt]);
 
   useEffect(() => {
     const connected = () => { setOnline(true); void synchronize(); };
@@ -1133,10 +1161,11 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
         entry.change=Number(tender)-entry.request.p_cash;
       if (correcting) await replaceRejectedSale(correcting, entry);
       else await saveSale(entry);
-      printNext.current=printer.auto&&navigator.onLine&&!pending.length?entry.request.p_request:'';
+      printNext.current=navigator.onLine&&!pending.length?entry.request.p_request:'';
+      setReceiptIssue(undefined);
       clearCart(); setReceipt(null);
       setQueue(await listSales(scope));
-      await synchronize();
+      await synchronize(printNext.current);
     } catch (error) { setError(explain(error)); }
     finally { printNext.current='';checkoutSubmitting.current = false; setBusy(false); }
   }
@@ -1146,6 +1175,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
   const access=(id:number)=>toolAccess(id,owner,member?.permissions??[],Boolean(member?.scoped),features?.purchases);
   function change(page: number) {
     if(access(page)==='hidden')return;
+    printNext.current='';printJob.current='';
     openScan(undefined);
     setVisited(old=>old.includes(page)?old:[...old,page]);
     setScanInfo(undefined); setLabel(null); setTab(page); setCategory(''); setCatalogPage(0); setScanning(false); setError('');
@@ -1585,7 +1615,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
         9:<UnitPreferences lang={lang} custom={extraUnits} save={v=>{
           try{localStorage.setItem(unitKey,JSON.stringify(v));setUnits(v)}catch{setError(t[33])}
         }}/>,
-        10:<>{retail?.scale&&<SerialScale lang={lang} authorize={async()=>{const r=await client.rpc('retail_access',{p_business:business});return !r.error&&r.data?.scale===true}}/>}<PrinterSetup scope={scope} value={printer} lang={lang} update={p=>{setup(p);setWidth(p.width)}}/></>,
+        10:<>{retail?.scale&&<SerialScale lang={lang} authorize={async()=>{const r=await client.rpc('retail_access',{p_business:business});return !r.error&&r.data?.scale===true}}/>}<PrinterSetup scope={scope} value={printer} usbPrinter={usbPrinter} onUsb={pairPrinter} lang={lang} update={p=>{setup(p);setWidth(p.width)}}/></>,
         11:owner&&(smart103?smart?.reports:extendedRetail)&&<TelegramSettings key={business} expiry={smart?.expiry} smart={smart?.reports} {...{client,lang,business}}/>,
         13:<><ReleaseNews history {...{lang,user}}/><button onClick={()=>change(13)}>{pages[13]}</button></>
       }}>
@@ -1620,8 +1650,8 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
         <input name="phone" type="tel" maxLength={50} placeholder={x[3]} aria-label={x[3]} />
         <button>{t[12]}</button>
       </form>
-      {tab===6&&<Filters kind="customers" lang={lang} value={customerFilters} apply={f=>{setCustomerFilters(f);setCustomerLimit(50);}} balances={allowBalances&&!!balances}/>}
-      {tab===6 && <button onClick={async()=>{
+      {tab===6&&<div className="controls customer-actions"><Filters kind="customers" lang={lang} value={customerFilters} apply={f=>{setCustomerFilters(f);setCustomerLimit(50);}} balances={allowBalances&&!!balances}/>
+      <button onClick={async()=>{
         try {
           const rows=await collectByKey<Contact>(after=>{
             let request=client.from('contacts').select('id,name,phone').eq('business_id',business).eq('kind','customer').order('id').limit(500);
@@ -1630,42 +1660,27 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
           },row=>row.id);
           await exportRows([[x[0],x[3]],...rows.filter(customerMatches).map(row=>[row.name,row.phone])]);
         } catch(err) { setError(explain(err)); }
-      }}>XLSX · {x[0]}</button>}
+      }}>XLSX · {x[0]}</button></div>}
       {tab===6&&loadingCustomers&&<div className="loading-skeleton"/>}
       {tab===6&&!loadingCustomers&&!visibleCustomers.length&&!error&&<p className="empty-state">{{uz:'Mijoz topilmadi',ru:'Клиенты не найдены',en:'No customers found'}[lang]}</p>}
-      {(tab===6?visibleCustomers.slice(0,customerLimit):suppliers).map(c => <article key={c.id}><strong>{c.name}</strong>{c.phone && <small>{c.phone}</small>}{tab===6&&allowBalances&&balances&&<small>{debtTitle[lang]} · {balances[c.id]??0} UZS</small>}{tab===6&&extendedRetail&&<CustomerProfile {...{client,business,owner,lang}} customer={c.id}/>}</article>)}
+      {(tab===6?visibleCustomers.slice(0,customerLimit):suppliers).map(c => <article key={c.id}><strong>{c.name}</strong>{c.phone && <small>{c.phone}</small>}{tab===6&&allowBalances&&balances&&<small>{{uz:'Qarz qoldig‘i',ru:'Остаток долга',en:'Debt balance'}[lang]} · {new Intl.NumberFormat(lang).format(BigInt(balances[c.id]??'0'))} UZS</small>}{tab===6&&extendedRetail&&<CustomerProfile {...{client,business,owner,lang}} customer={c.id}/>}</article>)}
       {tab===6&&visibleCustomers.length>customerLimit&&<button onClick={()=>setCustomerLimit(n=>n+50)}>{customerLimit} / {visibleCustomers.length} · +50</button>}
     </>}
     {tab === 8 && <>
-      <form onSubmit={e => {
-        const remove = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'remove';
-        void mutate(e, data => client.rpc('set_staff', {
-          p_business: business, p_user: String(data.get('user')).trim(), p_role: remove ? null : data.get('role'),
-          p_permissions: data.getAll('permissions'),
-        }));
-      }}>
-        <input name="user" required placeholder={x[6]} aria-label={x[6]} />
-        <select name="role" aria-label={x[7]}>{Object.entries({
-          uz: { cashier: 'Kassir', manager: 'Boshqaruvchi', warehouse: 'Omborchi', admin: 'Administrator', accountant: 'Hisobchi' },
-          ru: { cashier: 'Кассир', manager: 'Управляющий', warehouse: 'Кладовщик', admin: 'Администратор', accountant: 'Бухгалтер' },
-          en: { cashier: 'Cashier', manager: 'Manager', warehouse: 'Warehouse', admin: 'Administrator', accountant: 'Accountant' },
-        }[lang]).map(([key,label]) => <option value={key} key={key}>{label}</option>)}</select>
-        <fieldset><legend>{x[7]}</legend>{permissions.map(permission => <label key={permission} className="permission">
-          <input type="checkbox" name="permissions" value={permission} />{permission}
-        </label>)}</fieldset>
-        <button>{t[12]}</button><button value="remove">{x[8]}</button>
-      </form>
-      {canAudit && <Activity {...{client,business,lang}}/>}
+      {owner&&(staffAccounts?<StaffCreate {...{client,business,lang}} done={()=>reload(n=>n+1)}/>:<p>{staffCopy[lang].offline}</p>)}
+      {canAudit && <Activity {...{client,business,lang}} staffNames={Object.fromEntries(staff.map(m=>[m.user_id,m.display_name||staffCopy[lang].person]))}/>}
       {staff.map(member => <article className="staff-card" key={member.user_id}>
-        <div className="staff-identity"><span className="staff-avatar blue">{(member.display_name?.split(/\s+/).slice(0, 2).map(part => part[0]).join('') || member.user_id.slice(0, 2)).toUpperCase()}</span>
-          <div><strong>{member.display_name || member.user_id.slice(0, 8)}</strong><small>{member.role}</small></div></div>
-        <small title={member.user_id}>{member.user_id}</small>
-        <div className="controls">{member.permissions.map(permission=><span className="status-chip neutral" key={permission}>{permission}</span>)}</div>
+        <div className="staff-identity"><span className="staff-avatar blue">{(member.display_name?.split(/\s+/).slice(0, 2).map(part => part[0]).join('') || staffCopy[lang].person[0]).toUpperCase()}</span>
+          <div><strong>{member.display_name || staffCopy[lang].person}</strong><small>{staffCopy[lang].roles[member.role]||staffCopy[lang].person}</small></div></div>
+        {member.staff_login&&<small>{staffCopy[lang].login}: {member.staff_login}</small>}
+        <div className="controls">{member.permissions.map(permission=><span className="status-chip neutral" key={permission}>{staffCopy[lang].permissions[permission]||staffCopy[lang].other}</span>)}</div>
         {owner && report && <div className="staff-metrics">
           <div><small>{t[28]}</small><strong>{report.operators.find(item => item.operator_id === member.user_id)?.sales ?? 0}</strong></div>
           <div><small>{t[29]}</small><strong>{money(report.operators.find(item => item.operator_id === member.user_id)?.revenue ?? 0)}</strong></div>
         </div>}
-        <details><summary>{x[7]}</summary><p>{member.permissions.join(', ')}</p></details>
+        {owner&&<details><summary>{staffCopy[lang].edit}</summary><form onSubmit={e=>void mutate(e,data=>client.rpc('set_staff',{p_business:business,p_user:member.user_id,p_role:data.get('role'),p_permissions:data.getAll('permissions')}))}>
+          <StaffFields lang={lang} role={member.role} grants={member.permissions}/><button>{t[12]}</button></form>
+          <form onSubmit={e=>{e.preventDefault();if(window.confirm(staffCopy[lang].confirm))void mutate(e,()=>client.rpc('set_staff',{p_business:business,p_user:member.user_id,p_role:null,p_permissions:[]}));}}><button>{staffCopy[lang].remove}</button></form></details>}
         {owner && <form onSubmit={e => void mutate(e, () => client.rpc('suspend_staff', {
           p_business: business, p_user: member.user_id, p_blocked: !member.blocked_at,
         }))}>
@@ -1680,7 +1695,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
             <button>{t[12]}</button>
           </form>
         </details>}
-        <details><summary>{operationsText[2]}</summary>
+        {owner&&<details><summary>{operationsText[2]}</summary>
           <form key={JSON.stringify(member.store_scope)} onSubmit={e => void mutate(e, data => client.rpc('set_store_scope', {
             p_business: business, p_user: member.user_id, p_stores: data.has('all') ? null : data.getAll('branches'),
           }))}>
@@ -1690,7 +1705,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
             </label>)}
             <button>{t[12]}</button>
           </form>
-        </details></article>)}
+        </details>}</article>)}
     </>}
     {tab === 9 && <Suspense fallback={<div className="loading-skeleton" aria-busy="true"/>}>
       <AIChat plan={trialActive?'PREMIUM':paidActive?billing?.plan:billing?'FREE':undefined}
@@ -1777,37 +1792,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
         void import('./spreadsheet').then(module=>module.exportReport(rows,format)).catch(err=>setError(explain(err)));
       }}>{format.toUpperCase()}</button>)}
     </section>}
-    {tab === 11 && report && <>
-      {previousReport && <details className="period-compare"><summary>{d[5]} · {d[1]}</summary>
-        {[previousReport,report].map((item,index)=><div key={index}>
-          <span>{index?reportFrom:selectedReportPeriod&&previousReportPeriod(selectedReportPeriod).from}</span>
-          <meter min={0} max={Math.max(1,report.totals.revenue,previousReport.totals.revenue)} value={item.totals.revenue} aria-label={d[1]}/>
-          <strong>{money(item.totals.revenue)}</strong>
-        </div>)}
-      </details>}
-      <div className="grid report-kpis">
-        <article>{d[2]}<strong>{money(report.totals.profit)}</strong></article>
-        {finance.cost && report.totals.profit!==null && <article>{{uz:'Tannarx',ru:'Себестоимость',en:'Cost of goods sold'}[lang]}
-          <strong>{money(report.totals.revenue-report.totals.profit)}</strong></article>}
-        <article>{management[8]}<strong>{report.totals.revenue && report.totals.profit!==null ?
-          new Intl.NumberFormat(lang,{style:'percent',maximumFractionDigits:1}).format(report.totals.profit/report.totals.revenue):'—'}</strong></article>
-        <article>{reportText[10]}<strong>{money(report.totals.sales?Math.round(report.totals.revenue/report.totals.sales):null)}</strong></article>
-      </div>
-      <div className="grid"><article>{selectedReportPeriod?.from} → &lt;{selectedReportPeriod?.until}<strong>{money(report.totals.revenue)}</strong></article>
-        <article>{selectedReportPeriod?previousReportPeriod(selectedReportPeriod).from:''} → &lt;{selectedReportPeriod?.from}
-          <strong>{previousReport ? money(previousReport.totals.revenue) : '—'}</strong></article></div>
-      <div className="pos">
-        {[report.popular, report.slow].map((list, index) => <section key={index}>
-          <h2>{index === 0 ? (lang === 'ru' ? 'Популярные товары' : lang === 'en' ? 'Top products' : 'Ommabop mahsulotlar')
-            : (lang === 'ru' ? 'Слабые товары' : lang === 'en' ? 'Slow products' : 'Sekin sotiladigan mahsulotlar')}</h2>
-          {list.map(p => <article key={p.id}><b>{p.name}</b><span>{p.units}</span></article>)}
-        </section>)}
-      </div>
-      <div className="pos">
-        <section><h2>{t[4]}</h2>{report.branches.map(b => <article key={b.id}><b>{b.name}</b><span>{b.sales} · {money(b.revenue)}</span></article>)}</section>
-        <section><h2>{x[2]}</h2>{report.operators.map(o => <article key={o.operator_id}><small>{o.operator_id}</small><span>{o.sales} · {money(o.revenue)}</span></article>)}</section>
-      </div>
-    </>}
+    {tab === 11 && report && selectedReportPeriod && <AnalyticsReport {...{report,lang}} previous={previousReport} period={selectedReportPeriod} showCost={finance.cost} operatorNames={{...(canSeeStaffNames?operatorNames:{}),[user]:profile.includes('@')||profile===user?staffCopy[lang].person:profile}}/>}
     {tab === 12 && report && <>
       <h2>{management[9]}</h2>
       <div className="grid">
@@ -1867,6 +1852,12 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
     {error && <p role="alert">{error}</p>}
     <div className="sale-announcer no-print" role="status" aria-atomic="true">{confirmedSale &&
       <span key={confirmedSale.id} className="sale-toast"><CheckCircle2 size={19} aria-hidden="true" /><span>{posText[3]}</span><strong>{money(confirmedSale.amount)}</strong></span>}</div>
+    {receiptIssue?.kind==='load'&&<div className="no-print" role="status">{receiptStatus[0]} <button type="button" disabled={retryingReceipt} onClick={async()=>{
+      const entry=queue.find(e=>e.status==='confirmed'&&e.receiptId===receiptIssue.id);
+      if(!entry)return;retryReceipt(true);
+      try{await readConfirmedReceipt(receiptIssue.id,entry,false);requestAnimationFrame(()=>receiptNode.current?.scrollIntoView({block:'start'}))}
+      finally{retryReceipt(false)}
+    }}>{receiptStatus[1]}</button></div>}
     {pending.length > 0 && <p role="status">{t[19]} ({pending.length}) · {syncState === 'syncing' ? queueText[6] : syncState === 'error' ? queueText[7] : online ? queueText[3] : queueText[4]} <button disabled={busy || !online} onClick={() => void synchronize()}>{t[20]}</button></p>}
     {(pending.length > 0 || history.length > 0) && <details id="sale-queue"><summary>{queueText[0]}</summary>
       {[...pending,...history].map(entry => <article key={entry.request.p_request}>
@@ -1883,8 +1874,9 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
     {label && <Suspense fallback={<div className="loading-skeleton"/>}>
       <LabelStudio key={label.map(p=>p.id).join()} items={label} shop={branchName} lang={lang} close={()=>setLabel(null)}/>
     </Suspense>}
-    {receipt && <section className="receipt" style={{ width: width + 'mm' }}>
+    {receipt && <section className="receipt" key={receipt.id} ref={receiptNode} tabIndex={-1} aria-label={t[21]} style={{ width: width + 'mm' }}>
       {printer.logo&&<img className="slip-logo" alt={businessName} src={printer.logo}/>}
+      <small className="manual-receipt-copy">{{uz:'Nusxa',ru:'Копия',en:'Copy'}[lang]}</small>
       <h2>{t[21]}</h2>
       <small>{printer.address} {printer.phone}</small>
       <p>{businessName} · {branchName}</p>
@@ -1900,7 +1892,10 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
       <div className="slip-foot">{thanks[lang]}{paper.brand&&<small>{signature}</small>}</div>
       <div className="controls no-print"><select aria-label="mm"  value={width} onChange={e => setWidth(Number(e.target.value))}>
         <option value={58}>58 mm</option><option value={80}>80 mm</option>
-      </select><button onClick={() => window.print()}>{receiptTools[1]}</button>
+      </select><button onClick={() => {
+        if(receiptNode.current)receiptNode.current.dataset.manualCopy='true';
+        try{window.print()}catch{setReceiptIssue({id:receipt.id,kind:'print'})}
+      }}>{receiptTools[1]}</button>
         <button onClick={async () => {
           setReceiptFeedback(undefined);
           try {
@@ -1913,6 +1908,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
         }}>{receiptTools[0]}</button>
         <button aria-label={receiptTools[4]} onClick={() => { setReceiptFeedback(undefined); setReceipt(null); }}>×</button>
       </div>
+      {receiptIssue?.kind==='print'&&receiptIssue.id===receipt.id&&<p className="no-print" role="status">{receiptStatus[2]}</p>}
       {receiptFeedback?.id === receipt.id && <p className="no-print" role="status">{receiptTools[receiptFeedback.copied ? 2 : 3]}</p>}
     </section>}
   </>;
