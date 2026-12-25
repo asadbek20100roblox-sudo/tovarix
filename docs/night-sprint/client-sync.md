@@ -1,0 +1,13 @@
+# CLIENT – device synchronization status
+
+Settings → Sync now displays the already-loaded sale queue for the current account, business and branch. It exposes pending requests (server confirmation not received), retained rejected attempts (including separate count without replacement), and locally retained server-confirmed sales (normally up to 50). If local storage has not been read, counts are unknown rather than zero. Network state is a browser signal, not proof the server or another device is current. The panel describes how to verify a confirmed sale independently from another POS/phone using the same business and branch. It never claims live inventory synchronization or displays another account/device's private data.
+
+Retry uses the existing `synchronize()` and only allows it with a known pending queue, network online, no active sync/mutation, and no in-flight send. No change to IndexedDB, request IDs, server mutation, automatic sync cadence, sale totals, or authorization. The history button opens and focuses the existing sale-queue disclosure. Localized UZ/RU/EN, responsive scoped styling.
+
+Five focused queue presentation tests were run RED and GREEN (5/5 pass); physical phone/POS and hosted cross-device propagation are not verified here. No production changes or publication.
+
+## Entitlement refresh audit (no authorization change in this task)
+
+`billing_overview` returns server-derived `billing.plan` (effective plan) and is owner-only. Current `workspace_features` reads on initial mount, not subsequent observed plan changes. A one-shot read tagged by actual effective plan would be appropriate, but current purchase/expense rendering treats unknown features as open, supplier form ignores its read flag, and expense forms unmount when the feature value becomes false. A naive fail-closed refresh could either reveal stale UI or lose an unsent financial draft.
+
+Separate staged fix: track last observed server effective plan (do not infer from local trial/paid timestamps), validate strict boolean feature payload, discard stale responses; hide/disable gated actions during unknown/denied while preserving mounted forms and pending transaction intents. Never request owner-only billing data from staff. Existing server role/entitlement policies remain authoritative. Verify owner plan downgrade/upgrade while a purchase/expense draft is unsent, response races, offline/failed entitlement reads, and that no new transaction is submitted or data lost. This does not prove immediate remote-device plan updates because existing billing reads occur only on selected screens/revisions.

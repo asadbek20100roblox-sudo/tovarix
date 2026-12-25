@@ -1,0 +1,116 @@
+/* CLIENT disclosure headers: make the existing native summary a recognizable
+   full-width action, without changing the content, open state, API, or semantics.
+   Signup/account and analytics already own dedicated disclosure affordances. */
+@media screen {
+  main.workspace details:not(:where(.ta-list,.plan-card-details,.plan-comparison,.tvx-ai-starters,.signup details,.auth-card details,.menu-drawer details,.receipt details,.label-print details)) > summary:first-of-type {
+    box-sizing:border-box;
+    position:relative;
+    display:block;
+    list-style:none;
+    cursor:pointer;
+    inline-size:100%;
+    max-inline-size:100%;
+    min-block-size:max(52px,3.25rem);
+    margin:0;
+    padding-block:.75rem;
+    padding-inline:.75rem 2.75rem;
+    border:1px solid var(--blue-text);
+    border-radius:.75rem;
+    background:var(--blue-soft);
+    color:var(--blue-text);
+    font-size:1rem;
+    font-weight:700;
+    line-height:1.4;
+    white-space:normal;
+    overflow-wrap:anywhere;
+    align-content:center;
+    scroll-margin-block:5rem 7rem;
+  }
+
+  /* Only the visual marker changes: the native summary keeps mouse, touch,
+     Enter/Space, focus, expanded state and screen-reader behavior. */
+  main.workspace details:not(:where(.ta-list,.plan-card-details,.plan-comparison,.tvx-ai-starters,.signup details,.auth-card details,.menu-drawer details,.receipt details,.label-print details)) > summary:first-of-type::-webkit-details-marker {
+    display:none;
+  }
+  main.workspace details:not(:where(.ta-list,.plan-card-details,.plan-comparison,.tvx-ai-starters,.signup details,.auth-card details,.menu-drawer details,.receipt details,.label-print details)) > summary:first-of-type::after {
+    content:"";
+    position:absolute;
+    inset-block-start:50%;
+    inset-inline-end:1.15rem;
+    inline-size:.68rem;
+    block-size:.68rem;
+    border-right:2px solid currentColor;
+    border-bottom:2px solid currentColor;
+    transform:translateY(-70%) rotate(45deg);
+    pointer-events:none;
+  }
+  main.workspace details:not(:where(.ta-list,.plan-card-details,.plan-comparison,.tvx-ai-starters,.signup details,.auth-card details,.menu-drawer details,.receipt details,.label-print details))[open] > summary:first-of-type {
+    margin-block-end:.65rem;
+    background:var(--card);
+    box-shadow:inset 3px 0 0 var(--blue-text);
+  }
+  main.workspace details:not(:where(.ta-list,.plan-card-details,.plan-comparison,.tvx-ai-starters,.signup details,.auth-card details,.menu-drawer details,.receipt details,.label-print details))[open] > summary:first-of-type::after {
+    transform:translateY(-30%) rotate(-135deg);
+  }
+  main.workspace details:not(:where(.ta-list,.plan-card-details,.plan-comparison,.tvx-ai-starters,.signup details,.auth-card details,.menu-drawer details,.receipt details,.label-print details)) > summary:first-of-type:focus-visible {
+    outline:3px solid var(--blue-text);
+    outline-offset:2px;
+  }
+  @media (hover:hover) and (pointer:fine) {
+    main.workspace details:not(:where(.ta-list,.plan-card-details,.plan-comparison,.tvx-ai-starters,.signup details,.auth-card details,.menu-drawer details,.receipt details,.label-print details)) > summary:first-of-type:hover {
+      text-decoration:underline;
+      text-underline-offset:.18em;
+    }
+  }
+
+  /* Embedded feature icons stay inline with their text, but the old
+     decorative right-pointing demo arrow is replaced by the stateful marker. */
+  main.workspace details:not(:where(.ta-list,.plan-card-details,.plan-comparison,.tvx-ai-starters,.signup details,.auth-card details,.menu-drawer details,.receipt details,.label-print details)) > summary:first-of-type > svg {
+    display:inline-block;
+    vertical-align:middle;
+    margin-inline-end:.4em;
+  }
+  main.workspace.demo-workspace .staff-card details > summary > svg.lucide-chevron-right {
+    display:none;
+  }
+
+  /* POS frequently-used products, the product form's optional fields and
+     stock-card actions must not shrink into a narrow flex item on a phone. */
+  main.workspace :is(.frequent-products,.create-product > details,.inventory-card > details,.stock-detail > .retail-log,.count-stock,#sale-queue) {
+    inline-size:100%;
+    max-inline-size:100%;
+    min-inline-size:0;
+    flex:1 0 100%;
+  }
+
+  /* Analytics already has a real stateful trailing ChevronDown. Keep that
+     icon, applying only the same clear action surface and accessible sizing. */
+  main.workspace .ta-list > summary:first-of-type {
+    min-block-size:max(52px,3.25rem);
+    padding:.75rem .5rem;
+    border-radius:.6rem;
+    background:var(--blue-soft);
+    color:var(--blue-text);
+    line-height:1.4;
+    font-size:1rem;
+    overflow-wrap:anywhere;
+  }
+  main.workspace .ta-list[open] > summary:first-of-type {
+    background:var(--card);
+    box-shadow:inset 3px 0 0 var(--blue-text);
+  }
+
+  @media (forced-colors:active) {
+    main.workspace details:not(:where(.ta-list,.plan-card-details,.plan-comparison,.tvx-ai-starters,.signup details,.auth-card details,.menu-drawer details,.receipt details,.label-print details)) > summary:first-of-type,
+    main.workspace .ta-list > summary:first-of-type {
+      color:ButtonText;
+      background:ButtonFace;
+      border:1px solid ButtonText;
+      box-shadow:none;
+    }
+    main.workspace details:not(:where(.ta-list,.plan-card-details,.plan-comparison,.tvx-ai-starters,.signup details,.auth-card details,.menu-drawer details,.receipt details,.label-print details)) > summary:first-of-type:focus-visible,
+    main.workspace .ta-list > summary:first-of-type:focus-visible {
+      outline-color:Highlight;
+    }
+  }
+}

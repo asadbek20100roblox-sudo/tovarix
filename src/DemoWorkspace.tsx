@@ -8,7 +8,7 @@ import {Expiry,expiryNotices,type Lot} from './Expiry';
 import {DemoReports} from './DemoReports';
 import {tashkentDate} from './report-period';
 import {PublicPresentation,signupUrl} from './PublicPresentation';
-import {unitName,units,milli,searchKey} from './units';
+import {unitName,unitLabel,productCountLabel,units,milli,searchKey} from './units';
 import {SettingsHub,useAppearance} from './SettingsHub';
 import {useClientPalette} from './ClientPalette';
 import {stockNotice} from './NoticeCenter';
@@ -178,7 +178,7 @@ export function DemoWorkspace({ standalone = false,Studio }: {
       recent: [...sales].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4).map(s => ({ ...s, title: d[17] })),
     }} />}
     {(tab === 1 || tab === 2 || tab === 3) && <div className="page-enter">
-      <div className="page-heading"><div><p className="section-caption">{t[2]}</p><h1>{pages[tab]}</h1></div><span className="status-chip neutral">{state.products.length} {t[9].toLowerCase()}</span></div>
+      <div className="page-heading"><div><p className="section-caption">{t[2]}</p><h1>{pages[tab]}</h1></div><span className="status-chip neutral">{productCountLabel(state.products.length,lang)}</span></div>
       {tab===3&&<Expiry lots={lots} lang={lang} history={state.discarded?[{name:['Qatiq','Катык','Yogurt'][loc],label:'D-04',quantity:2.5,loss:'20000',created_at:state.discarded}]:[]} discard={async()=>save({...state,discarded:new Date().toISOString()})}/>}
       {tab===2&&<div className="retail-tools">
         <CatalogImport lang={lang} existing={state.products.map(p=>p.code)} write prices={false} done={()=>{}} applyDemo={rows=>save({...state,products:[...state.products,...rows.map(r=>({
@@ -203,7 +203,7 @@ export function DemoWorkspace({ standalone = false,Studio }: {
       }}>
         {[['name', t[27]], ['barcode', t[28]], ['price', t[29]], ['stock', t[30]]].map(([key, label]) =>
           <input key={key} name={key} required placeholder={label} aria-label={label} type={key === 'price' || key === 'stock' ? 'number' : 'text'} step={key==='stock'?'0.001':undefined} min={0} />)}
-        <label>{words[1]}<select name="unit">{units.filter(u=>u.digits===0||measured(u.id)).map(u=><option key={u.id}>{u.id}</option>)}</select></label>
+        <label>{words[1]}<select name="unit">{units.filter(u=>u.digits===0||measured(u.id)).map(u=><option key={u.id} value={u.id}>{unitLabel(u.id,lang)}</option>)}</select></label>
         <button type="button" onClick={e=>{
           const field=e.currentTarget.form?.elements.namedItem('barcode');
           if(field instanceof HTMLInputElement&&!field.value)field.value=internalBarcode();
@@ -219,7 +219,7 @@ export function DemoWorkspace({ standalone = false,Studio }: {
         <div className="catalog-list">{visible.map(p => <article className="product-row" key={p.id}>
           <span className={'product-icon ' + p.tone}><Package size={21} /></span>
           <div className="product-name"><strong>{p.names[loc]}</strong><small>{p.code}</small></div>
-          <div className="product-number"><strong>{money(p.price)} / {unitName(p.unit)}</strong><small className={p.stock <= 5 ? 'warning-text' : ''}>{t[16]} · {p.stock} {unitName(p.unit)}</small></div>
+          <div className="product-number"><strong>{money(p.price)} / {unitLabel(p.unit,lang)}</strong><small className={p.stock <= 5 ? 'warning-text' : ''}>{t[16]} · {p.stock} {unitLabel(p.unit,lang)}</small></div>
           {tab===2&&Studio&&<button className="icon-button label-action" aria-label={l[41]+' · '+p.names[loc]} onClick={()=>setLabel(p)}><Barcode size={19}/></button>}
           {tab === 1 && <button aria-label={'+' + p.names[loc]} className="icon-button add-product" disabled={(cart[p.id] || 0) >= p.stock} onClick={() => add(p)}><Plus size={17} /></button>}
         </article>)}</div>
@@ -300,9 +300,9 @@ export function DemoWorkspace({ standalone = false,Studio }: {
        const stock=(Number(qty)+(tab===10?Math.round(p.stock*1000):0))/1000;
        if(stock>1000000||stock<(cart[p.id]||0)){setError(t[36]);return}
        save({...state,products:state.products.map(item=>item.id===p.id?{...p,stock}:item)});
-       setError('');setStatus(p.names[loc]+' · '+stock+' '+unitName(p.unit));form.reset();
+       setError('');setStatus(p.names[loc]+' · '+stock+' '+unitLabel(p.unit,lang));form.reset();
       }}>
-       <select required name="id" aria-label={pages[2]}>{state.products.map(p=><option key={p.id} value={p.id}>{p.names[loc]} · {p.stock} {unitName(p.unit)}</option>)}</select>
+       <select required name="id" aria-label={pages[2]}>{state.products.map(p=><option key={p.id} value={p.id}>{p.names[loc]} · {p.stock} {unitLabel(p.unit,lang)}</option>)}</select>
        <input required name="amount" type="number" step=".001" min={tab===10?.001:0} max="1000000" placeholder={t[30]} aria-label={t[30]}/>
        <button>{tab===10?receiving:counting}</button>
       </form>

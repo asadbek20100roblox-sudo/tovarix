@@ -1,0 +1,42 @@
+/* Scoped POS and product workflow enhancements. Existing themes supply all color tokens. */
+.rw-tender, .rw-quantity, .rw-pricing, .rw-lots {min-width:0;max-width:100%;overflow-wrap:anywhere}
+.rw-note-mode,.rw-tender-actions,.rw-select-actions,.rw-lot-filters{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-block:10px;min-width:0
+}
+.rw-note-mode button,.rw-tender-actions button,.rw-select-actions button,.rw-lot-filters button,.rw-lots .rw-refresh{
+ white-space:normal;min-height:44px;min-width:0;line-height:1.25;padding:.6em .55em;overflow-wrap:anywhere
+}
+.rw-note-mode button[aria-pressed="true"],.rw-lot-filters button[aria-pressed="true"]{
+ background:var(--blue-soft);color:var(--blue-text);border-color:currentColor
+}
+.rw-tender .rw-notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:6px}
+.rw-tender .rw-notes button{white-space:normal;min-height:44px;font-size:inherit;min-width:0;overflow-wrap:anywhere}
+.rw-tender-result,.rw-price-status,.rw-stock{
+ background:var(--card);border:1px solid var(--line,var(--border));border-radius:12px;padding:10px;margin-block:10px;font-variant-numeric:tabular-nums
+}
+.rw-quantity .rw-stock{background:var(--surface)}
+.rw-quantity .rw-fill{width:100%;margin-bottom:8px;white-space:normal}
+.rw-net-hint{display:block;margin-bottom:10px;line-height:1.35}
+.rw-alert{display:block;color:#a32f2f;font-weight:650;white-space:normal}
+.dark .rw-alert{color:#ffb5b5}
+.rw-pricing,.rw-lots{padding:10px}
+.rw-pricing summary,.rw-lots summary{min-height:44px;align-content:center;line-height:1.4;cursor:pointer}
+.rw-pricing-fields{display:grid;gap:8px;grid-template-columns:minmax(0,1fr);margin-top:8px}
+.rw-pricing-fields :is(input,select,label){min-width:0;max-width:100%;width:100%}
+.rw-price-status{display:grid;gap:5px;background:var(--surface)}
+.rw-price-list{max-height:280px;overflow:auto;display:grid;gap:7px;padding:4px;margin-bottom:10px}
+.rw-pricing .rw-price-list label{display:grid;grid-template-columns:24px minmax(0,1fr);align-items:start;gap:10px;min-height:44px;padding:10px;border:1px solid var(--line,var(--border));border-radius:10px;background:var(--card);cursor:pointer}
+.rw-price-list label input[type="checkbox"]{height:20px;width:20px;margin:3px 0;accent-color:var(--blue-text)}
+.rw-price-list label span,.rw-price-list label strong{display:block;min-width:0;line-height:1.4}
+.rw-pricing>.primary-button{width:100%;min-height:44px}
+.rw-lot-header{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-top:8px}
+.rw-lot-filters{grid-template-columns:repeat(3,minmax(0,1fr))}
+.rw-lot-list{list-style:none;display:grid;gap:8px;max-height:300px;overflow:auto;padding:4px;margin:0 0 10px}
+.rw-lot-list li{display:grid;gap:5px;padding:10px;border:1px solid var(--line,var(--border));border-radius:10px;background:var(--surface)}
+.rw-lot-list li small{font-variant-numeric:tabular-nums}
+.rw-lots form{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.rw-lots form label{display:grid;gap:4px;min-width:0}
+.rw-lots form :is(input,button){min-height:44px;width:100%;min-width:0;max-width:100%}
+.rw-lots form button{white-space:normal}
+@media(max-width:360px){.rw-lot-filters{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.rw-note-mode button,.rw-lot-filters button,.rw-notes button{transition:none!important}}

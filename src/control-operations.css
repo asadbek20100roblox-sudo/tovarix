@@ -1,0 +1,56 @@
+/* CONTROL-only: shared workspace tokens keep both themes consistent. */
+.control-console :is(.cp-ops-toolbar,.cp-ops-queue,.cp-ops-ai-usage) {
+  min-width: 0;
+  display:grid;
+  gap: 10px;
+  align-items: center;
+  border:1px solid var(--border);
+  border-radius: 16px;
+  background:var(--card);
+  padding:12px;
+}
+.control-console :is(.cp-ops-toolbar,.cp-ops-queue) {
+  grid-template-columns: minmax(0,1fr) auto;
+}
+.control-console :is(.cp-ops-toolbar,.cp-ops-queue) button,.control-console .cp-ops-refresh {
+  min-height:44px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  white-space:normal;
+  max-width:100%;
+}
+.control-console .cp-ops-toolbar small,.control-console .cp-ops-queue small,.control-console .cp-ops-ai-usage small {
+  color:var(--muted);
+  line-height:1.4;
+  overflow-wrap:anywhere;
+}
+.control-console .cp-ops-queue label {
+  min-width:0;
+  display:grid;
+  gap:4px;
+}
+.control-console .cp-ops-queue select {width:100%;min-width:0;min-height:44px}
+.control-console .cp-ops-queue small {grid-column:1/-1}
+.control-console .cp-ops-notice-form {
+  display:grid;
+  align-content:start;
+  grid-template-columns:minmax(0,1fr);
+  gap:10px;
+}
+.control-console .cp-ops-notice-form label {width:100%;display:grid;gap:5px}
+.control-console .cp-ops-notice-form textarea {min-height:120px;width:100%;resize:vertical}
+.control-console .cp-ops-count {color:var(--muted);justify-self:end;margin-top:-8px}
+.control-console .cp-ops-preview {display:grid;gap:8px;min-width:0;overflow-wrap:anywhere}
+.control-console .cp-ops-preview p {white-space:pre-wrap;margin:0}
+.control-console .cp-ops-ai-usage {grid-template-columns:repeat(2,minmax(0,1fr))}
+.control-console .cp-ops-ai-usage>div {min-width:0;display:grid;gap:5px}
+.control-console .cp-ops-ai-usage strong {font-size:1.2rem;font-variant-numeric:tabular-nums}
+.control-console .cp-ops-quota {grid-column:1/-1}
+.control-console .cp-ops-quota progress {width:100%;height:12px;accent-color:var(--primary)}
+@media(max-width:540px){
+  .control-console :is(.cp-ops-toolbar,.cp-ops-queue){grid-template-columns:minmax(0,1fr)}
+  .control-console :is(.cp-ops-toolbar,.cp-ops-queue) button {width:100%}
+}
+@media(max-width:359px){.control-console .cp-ops-ai-usage {grid-template-columns:minmax(0,1fr)}}

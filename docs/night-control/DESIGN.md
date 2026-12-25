@@ -1,0 +1,14 @@
+# CONTROL Night UI / UX
+The operator needs an efficient, familiar workspace rather than decorative clutter. Keep existing authenticated data, workflow, AAL2 and audit conditions unchanged.
+- Visual direction: "Executive Aurora", a restrained ink-blue navigation rail, cool neutral surfaces, a small teal accent, accessible typography, and a layered static CSS background. Light and dark surfaces with no asset/network dependencies, no animated financial totals, no additional blur on repeated cards.
+- Preserve actual labels, dashboard values, page hierarchy, mobile drawer, and transaction confirmations. Add persistent density (comfortable/compact) with non-sensitive local device preference and unchanged 44px touch targets.
+- Add global local section search in the navigation. Search section and group labels, support accents and apostrophes. Empty search preserves existing collapsed groups; results never request any server data.
+- Improve explicit login labels, focus clarity, responsive input layout, long text wrapping and contrast; no auth logic change.
+- Run fixture-only visual and accessibility regressions at mobile/desktop widths. Existing ControlConsole and other agents' panels are not edited by this agent.
+
+## Implementation and validation
+- Section search uses only current-language visible labels, category aliases and normalized diacritics/apostrophes. Unknown queries report no result. Clear and existing drawer/keyboard controls remain. Search text is not persisted.
+- Comfortable/compact changes actual card and navigation spacing; only `control.density` is stored on the device. Auth/session, roles, transactions, permissions, RPC payloads and backend are unchanged.
+- Light/dark static color pairs: primary text on card 15.25:1 / 13.97:1; muted text 5.90:1 / 7.92:1; field border on card 3.47:1 / 4.43:1; active nav text 5.91:1; sign-in action text 5.79:1. These are token-pair calculations, not a complete accessibility certification.
+- Four node tests in `tests/control-night-ui.test.mjs` pass. Targeted ESLint on modified TS/TSX files passed. A CONTROL bundle built successfully (2428 transformed modules); root must rebuild after final border-contrast adjustment and integration. Existing Chromium baseline attempted with isolated synthetic backend but browser process crashed before rendering; no screenshots or runtime UI success claimed. New fixture `tests/integration/control-night-ui.mjs` awaits integrated browser run.
+- To verify the browser fixture, run the CONTROL Vite preview and node test in the same loopback execution session, with TOVARIX_CHROMIUM pointing to the installed headless binary and TOVARIX_CONTROL_LAYOUT_URL matching the preview port. Test all 15 sections using the repository control-layout fixture as well. No live data or external calls are required.

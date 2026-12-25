@@ -15,7 +15,9 @@ const exp = Math.floor(Date.now()/1000)+3600;
 const b64 = value=>Buffer.from(JSON.stringify(value)).toString('base64url');
 const session = { access_token:b64({alg:'HS256',typ:'JWT'})+'.'+b64({sub:id,exp,aal:'aal2',amr:[{method:'totp'}]})+'.c3ludGhldGlj',
   refresh_token:'synthetic-layout-only',expires_at:exp,expires_in:3600,token_type:'bearer',user };
-const browser=await chromium.launch({executablePath:process.env.TOVARIX_CHROMIUM || undefined,args:['--no-sandbox','--disable-dev-shm-usage']});
+const serverless=process.env.TVX_SERVERLESS_CHROMIUM==='1';
+const launch=()=>chromium.launch({executablePath:process.env.TOVARIX_CHROMIUM || undefined,args:['--no-sandbox','--disable-dev-shm-usage',...(serverless?['--no-zygote','--single-process','--disable-gpu']:[])]});
+let browser=await launch();
 try {
   for (const width of [320,360,390,412,430,768,1440]) {
     const mobile=width<768;
@@ -275,7 +277,8 @@ try {
       assert.equal(await desktop.isVisible(),true);
     }
     assert.deepEqual(unexpected,[]);
-    await context.close();
+    await context.close().catch(()=>{});
+    if(serverless){await browser.close().catch(()=>{});browser=await launch();}
     console.log('PASS CONTROL '+width+'px navigation, dashboard, forms and audit wrapping');
   }
 } finally { await browser.close(); }

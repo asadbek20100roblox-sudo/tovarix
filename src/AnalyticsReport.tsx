@@ -1,6 +1,7 @@
+import {useState} from 'react';
 import { ArrowDownRight, ArrowUpRight, Banknote, ChartPie, ChevronDown, Coins, CreditCard, Equal, ReceiptText, Store, Users, Wallet, type LucideIcon } from 'lucide-react';
 import {staffCopy} from './staff-login';
-import { paymentMix, revenueChange, reportRangeText } from './analytics-stats';
+import { paymentMix, revenueChange, reportRangeText, filterReportRows, type ReportOrder } from './analytics-stats';
 import { previousReportPeriod } from './report-period';
 import { labels, type Language } from './labels';
 import './analytics-report.css';
@@ -31,10 +32,10 @@ export function AnalyticsReport({report,previous,period,lang,showCost,operatorNa
   const ring=parts.map((part,i)=>({...part,start:parts.slice(0,i).reduce((s,p)=>s+p.share*100,0)}));
   const tenderIcons={cash:Banknote,card:CreditCard,balance:Wallet};
   const lists=[
-    {title:w.top,items:report.popular.filter(p=>p.units>0).map(p=>({id:p.id,label:p.name,value:w.quantity+': '+number.format(p.units)}))},
-    {title:w.slow,items:report.slow.map(p=>({id:p.id,label:p.name,value:w.quantity+': '+number.format(p.units)}))},
-    {title:t[4],items:report.branches.map(b=>({id:b.id,label:b.name,value:w.receipts+': '+number.format(b.sales)+' · '+money(b.revenue)}))},
-    {title:w.operators,items:report.operators.map((o,i)=>({id:o.operator_id,label:operatorNames[o.operator_id] || `${staffCopy[lang].person} ${number.format(i+1)}`,value:w.receipts+': '+number.format(o.sales)+' · '+money(o.revenue)}))},
+    {title:w.top,items:report.popular.filter(p=>p.units>0).map(p=>({id:p.id,label:p.name,rank:p.units,value:w.quantity+': '+number.format(p.units)}))},
+    {title:w.slow,items:report.slow.map(p=>({id:p.id,label:p.name,rank:p.units,value:w.quantity+': '+number.format(p.units)}))},
+    {title:t[4],items:report.branches.map(b=>({id:b.id,label:b.name,rank:b.revenue,value:w.receipts+': '+number.format(b.sales)+' · '+money(b.revenue)}))},
+    {title:w.operators,items:report.operators.map((o,i)=>({id:o.operator_id,label:operatorNames[o.operator_id] || `${staffCopy[lang].person} ${number.format(i+1)}`,rank:o.revenue,value:w.receipts+': '+number.format(o.sales)+' · '+money(o.revenue)}))},
   ];
   return <div className="ta-report">
     <header className="ta-head"><div className="ta-kicker"><Store size={17} aria-hidden="true"/>{w.overview}</div><p className="ta-range">{reportRangeText(period,lang)}</p>
@@ -60,8 +61,28 @@ export function AnalyticsReport({report,previous,period,lang,showCost,operatorNa
         {showCost&&totals.profit!==null&&<Metric Icon={Wallet} label={w.cost} value={money(totals.revenue-totals.profit)}/>}
       </div>
     </div>
-    <div className="ta-lists"><h2>{w.detail}</h2>{lists.map((list,i)=><details className="ta-list" key={i}><summary>{i<2?<ChartPie size={18} aria-hidden="true"/>:i===2?<Store size={18} aria-hidden="true"/>:<Users size={18} aria-hidden="true"/>}<span>{list.title}</span><ChevronDown size={17} aria-hidden="true"/></summary>
-      {list.items.length?<ul>{list.items.map(row=><li key={row.id}><b>{row.label}</b><span>{row.value}</span></li>)}</ul>:<p>{w.noRows}</p>}
-    </details>)}</div>
+    <div className="ta-lists"><h2>{w.detail}</h2>{lists.map((list,i)=><ReportList key={i} {...{list,lang}} icon={i<2?ChartPie:i===2?Store:Users} metric={i<2?'quantity':'revenue'}/>)}</div>
   </div>;
+}
+
+const browseCopy={
+ uz:{search:'Nomi bo‘yicha qidirish',order:'Saralash',original:'Hisobot tartibi',highQuantity:'Miqdori ko‘p',lowQuantity:'Miqdori kam',highRevenue:'Tushumi ko‘p',lowRevenue:'Tushumi kam',result:'Topildi',noMatch:'Qidiruv bo‘yicha natija yo‘q.',clear:'Tozalash'},
+ ru:{search:'Поиск по названию',order:'Сортировка',original:'Как в отчёте',highQuantity:'Сначала больше продаж',lowQuantity:'Сначала меньше продаж',highRevenue:'Сначала высокая выручка',lowRevenue:'Сначала низкая выручка',result:'Найдено',noMatch:'По запросу ничего не найдено.',clear:'Сбросить'},
+ en:{search:'Search by name',order:'Sort',original:'Report order',highQuantity:'Highest quantity',lowQuantity:'Lowest quantity',highRevenue:'Highest revenue',lowRevenue:'Lowest revenue',result:'Matches',noMatch:'No search matches.',clear:'Reset'},
+} as const;
+function ReportList({list,lang,icon:Icon,metric}:{list:{title:string;items:{id:string;label:string;value:string;rank:number}[]};lang:Language;icon:LucideIcon;metric:'quantity'|'revenue'}){
+ const copy=browseCopy[lang], w=words[lang];
+ const [query,setQuery]=useState(''),[order,setOrder]=useState<ReportOrder>('original');
+ const found=filterReportRows(list.items,query,order,lang);
+ const options={original:copy.original,high:metric==='quantity'?copy.highQuantity:copy.highRevenue,low:metric==='quantity'?copy.lowQuantity:copy.lowRevenue};
+ return <details className="ta-list"><summary><Icon size={18} aria-hidden="true"/><span>{list.title}</span><small className="ta-list-count">{new Intl.NumberFormat(lang).format(list.items.length)}</small><ChevronDown size={17} aria-hidden="true"/></summary>
+   {list.items.length? <>
+     <div className="ta-browse-controls">
+       <label><span>{copy.search}</span><input type="search" value={query} onChange={e=>setQuery(e.target.value)} aria-label={list.title+': '+copy.search}/></label>
+       <label><span>{copy.order}</span><select value={order} onChange={e=>setOrder(e.target.value as ReportOrder)} aria-label={list.title+': '+copy.order}>{(['original','high','low'] as const).map(id=><option key={id} value={id}>{options[id]}</option>)}</select></label>
+     </div>
+     {(query||order!=='original')&&<div className="ta-browse-state"><small role="status">{copy.result}: {found.length}/{list.items.length}</small><button type="button" onClick={()=>{setQuery('');setOrder('original')}}>{copy.clear}</button></div>}
+     {found.length?<ul>{found.map(row=><li key={row.id}><b>{row.label}</b><span>{row.value}</span></li>)}</ul>:<p>{copy.noMatch}</p>}
+   </>:<p>{w.noRows}</p>}
+ </details>;
 }

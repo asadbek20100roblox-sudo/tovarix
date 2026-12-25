@@ -1,5 +1,7 @@
 # PRO · 3D product model pilot
 
+> **Unpublished follow-up, 26 December:** migration 85 adds PLUS (5 slots) while retaining PRO/PREMIUM (20). The historical migration-84 description below remains valid for deployed policy 84. See [candidate policy and release gate](night-sprint/product-model-plus.md).
+
 Open Products and tap the product name marked **3D**. The model fetches only after the card opens. Drag to rotate and pinch to zoom; reset restores the view. A permitted, authenticated employee of the same business can inspect the model; owner upload/replace/remove is separate. Ordinary catalog, checkout, pricing, stock, and existing data remain unchanged. Missing/invalid/offline models show a product-name/barcode fallback.
 
 ## Limits and access

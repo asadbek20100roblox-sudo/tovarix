@@ -1,6 +1,7 @@
 import { retail105, openingImport } from './capabilities';
 import type { ProductRow } from './catalog-input';
 import { useState } from 'react';
+import { unitLabel } from './units';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Language } from './labels';
 import { parseCatalogCsv, productFields, validateCatalogRows } from './catalog-input';
@@ -92,7 +93,7 @@ export function CatalogImport({client,business,user,store,lang,done,existing,app
       <p>{t[4]}: {rows.length-1}</p>
       {parsed.errors.length>0&&<p role="alert">{t[3]}: {parsed.errors.join(', ')}</p>}
       {duplicates.length>0&&<p role="alert">{{uz:'Katalogda mavjud',ru:'Уже в каталоге',en:'Already in catalog'}[lang]} · {duplicates.length} · {duplicates.slice(0,5).map(p=>p.barcode).join(', ')}</p>}
-      <ul style={{maxHeight:240,overflow:'auto'}}>{parsed.products.map(row=><li key={row.barcode}>{row.name} · {row.barcode} · {row.price} UZS · {row.cost} UZS {row.category} {row.stock} {row.unit}</li>)}</ul>
+      <ul style={{maxHeight:240,overflow:'auto'}}>{parsed.products.map(row=><li key={row.barcode}>{row.name} · {row.barcode} · {row.price} UZS · {row.cost} UZS {row.category} {row.stock} {row.unit?unitLabel(row.unit,lang):''}</li>)}</ul>
       <select hidden={opening} value={opening?'reject':mode} aria-label={t[5]} disabled={busy} onChange={e=>setMode(e.target.value as typeof mode)}>
         {modes.map((value,i)=><option disabled={value==='update'&&!prices} value={value} key={value}>{t[5+i]}</option>)}
       </select>

@@ -4,6 +4,8 @@ import {ask} from './ControlUI';
 import type {Language} from './labels';
 import {plans} from './plans';
 import {businessId,findTerm} from './subscription-guard';
+import {tashkentDatePreset,validPaidDay} from './control-directory-view';
+import './control-directory.css';
 
 type Row=Record<string,unknown>;
 const labels={
@@ -27,10 +29,11 @@ export function ControlTerm({client,row,lang,search,offset,busy,setBusy,update,n
    ru:['Тариф изменится сразу. Списаний и возвратов не будет.','Сохраняется текущий срок до','Новая дата окончания (необязательно)'],
    en:['The plan changes immediately. No charge or refund.','Keep current expiry','New end date (optional)']
  }[lang];
+ const preset={uz:{days:(n:number)=>'Bugundan '+n+' kun',clear:'Joriy muddatni saqlash',preview:'Yangi tugash vaqti',old:'Joriy muddat',scope:'Toshkent vaqti · faqat ko‘rib chiqish'},ru:{days:(n:number)=>n+' дней от сегодня',clear:'Оставить текущий срок',preview:'Предварительный новый срок',old:'Текущий срок',scope:'Время Ташкента · только предварительный расчёт'},en:{days:(n:number)=>n+' days from today',clear:'Keep existing expiry',preview:'New expiry preview',old:'Current expiry',scope:'Tashkent time · preview only'}}[lang];
  const date=(value:unknown)=>new Date(String(value)).toLocaleString(lang,{timeZone:'Asia/Tashkent',dateStyle:'medium',timeStyle:'short'});
  const shorten={uz:'Muddatni qisqartirish',ru:'Сократить срок',en:'Shorten paid term'}[lang];
  const earlier=(value:string)=>paid&&Date.parse(value)<Date.parse(String(row.paid_until));
- const endOfDay=(day:string)=>day+'T23:59:59+05:00';
+ const previewUntil=expiry?validPaidDay(expiry):switching?String(row.paid_until):null;
  async function read(){
    const page=async(n:number,q='')=>{
      const r=await client.rpc('control_platform',{p_area:'subscriptions',p_search:q,p_offset:n});
@@ -49,7 +52,7 @@ export function ControlTerm({client,row,lang,search,offset,busy,setBusy,update,n
    const chosen=values.get('until');
    const preserve=switching&&!chosen;
    // Pass the original timestamp through, including its fractional seconds and offset.
-   const until=preserve?String(row.paid_until):endOfDay(String(chosen));
+   const until=preserve?String(row.paid_until):(validPaidDay(String(chosen??''))??'');
    const action=end||free&&trial?'end-trial':free?'cancel-plan':'grant-plan';
    const target=end?(paid?String(row.plan):'FREE'):plan;
    if(!refresh){
@@ -102,7 +105,12 @@ export function ControlTerm({client,row,lang,search,offset,busy,setBusy,update,n
      </select></label>
      {switching&&!trial&&!expiry&&<small>{note[0]} {note[1]} · {date(row.paid_until)} (Tashkent)</small>}
      {plan&&!free&&<label key={plan}>{switching?note[2]:t[3]} · Tashkent<input name="until" type="date" value={expiry} onChange={e=>{setExpiry(e.target.value);fail('')}} required={!switching} disabled={busy}/></label>}
-     {plan&&!free&&!trial&&expiry&&earlier(endOfDay(expiry))&&<small role="status">{t[8]}</small>}
+     {plan&&!free&&!trial&&<div className="term-presets" aria-label={t[3]}>
+       {[7,30,90].map(days=><button key={days} type="button" disabled={busy} onClick={()=>{setExpiry(tashkentDatePreset(days));fail('')}}>{preset.days(days)}</button>)}
+       {switching&&<button type="button" disabled={busy||!expiry} onClick={()=>{setExpiry('');fail('')}}>{preset.clear}</button>}
+     </div>}
+     {plan&&!free&&!trial&&previewUntil&&<div className="term-preview" role="status"><strong>{preset.preview} · {date(previewUntil)}</strong>{paid&&<small>{preset.old} · {date(row.paid_until)}</small>}<small>{preset.scope}</small></div>}
+     {plan&&!free&&!trial&&expiry&&previewUntil&&earlier(previewUntil)&&<small role="status">{t[8]}</small>}
      {free&&!trial&&!paid&&<small>FREE · {t[11]}</small>}
      {free&&paid&&!trial&&<p>{t[6]}</p>}
      {trial&&plan&&(!free||paid)&&<p>{t[7]}</p>}

@@ -1,4 +1,8 @@
 @import "./client-theme.css";
+@import "./client-night.css";
+@import "./workspace-disclosure.css";
+@import "./printer-followup.css";
+@import "./shift-cash-count.css";
 
 /* Web, Android and the standalone demo share these tokens. */
 @media screen {

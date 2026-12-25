@@ -92,7 +92,7 @@ try {
     return page;
   }
   const page = await openWeb();
-  const checkout = target => target.locator('.bottom-navigation').getByRole('button', { name: 'Checkout', exact: true }).click();
+  const checkout = target => target.locator('.bottom-navigation').getByRole('button', { name: 'Sales (Checkout)', exact: true }).click();
   await checkout(page);
   await page.getByRole('spinbutton', { name: 'Cash in drawer' }).fill('0');
   await page.getByRole('button', { name: 'Open shift', exact: true }).click();

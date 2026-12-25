@@ -1,0 +1,422 @@
+{
+  "audit_basis": "merged local TOVARIX candidate with user-approved PLUS 3D follow-up; source only; no live database or settings inspected",
+  "base_git_commit": "acd69082f95332c3f8cd5a3c29e913c7fd666dbc",
+  "currency": "UZS",
+  "current_runtime_verified": false,
+  "null_catalog_limit_meaning": "No marketing cap in UI; SQL technical ceilings still apply.",
+  "owner_excluded_from_employee_members": true,
+  "smart_ai_shared_allowance": "all modes per business, not per employee; weekly Mon 00:00 Asia/Tashkent for FREE/START, other plans daily. Runtime may differ from seed.",
+  "gates": {
+    "managed_employee_login": {
+      "client_flag": "VITE_STAFF_ACCOUNTS",
+      "requires": [
+        "migration 20261225090000_staff_login.sql",
+        "staff-account Edge",
+        "verified owner active session",
+        "seat limit",
+        "individual permissions"
+      ]
+    },
+    "smart_ai": {
+      "client_flag": "VITE_SMART_AI_104",
+      "edge_flag": "SMART_AI_104",
+      "requires": [
+        "migration 20261223090100_smart_ai.sql",
+        "approved Edge/provider",
+        "runtime feature settings and allowance",
+        "global switch and monetary/request cap",
+        "role and store permissions",
+        "network"
+      ]
+    },
+    "retail105": {
+      "client_flag": "VITE_RETAIL_105",
+      "requires": [
+        "migration 20261224090000_smart_retail.sql",
+        "runtime plan-scoped switches",
+        "permissions and hardware/provider if relevant"
+      ]
+    },
+    "product_models": {
+      "client_flag": "VITE_PRODUCT_MODELS_84",
+      "requires": [
+        "migration 20261225130000_product_models.sql",
+        "additive candidate migration 20261225140000_product_models_plus.sql (not deployed)",
+        "private bucket and product-model Edge",
+        "same business and active plan",
+        "online compatible WebGL viewer"
+      ],
+      "pilot_total_reserved_slots": 100,
+      "max_bytes_per_glb": 5242880,
+      "owner_upload_only": true,
+      "owner_can_remove_after_downgrade": true,
+      "per_business_reserved_slots_by_plan": {
+        "PLUS": 5,
+        "PRO": 20,
+        "PREMIUM": 20
+      },
+      "grandfathered_slots": "Existing models remain; replacement of occupied slots allowed, new reserved slots denied while at or above cap.",
+      "deployment_status": "local candidate only; PLUS requires verified migration 85"
+    }
+  },
+  "plans": [
+    {
+      "plan": "FREE",
+      "monthly_uzs": 0,
+      "annual_uzs": 0,
+      "catalog_display_limits": {
+        "employees": 0,
+        "products": 100,
+        "branches": 1
+      },
+      "technical_ceiling": {
+        "employee_members": 0,
+        "products": 100,
+        "branches": 1
+      },
+      "catalog_features": [
+        "pos",
+        "inventory",
+        "receipts",
+        "returns",
+        "ai",
+        "debts"
+      ],
+      "legacy_ai_default": {
+        "requests": 5,
+        "period": "day"
+      },
+      "smart_ai_seed_default": {
+        "requests": 1,
+        "period": "week",
+        "mode_ceiling_and_seed": [
+          "assistant"
+        ],
+        "scope": "business",
+        "mutable_by_AAL2_super_admin": true
+      },
+      "managed_employee_login_plan_eligible": false,
+      "retail105_seed_features": [],
+      "retail105_receipt_branded_default": true,
+      "product_model_pilot_plan_eligible": false,
+      "product_model_reserved_slots": 0
+    },
+    {
+      "plan": "START",
+      "monthly_uzs": 39000,
+      "annual_uzs": 449000,
+      "catalog_display_limits": {
+        "employees": 0,
+        "products": 500,
+        "branches": 1
+      },
+      "technical_ceiling": {
+        "employee_members": 0,
+        "products": 500,
+        "branches": 1
+      },
+      "catalog_features": [
+        "pos",
+        "inventory",
+        "receipts",
+        "returns",
+        "ai",
+        "debts",
+        "expenses",
+        "suppliers",
+        "purchases"
+      ],
+      "legacy_ai_default": {
+        "requests": 15,
+        "period": "day"
+      },
+      "smart_ai_seed_default": {
+        "requests": 3,
+        "period": "week",
+        "mode_ceiling_and_seed": [
+          "assistant"
+        ],
+        "scope": "business",
+        "mutable_by_AAL2_super_admin": true
+      },
+      "managed_employee_login_plan_eligible": false,
+      "retail105_seed_features": [
+        "import",
+        "scale"
+      ],
+      "retail105_receipt_branded_default": true,
+      "product_model_pilot_plan_eligible": false,
+      "product_model_reserved_slots": 0
+    },
+    {
+      "plan": "STANDARD",
+      "monthly_uzs": 119000,
+      "annual_uzs": 1299000,
+      "catalog_display_limits": {
+        "employees": 3,
+        "products": 2000,
+        "branches": 1
+      },
+      "technical_ceiling": {
+        "employee_members": 3,
+        "products": 2000,
+        "branches": 1
+      },
+      "catalog_features": [
+        "pos",
+        "inventory",
+        "receipts",
+        "returns",
+        "ai",
+        "debts",
+        "expenses",
+        "suppliers",
+        "purchases",
+        "smart_qarz"
+      ],
+      "legacy_ai_default": {
+        "requests": 30,
+        "period": "day"
+      },
+      "smart_ai_seed_default": {
+        "requests": 5,
+        "period": "day",
+        "mode_ceiling_and_seed": [
+          "assistant",
+          "forecast",
+          "advisor"
+        ],
+        "scope": "business",
+        "mutable_by_AAL2_super_admin": true
+      },
+      "managed_employee_login_plan_eligible": true,
+      "retail105_seed_features": [
+        "import",
+        "scale",
+        "prices",
+        "payments"
+      ],
+      "retail105_receipt_branded_default": false,
+      "product_model_pilot_plan_eligible": false,
+      "product_model_reserved_slots": 0
+    },
+    {
+      "plan": "PLUS",
+      "monthly_uzs": 249000,
+      "annual_uzs": 2599000,
+      "catalog_display_limits": {
+        "employees": 10,
+        "products": 10000,
+        "branches": 3
+      },
+      "technical_ceiling": {
+        "employee_members": 10,
+        "products": 10000,
+        "branches": 3
+      },
+      "catalog_features": [
+        "pos",
+        "inventory",
+        "receipts",
+        "returns",
+        "ai",
+        "debts",
+        "expenses",
+        "suppliers",
+        "purchases",
+        "smart_qarz"
+      ],
+      "legacy_ai_default": {
+        "requests": 60,
+        "period": "day"
+      },
+      "smart_ai_seed_default": {
+        "requests": 5,
+        "period": "day",
+        "mode_ceiling_and_seed": [
+          "assistant",
+          "forecast",
+          "advisor"
+        ],
+        "scope": "business",
+        "mutable_by_AAL2_super_admin": true
+      },
+      "managed_employee_login_plan_eligible": true,
+      "retail105_seed_features": [
+        "import",
+        "scale",
+        "prices",
+        "payments"
+      ],
+      "retail105_receipt_branded_default": false,
+      "product_model_pilot_plan_eligible": true,
+      "product_model_reserved_slots": 5
+    },
+    {
+      "plan": "PRO",
+      "monthly_uzs": 599000,
+      "annual_uzs": 5999000,
+      "catalog_display_limits": {
+        "employees": 50,
+        "products": 50000,
+        "branches": 10
+      },
+      "technical_ceiling": {
+        "employee_members": 50,
+        "products": 50000,
+        "branches": 10
+      },
+      "catalog_features": [
+        "pos",
+        "inventory",
+        "receipts",
+        "returns",
+        "ai",
+        "debts",
+        "expenses",
+        "suppliers",
+        "purchases",
+        "smart_qarz"
+      ],
+      "legacy_ai_default": {
+        "requests": 150,
+        "period": "day"
+      },
+      "smart_ai_seed_default": {
+        "requests": 20,
+        "period": "day",
+        "mode_ceiling_and_seed": [
+          "assistant",
+          "forecast",
+          "advisor",
+          "product",
+          "invoice"
+        ],
+        "scope": "business",
+        "mutable_by_AAL2_super_admin": true
+      },
+      "managed_employee_login_plan_eligible": true,
+      "retail105_seed_features": [
+        "import",
+        "scale",
+        "prices",
+        "payments"
+      ],
+      "retail105_receipt_branded_default": false,
+      "product_model_pilot_plan_eligible": true,
+      "product_model_reserved_slots": 20
+    },
+    {
+      "plan": "PREMIUM",
+      "monthly_uzs": 1219000,
+      "annual_uzs": 10999000,
+      "catalog_display_limits": {
+        "employees": null,
+        "products": null,
+        "branches": null
+      },
+      "technical_ceiling": {
+        "employee_members": 500,
+        "products": 250000,
+        "branches": 1000
+      },
+      "catalog_features": [
+        "pos",
+        "inventory",
+        "receipts",
+        "returns",
+        "ai",
+        "debts",
+        "expenses",
+        "suppliers",
+        "purchases",
+        "smart_qarz"
+      ],
+      "legacy_ai_default": {
+        "requests": 300,
+        "period": "day"
+      },
+      "smart_ai_seed_default": {
+        "requests": 50,
+        "period": "day",
+        "mode_ceiling_and_seed": [
+          "assistant",
+          "forecast",
+          "advisor",
+          "product",
+          "invoice"
+        ],
+        "scope": "business",
+        "mutable_by_AAL2_super_admin": true
+      },
+      "managed_employee_login_plan_eligible": true,
+      "retail105_seed_features": [
+        "import",
+        "scale",
+        "prices",
+        "payments"
+      ],
+      "retail105_receipt_branded_default": false,
+      "product_model_pilot_plan_eligible": true,
+      "product_model_reserved_slots": 20
+    }
+  ],
+  "source_hashes": [
+    {
+      "path": "src/plans.ts",
+      "sha256": "6641b092ee4f12da2689b2c17e691d203b7d42dbed501a3f92dac6b47ff0be10"
+    },
+    {
+      "path": "supabase/migrations/20261127055958_billing.sql",
+      "sha256": "f9f5a4b1e5b93437c46af8fb115a35f9020a89f932f49a99b6dfcb34cf6cf93b"
+    },
+    {
+      "path": "supabase/migrations/20261127103118_live_entitlements.sql",
+      "sha256": "f9b53ea1cc34e597b7095c3474444e8a6285408bc0b8cdd8956b0ffcf72e7c30"
+    },
+    {
+      "path": "supabase/migrations/20261223090100_smart_ai.sql",
+      "sha256": "949fa1dd93eaf81d59cf433109367f28f3b73eee18368eb9045cf3af33bed4e9"
+    },
+    {
+      "path": "supabase/migrations/20261224090000_smart_retail.sql",
+      "sha256": "1f6b59151f1fde4c2a84a1df7d1a59c8b767f843190d0ab13e7b1d2eca2d96bc"
+    },
+    {
+      "path": "supabase/migrations/20261225130000_product_models.sql",
+      "sha256": "0015888ffc7b6cd36c87ce25274352bcb89948dd510dd0ebd7b8a949af494007"
+    },
+    {
+      "path": "src/PlanCarousel.tsx",
+      "sha256": "62129b900436551297950565b4040914168857a88ba577d3758a25bb7cb196d3"
+    },
+    {
+      "path": "src/capabilities.ts",
+      "sha256": "536a08b4ed9b6684fbcfc07434c95911669586ff9eaa87d789622c2aeec85d62"
+    },
+    {
+      "path": "src/AITools.tsx",
+      "sha256": "1d28c4af0ebcc035628a437ded46afe97b5ec3320dc68a4348aef0ce5c2aac59"
+    },
+    {
+      "path": "src/Workspace.tsx",
+      "sha256": "c7b5d9ba526321b6467407c0533b7579fe67e4c49e099e010bd62da84c10a538"
+    },
+    {
+      "path": "src/AIChat.tsx",
+      "sha256": "ea13cef192283ae433551e3d09733b4f4ff862808b2dd3bcacbe0bd2ec1433dd"
+    },
+    {
+      "path": "supabase/migrations/20261225090000_staff_login.sql",
+      "sha256": "4947480b04f014aa18f69f91b735cf4001ea1c9dd058551a8621094482b9ad6d"
+    },
+    {
+      "path": "supabase/migrations/20261127160100_control_directory.sql",
+      "sha256": "54737be558509ef128d49325f676f36ec8f65f9fc918e2f6a0ebabad3ad7e550"
+    },
+    {
+      "path": "supabase/migrations/20261225140000_product_models_plus.sql",
+      "sha256": "04d441d7024caeb6d931e3c6717526add2b24a865bbc01141ab542939dd04cd4"
+    }
+  ]
+}

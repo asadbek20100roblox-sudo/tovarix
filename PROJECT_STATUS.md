@@ -196,3 +196,13 @@ Build 28 was promoted on 2026-12-23 from commit e7545196e01b48baf91e88a6cb41ab5c
 The five changes were reviewed together against the retail-accessibility baseline: checkout receipts, analytics, employee accounts, mobile ledger/finance layout and shared themes. Employee breakdowns now show authorized display names or localized fallback labels rather than technical IDs. The disposable CI workflow now includes Chromium checks of all five client palettes, electronic/paired-USB receipts, scoped report visualizations, and customer/finance screens at narrow widths and large text.
 
 Release gate: run the complete disposable GoTrue/PostgREST workflow and restore rehearsal, then follow docs/STAFF-ACCOUNTS.md for migration 83, the restricted staff-account function and post-deployment verification before enabling employee onboarding. A frontend with the server flag off is not a complete release of employee account creation. Browser receipt tests simulate USB; no physical printer, fiscal receipt certification, real Android hardware, production account, sale or database change is claimed.
+
+
+## 2026-12-26 · Night UX candidate (not deployed)
+Based on acd69082; 6 parallel agents, 20 new workflow features plus mobile warehouse priority, plan presentation, and sync status. Completed integrated TypeScript, ESLint, both local builds, 175/175 full tests before the final presentation changes, 43/43 final targeted tests, and synthetic browser workflows. More details and limits in docs/NIGHT_UPGRADE_REPORT.md and docs/TARIFF_MATRIX_NIGHT.md. Owner explicitly prohibited publication. No live data, billing, AI provider, production schema or deployment changes.
+
+### 2026-12-26 · 3D PLUS / printer follow-up (not deployed)
+Owner selected PLUS+PRO+PREMIUM. Additive migration 85 staged locally only (5/20/20 slots, 100 global, 5 MiB each); private Storage and role checks retained. Device chooser/search/test and system-print fallback added; physical Android/POS/printer not verified. Full 193/193 tests, TS, lint, both builds and focused 3D/printer/browser regressions passed. No published version or live changes. See docs/HARDWARE_3D_FOLLOWUP.md.
+
+### 2026-12-26 — Essential shop workflows
+Four additional workflows merged and target-tested. Owner approved release at 01:01 UZT; publication gated on aggregate tests and hosted configuration validation. Default GitHub branch now contains an independent backup setup; do not replace it. Separate release source branch from dot/pro-product-3d.

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
-import { Eye, EyeOff, LogOut, Moon, Sun } from 'lucide-react';
+import { Eye, EyeOff, LogOut, Moon, Sun, ShieldCheck } from 'lucide-react';
 import { AccountAccess } from './AccountAccess';
 import { Brand } from './AppNavigation';
 import { ControlConsole } from './ControlConsole';
@@ -18,6 +18,9 @@ import { selectControlFactor, setupControlFactor } from './control-mfa';
 import type { ControlFactor } from './control-mfa';
 import './style.css';
 import './premium.css';
+import './control-night.css';
+import {readControlDensity, saveControlDensity} from './control-appearance';
+import type {ControlDensity} from './control-appearance';
 
 const copy = {
   uz: ['Administrator kirishi','Parol','Kirish','TOTP sozlash','Autentifikator kodi','Tasdiqlash','Kirish yopiq','Chiqish','Tungi mavzu'],
@@ -46,6 +49,8 @@ type DeviceStorage = ReturnType<typeof trustedDeviceStorage>;
 function Control({ client, authOrigin, device }: { client: SupabaseClient | null; authOrigin?: string; device?: DeviceStorage }) {
   const [lang, setLang] = useState<Language>(()=>{const l=localStorage.getItem('control.language');return l==='en'||l==='ru'?l:'uz'});
   const [dark, setDark] = useState(()=>localStorage.getItem('control.theme')==='dark');
+  const [density,setDensity]=useState<ControlDensity>(()=>{try{return readControlDensity(localStorage)}catch{return 'comfortable'}});
+  useEffect(()=>{try{saveControlDensity(localStorage,density)}catch{/* Device preference is optional. */}},[density]);
   useEffect(()=>{localStorage.setItem('control.language',lang);localStorage.setItem('control.theme',dark?'dark':'light')},[lang,dark]);
   const [session, setSession] = useState<Session | null>();
   const [state, setState] = useState<'closed' | 'pending' | 'mfa' | 'ready' | 'recovery'>('pending');
@@ -184,16 +189,27 @@ function Control({ client, authOrigin, device }: { client: SupabaseClient | null
       return established;
     });
   }
+  const appearanceText={
+    uz:{density:'Ko‘rinish zichligi',comfortable:'Qulay',compact:'Ixcham',entry:'Platformani boshqarish'},
+    ru:{density:'Плотность интерфейса',comfortable:'Удобно',compact:'Компактно',entry:'Управление платформой'},
+    en:{density:'Display density',comfortable:'Comfortable',compact:'Compact',entry:'Platform administration'},
+  }[lang];
   const preferences=<>      <select aria-label="Language" value={lang} onChange={e => setLang(e.target.value as Language)}>
         {Object.entries(languageNames).map(([code,name]) => <option key={code} value={code}>{name}</option>)}
       </select><button className="icon-button" aria-label={t[8]} aria-pressed={dark} onClick={() => setDark(!dark)}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
 </>;
-  return <main className={'workspace control-workspace ' + (dark ? 'dark' : 'light')}>
+  const densityPreference=<label className="control-density-field">{appearanceText.density}
+    <select aria-label={appearanceText.density} value={density} onChange={e=>setDensity(e.target.value==='compact'?'compact':'comfortable')}>
+      <option value="comfortable">{appearanceText.comfortable}</option>
+      <option value="compact">{appearanceText.compact}</option>
+    </select>
+  </label>;
+  return <main className={'workspace control-workspace ' + (dark ? 'dark' : 'light')} data-density={density}>
     {state!=='ready'&&<><header className="brand-strip control-brand-strip"><Brand /><div className="controls">
       {preferences}
       {session && <button className="icon-button" disabled={busy} aria-label={t[7]} onClick={() => void endSession('manual')}><LogOut size={17} /></button>}
     </div></header>
-    <div className="page-heading"><h1>TOVARIX CONTROL</h1></div></>}
+    <div className="page-heading control-entry-heading"><span className="control-entry-badge"><ShieldCheck aria-hidden="true" size={18}/>{appearanceText.entry}</span><h1>TOVARIX CONTROL</h1></div></>}
     {(!client || (session && state === 'closed')) && <p role="status">{t[6]}</p>}
     {ended&&<p role="status">{({
       uz:{idle:'Seans faollik bo‘lmagani uchun yakunlandi. Qayta kiring.',password:'Parol o‘zgardi. Qayta kiring.'},
@@ -239,9 +255,11 @@ function Control({ client, authOrigin, device }: { client: SupabaseClient | null
           maxLength={4096} aria-label={recoveryCopy[lang][1]} placeholder={recoveryCopy[lang][1]} required />
         <button disabled={busy}>{recoveryCopy[lang][2]}</button>
       </form>}</> : <form id="control-sign-in" autoComplete="on" onSubmit={signIn}>
+        <label htmlFor="control-username" className="control-auth-label">{a[0]}</label>
         <input id="control-username" name="login" defaultValue="ADMIN63" placeholder={a[0]} aria-label={a[0]}
           autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={24} required />
-        <div className="controls"><input id="control-password" name="password" type={showPassword ? 'text' : 'password'} placeholder={t[1]}
+        <label htmlFor="control-password" className="control-auth-label">{t[1]}</label>
+        <div className="controls control-password-row"><input id="control-password" name="password" type={showPassword ? 'text' : 'password'} placeholder={t[1]}
           aria-label={t[1]} autoComplete="current-password" maxLength={1024} required />
           <button className="icon-button" type="button" aria-label={a[showPassword ? 2 : 1]} onClick={() => setShowPassword(value => !value)}>
             {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -282,7 +300,7 @@ function Control({ client, authOrigin, device }: { client: SupabaseClient | null
     {invalidLink && session === null && <p role="alert">{f.expired}</p>}
     {message && <p role={status === 'recoverySent' ? 'status' : 'alert'}>{message}</p>}
     {client && session && !resetSession && state === 'ready' && <>
-      <ControlConsole preferences={preferences} admin={session.user.email?.split('@')[0]||'CONTROL'} logout={()=>void endSession('manual')} device={<>
+      <ControlConsole preferences={<>{preferences}{densityPreference}</>} admin={session.user.email?.split('@')[0]||'CONTROL'} logout={()=>void endSession('manual')} device={<>
       {device && location.protocol === 'https:' && <div className="controls">
         {trusted ? <small>{deviceText[1]}</small> :
           <button type="button" disabled={busy} onClick={() => void run(async () => {

@@ -6,3 +6,16 @@
 .product-model-actions{display:grid;gap:10px;min-width:0}.product-model-file{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}.product-model-file input{width:100%;min-width:0;max-width:100%}.product-model-panel button{min-height:44px;white-space:normal;overflow-wrap:anywhere;display:flex;align-items:center;justify-content:center;gap:8px;max-width:100%}.product-model-error{display:grid;gap:8px;overflow-wrap:anywhere}.product-model-remove{border:1px solid currentColor}
 
 .product-detail-name{min-width:0;overflow-wrap:anywhere}
+/* Product model policy/status and validated file selection. */
+.product-model-limit-card,.product-model-file-selection{display:grid;gap:.55rem;min-width:0;overflow-wrap:anywhere;padding:.9rem;border:1px solid var(--border);border-radius:.85rem;background:var(--card);color:var(--text)}
+.product-model-cap{display:flex;align-items:flex-start;justify-content:space-between;gap:.6rem;min-width:0;flex-wrap:wrap}
+.product-model-cap strong{font-variant-numeric:tabular-nums;font-size:1.45rem;line-height:1.1}
+.product-model-limit-card small,.product-model-file-selection small{font-size:.85rem;color:var(--muted);line-height:1.4}
+.product-model-role{display:flex;gap:.5rem;align-items:flex-start;color:var(--blue-text)}
+.product-model-role svg{flex:none}
+.product-model-file-selection strong{overflow-wrap:anywhere;min-width:0}
+.product-model-validation{font-size:.9rem;color:var(--text)}
+.product-model-validation[role=alert]{color:var(--danger-text)}
+.product-model-operation{display:grid;gap:.35rem;padding:.7rem;color:var(--muted);font-size:.9rem;overflow-wrap:anywhere}
+.product-model-operation progress{width:100%;max-width:100%;accent-color:var(--primary)}
+.product-model-error[role=alert]{border-radius:.65rem;padding:.65rem;background:var(--danger-soft);color:var(--danger-text)}

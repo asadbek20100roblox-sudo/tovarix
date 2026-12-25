@@ -4,7 +4,7 @@ import type {SupabaseClient} from '@supabase/supabase-js';
 import type {Language} from './labels';
 import {attachment} from './ai-image';
 import {modeNames,allowance,type Access} from './SmartAI';
-import {milli,unitName,units} from './units';
+import {milli,unitName,unitLabel,units} from './units';
 import {saleTotal} from './commerce';
 import {validCode,detectedFormat} from './barcode-lookup';
 
@@ -93,10 +93,10 @@ export function ScanReview({autoOpen,client,business,products,lang,onProduct,onI
  <button type="button" disabled={busy||(!sample&&(!file||!access?.remaining))} onClick={()=>void scan()}>{t[sample?12:16]}</button>
  {busy&&<progress/>}</>}
  {product&&(['name','brand','category','unit','barcode'] as const).map((k,i)=><label key={k}>{t[i]}
- {k==='unit'?<select value={product.unit} onChange={e=>edit({...product,unit:e.target.value})}><option value="">—</option>{units.map(u=><option key={u.id}>{u.id}</option>)}</select>:
+ {k==='unit'?<select value={product.unit} onChange={e=>edit({...product,unit:e.target.value})}><option value="">—</option>{units.map(u=><option key={u.id} value={u.id}>{unitLabel(u.id,lang)}</option>)}</select>:
  <input value={product[k]} maxLength={120} onChange={e=>edit({...product,[k]:e.target.value})}/>}</label>)}
  {rows.map((r,i)=><fieldset key={i}><legend>{r.name}</legend>
- <select aria-label={t[17]} value={r.product_id} onChange={e=>change(rows.map(x=>x===r?{...x,product_id:e.target.value}:x))}><option value="">{t[17]}</option>{products.map(p=><option key={p.id} value={p.id}>{p.name} · {unitName(p.attributes?.unit)}</option>)}</select>
+ <select aria-label={t[17]} value={r.product_id} onChange={e=>change(rows.map(x=>x===r?{...x,product_id:e.target.value}:x))}><option value="">{t[17]}</option>{products.map(p=><option key={p.id} value={p.id}>{p.name} · {unitLabel(p.attributes?.unit,lang)}</option>)}</select>
  {(['quantity','cost'] as const).map((k,n)=><label key={k}>{t[5+n]}<input inputMode="decimal" value={r[k]} onChange={e=>change(rows.map(x=>x===r?{...x,[k]:e.target.value}:x))}/></label>)}
  <button type="button" onClick={()=>change(rows.filter(x=>x!==r))}>− {r.name}</button>
  </fieldset>)}

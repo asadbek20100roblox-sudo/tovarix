@@ -18,6 +18,9 @@ import { ManualSubscriptions } from './ManualSubscriptions';
 import { SupportDesk } from './SupportDesk';
 import type { Language } from './labels';
 import { plans } from './plans';
+import { displayDate,displayInteger,emptyNotice,noticeTemplates,validNotice } from './control-operations';
+import type { NoticeDraft,NoticeKind } from './control-operations';
+import './control-operations.css';
 
 const sections=['dashboard','users','businesses','shops','subscriptions','payments','finance','promos','ai','support','notifications','flags','security','privacy','settings'] as const;
 type Section=typeof sections[number];
@@ -69,6 +72,9 @@ export function ControlConsole({client,lang,passwordChanged,preferences,admin,lo
   const [result,setResult]=useState<unknown>();
   const [busy,setBusy]=useState(false);
   const [summary,setSummary]=useState<Record<string,string>>();
+  const [dashboardRevision,refreshDashboard]=useState(0);
+  const [dashboardUpdated,setDashboardUpdated]=useState<string>();
+  const dashboardText={uz:['Ko‘rsatkichlarni yangilash','Oxirgi yangilanish','Hozirgi ma’lumot olinmadi'],ru:['Обновить показатели','Обновлено','Актуальные данные не получены'],en:['Refresh dashboard','Last refreshed','Current data unavailable']}[lang];
   const extra={uz:['Magazinlar','To‘lov arizalari','7 kunda tugaydi','Balans · UZS','Bonus · UZS'],ru:['Магазины','Открытые заявки','Истекают за 7 дней','Баланс · UZS','Бонусы · UZS'],en:['Shops','Open requests','Expiring within 7 days','Paid balance · UZS','Bonus · UZS']}[lang];
   const [health,setHealth]=useState<{
     telegram_pending:number; telegram_uncertain:number; observed_at:string;
@@ -89,13 +95,19 @@ export function ControlConsole({client,lang,passwordChanged,preferences,admin,lo
   useEffect(()=>{
     if(section!=='dashboard') return;
     let active=true;
-    if(import.meta.env.VITE_CONTROL_DIRECTORY_76==='1')void client.rpc('control_summary').then(r=>{if(active)setSummary(r.error?undefined:r.data)});
-    void client.rpc('control_integration_health').then(response=>{
+    if(import.meta.env.VITE_CONTROL_DIRECTORY_76==='1')void Promise.resolve(client.rpc('control_summary')).then(r=>{if(active)setSummary(r.error?undefined:r.data)}).catch(()=>{if(active)setSummary(undefined)});
+    void Promise.resolve(client.rpc('control_integration_health')).then(response=>{
       if(active)setHealth(response.error?undefined:response.data);
-    });
+    }).catch(()=>{if(active)setHealth(undefined)});
     return ()=>{active=false;};
-  },[client,section]);
-  const [draft,setDraft]=useState({title:'',message:'',kind:'update'});
+  },[client,section,dashboardRevision]);
+  const [draft,setDraft]=useState<NoticeDraft>(emptyNotice);
+  const [templatePrompt,setTemplatePrompt]=useState('');
+  const [noticeFailure,setNoticeFailure]=useState(false);
+  const [noticeRecovery,setNoticeRecovery]=useState<'none'|'pending'|'failed'>('none');
+  const noticeBlocked=useRef(false);
+  const noticeSubmission=useRef(false);
+  const mutationLock=useRef(false);
   const [audience,count]=useState<number>();
   const [preview,review]=useState(false);
   const noticeText={
@@ -103,6 +115,7 @@ export function ControlConsole({client,lang,passwordChanged,preferences,admin,lo
     ru:['Предпросмотр','Все аккаунты','Подтвердить','Изменить','Очистить черновик','Состояние системы','Аудитория неизвестна'],
     en:['Preview','All accounts','Confirm','Edit','Clear draft','System health','Audience unavailable']
   }[lang];
+  const composerText={uz:['E’lon shabloni','O‘zingiz yozing','Auditoriyani qayta tekshirish','To‘liq sarlavha va matn kiriting','E’lon yuborilgani tasdiqlanmadi. Takrorlashdan oldin e’lonlar ro‘yxatini tekshiring.','E’lonlarni qayta yuklash'],ru:['Шаблон объявления','Написать самостоятельно','Повторить проверку аудитории','Заполните заголовок и текст','Публикация не подтверждена. Проверьте список объявлений, прежде чем повторять.','Повторить обновление объявлений'],en:['Announcement template','Write your own','Retry audience check','Enter a title and message','Publication not confirmed. Check the announcements list before trying again.','Retry announcements refresh']}[lang];
   const [error,setError]=useState(false);
   const [toast,notify]=useState('');
   const [period,range]=useState(0);
@@ -122,22 +135,26 @@ export function ControlConsole({client,lang,passwordChanged,preferences,admin,lo
         return;
       }
       const request=section==='promos'?client.rpc('control_promos',{p_offset:offset}):client.rpc('control_platform',{p_area:section,p_search:search,p_offset:offset});
-      void request.then(response=>{
+      void Promise.resolve(request).then(response=>{
         if(!active) return;
-        setError(Boolean(response.error));
-        setResult(response.data);
-      });
+        const recovering=section==='notifications'&&offset===0&&noticeBlocked.current;
+        const invalid=Boolean(response.error)||(recovering&&!Array.isArray(response.data));
+        setError(invalid);
+        setResult(invalid?null:response.data);
+        if(recovering){noticeBlocked.current=invalid;setNoticeRecovery(invalid?'failed':'none');}
+        if(section==='dashboard')setDashboardUpdated(!response.error&&response.data?new Date().toISOString():undefined);
+      }).catch(()=>{if(active){setError(true);setResult(null);if(section==='dashboard')setDashboardUpdated(undefined);if(section==='notifications'&&offset===0&&noticeBlocked.current)setNoticeRecovery('failed')}});
     },search?150:0);
     return ()=>{active=false;window.clearTimeout(timeout);};
-  },[client,hasRpc,offset,search,section,flagsRevision]);
+  },[client,hasRpc,offset,search,section,flagsRevision,dashboardRevision]);
   async function change(command:string,payload:Record<string,unknown>) {
-    if(busy) return;
-    setBusy(true);setError(false);
+    if(busy||mutationLock.current) return false;
+    mutationLock.current=true;setBusy(true);setError(false);
     try {
       const response=await client.rpc('control_platform',{p_area:section,p_search:search,p_offset:offset,p_command:command,p_payload:payload});
-      if(response.error) setError(true);else {notify({uz:'Bajarildi',ru:'Готово',en:'Done'}[lang]);if(businessId(search)){setResult(null);setSearch('');setOffset(0)}else setResult(response.data);if(command==='publish')setDraft({title:'',message:'',kind:'update'});}
-    } catch {setError(true);}
-    finally{setBusy(false);}
+      if(response.error){setError(true);return false;} else {notify({uz:'Bajarildi',ru:'Готово',en:'Done'}[lang]);if(businessId(search)){setResult(null);setSearch('');setOffset(0)}else setResult(response.data);if(command==='publish'){setDraft(emptyNotice());setTemplatePrompt('');setNoticeFailure(false);}return true;}
+    } catch {setError(true);return false;}
+    finally{mutationLock.current=false;setBusy(false);}
   }
   async function changePromo(action:string,code:string,plan?:string,discount?:number,expires?:string) {
     if(busy||!await ask(lang,[promo[action==='issue'?4:action==='enable'?5:6],code,plan,discount,expires].filter(Boolean).join(' · '))) return;
@@ -149,7 +166,19 @@ export function ControlConsole({client,lang,passwordChanged,preferences,admin,lo
     } catch {setError(true);}
     finally{setBusy(false);}
   }
-  function go(next:Section) {if(location.hash==='#legal-release-checklist')history.replaceState(null,'',location.pathname+location.search);review(false);setSection(next);setOffset(0);setSearch('');setResult(undefined);setError(false);}
+  function reloadAnnouncements(){
+    // Only a successful newest-page list read may release the publication lock.
+    noticeBlocked.current=true;setNoticeRecovery('pending');setOffset(0);setResult(undefined);setError(false);reloadFlags(n=>n+1);
+  }
+  async function checkAudience() {
+    setBusy(true);count(undefined);setError(false);
+    try{
+      const response=await client.rpc('control_platform',{p_area:'dashboard',p_search:'',p_offset:0});
+      if(!response.error&&Number.isSafeInteger(response.data?.users)&&response.data.users>=0)count(response.data.users);
+    }catch{/* unavailable remains explicit; retry is a read only */}
+    finally{review(true);setBusy(false)}
+  }
+  function go(next:Section) {if(location.hash==='#legal-release-checklist')history.replaceState(null,'',location.pathname+location.search);review(false);setSection(next);setOffset(0);setSearch('');setResult(undefined);setError(false);if(next==='dashboard'){setHealth(undefined);setSummary(undefined);setDashboardUpdated(undefined)}}
   const records=Array.isArray(result)?result as RecordRow[]:[];
   const object=(result??{}) as Record<string,number|string|Record<string,number>>;
   const flags=(result??{}) as Record<string,unknown>;
@@ -190,27 +219,31 @@ export function ControlConsole({client,lang,passwordChanged,preferences,admin,lo
       {section==='ai'&&<AIControl client={client} lang={lang}/>}
       {section==='shops'&&<ControlShops client={client} lang={lang}/>}
       {section==='privacy'&&<ControlPrivacy client={client} lang={lang}/>}
+      {section==='dashboard'&&<aside className="cp-ops-toolbar">
+        <small role="status">{dashboardUpdated?dashboardText[1]+' · '+displayDate(dashboardUpdated,dateTime):result===undefined&&!error?t[4]:dashboardText[2]}</small>
+        <button type="button" disabled={busy||result===undefined&&!error} onClick={()=>{setResult(undefined);setError(false);setHealth(undefined);setSummary(undefined);setDashboardUpdated(undefined);refreshDashboard(n=>n+1)}}><RefreshCw size={16} aria-hidden="true"/>{dashboardText[0]}</button>
+      </aside>}
       {section==='dashboard'&&result!=null&&<>
         <div className="grid control-metrics">{[0,1,6,5,7,2,8,3,4,9,10].map(i=>{
-          const key=metricKeys[i],Icon=icons[i],v=String(object[key]??'—');
-          return <article key={key}><span><Icon size={17}/>{metrics[i]}</span><strong>{/^\d+$/.test(v)?BigInt(v).toLocaleString(lang):v}</strong></article>
+          const key=metricKeys[i],Icon=icons[i],v=displayInteger(object[key],lang);
+          return <article key={key}><span><Icon size={17}/>{metrics[i]}</span><strong>{v}</strong></article>
         })}</div>
-         {summary&&<div className="grid control-metrics">{['stores','pending','ending','cash','bonus'].map((k,i)=><article key={k}><span>{extra[i]}</span><strong>{BigInt(summary[k]).toLocaleString(lang)}</strong></article>)}</div>}
+         {summary&&<div className="grid control-metrics">{['stores','pending','ending','cash','bonus'].map((k,i)=><article key={k}><span>{extra[i]}</span><strong>{displayInteger(summary[k],lang)}</strong></article>)}</div>}
         <div className="cp-graphs">{amounts&&<Distribution values={amounts} lang={lang}/>}
         {object.new_7d!=null&&object.previous_new_7d!=null&&<article className="cp-trend">
         <select aria-label={metrics[3]} value={period} onChange={e=>range(+e.target.value)}><option value={0}>{metrics[3]}</option><option value={1}>{metrics[4]}</option></select>
         <strong>{String(object[period?'previous_new_7d':'new_7d'])}</strong>
         {[3,4].map((i,n)=><label key={i}>{metrics[i]} · {String(object[metricKeys[i]])}<span><i style={{width:Number(object[metricKeys[i]])*100/Math.max(1,Number(object.new_7d),Number(object.previous_new_7d))+'%',opacity:period===n?1:.38}}/></span></label>)}</article>}</div>
         <details><summary>{noticeText[5]} · CONTROL 1.0.5 · #26</summary>
-          <p>Supabase RPC · {health?dateTime.format(new Date(health.observed_at)):healthText[3]}</p>
+          <p>Supabase RPC · {health?displayDate(health.observed_at,dateTime):healthText[3]}</p>
           <p>Service Worker · {navigator.serviceWorker?.controller?'✓':'—'}</p>
         {health?<div className="grid control-metrics">
           {health.sales_from && health.sales_count !== undefined && health.gross_sales_uzs !== undefined && <>
-            <article><span>{commerceText[0]}</span><strong>{health.sales_count.toLocaleString(lang)}</strong>
-              <small>{commerceText[3]} {date.format(new Date(health.sales_from))}</small></article>
-            <article><span>{commerceText[1]}</span><strong>{BigInt(health.gross_sales_uzs).toLocaleString(lang)}</strong></article>
+            <article><span>{commerceText[0]}</span><strong>{displayInteger(health.sales_count,lang)}</strong>
+              <small>{commerceText[3]} {displayDate(health.sales_from,date)}</small></article>
+            <article><span>{commerceText[1]}</span><strong>{displayInteger(health.gross_sales_uzs,lang)}</strong></article>
           </>}
-          <article><span>{commerceText[2]}</span><time dateTime={health.observed_at}>{dateTime.format(new Date(health.observed_at))}</time></article>
+          <article><span>{commerceText[2]}</span><time dateTime={health.observed_at}>{displayDate(health.observed_at,dateTime)}</time></article>
           <article>{healthText[0]} <strong>{health.telegram_pending}</strong></article>
           <article>{healthText[1]} <strong>{health.telegram_uncertain}</strong></article>
           <article>{healthText[2]}</article>
@@ -237,30 +270,45 @@ export function ControlConsole({client,lang,passwordChanged,preferences,admin,lo
       </>}
       {['businesses','subscriptions'].includes(section)&&
         <input type="search" aria-label={t[0]} placeholder={'ID · '+t[0]} value={search} disabled={busy} onChange={e=>{setSearch(e.target.value);setOffset(0);}}/>}
-      {section==='notifications'&&<form onSubmit={async e=>{
+      {section==='notifications'&&<form className="cp-ops-notice-form" onSubmit={async e=>{
         e.preventDefault();
-        if(busy)return;
-        if(preview){
-          if(audience && await ask(lang,noticeText[2]+' · '+noticeText[1]+' ('+audience+')?')){
-            review(false);await change('publish',draft);
-          }
-          return;
-        }
-        setBusy(true);count(undefined);
+        if(busy||noticeSubmission.current||noticeBlocked.current||!validNotice(draft))return;
+        noticeSubmission.current=true;
         try{
-          const response=await client.rpc('control_platform',{p_area:'dashboard',p_search:'',p_offset:0});
-          if(!response.error&&Number.isSafeInteger(response.data?.users))count(response.data.users);
-          review(true);
-        }finally{setBusy(false)}
+          if(preview){
+            if(audience && await ask(lang,noticeText[2]+' · '+noticeText[1]+' ('+audience+')?')){
+              const success=await change('publish',{...draft,title:draft.title.trim(),message:draft.message.trim()});
+              review(false);
+              if(!success){
+                setNoticeFailure(true);
+                // A request may have been delivered despite a network error. Reload the list before a manual new preview.
+                reloadAnnouncements();
+              }
+            }
+          }else await checkAudience();
+        }finally{noticeSubmission.current=false}
       }}>
-        {preview?<article style={{overflowWrap:'anywhere'}}><strong>{draft.title}</strong><p>{draft.message}</p>
-          <small>{t[17+['update','maintenance','subscription'].indexOf(draft.kind)]} · {audience===undefined?noticeText[6]:noticeText[1]+' · '+audience}</small>
-          <button type="button" disabled={busy} onClick={()=>review(false)}>{noticeText[3]}</button></article>:<>
+        {noticeFailure&&<p role="alert">{composerText[4]}</p>}
+        {noticeRecovery==='failed'&&<button type="button" disabled={busy} onClick={reloadAnnouncements}>{composerText[5]}</button>}
+        {preview?<article className="cp-ops-preview"><strong>{draft.title.trim()}</strong><p>{draft.message.trim()}</p>
+          <small>{t[17+['update','maintenance','subscription'].indexOf(draft.kind)]}</small>
+          <small>{audience===undefined?noticeText[6]:noticeText[1]+' · '+audience}</small>
+          <div className="controls">
+            <button type="button" disabled={busy} onClick={()=>review(false)}>{noticeText[3]}</button>
+            {audience===undefined&&<button type="button" disabled={busy} onClick={()=>{if(!noticeSubmission.current){noticeSubmission.current=true;void checkAudience().finally(()=>{noticeSubmission.current=false})}}}>{composerText[2]}</button>}
+          </div></article>:<>
+        <label>{composerText[0]}<select aria-label={composerText[0]} value="" disabled={busy} onChange={e=>{
+          const kind=e.target.value as NoticeKind,tpl=noticeTemplates[lang][kind];
+          if(tpl){setDraft(old=>({title:old.title.trim()?old.title:tpl.title,message:old.message,kind}));setTemplatePrompt(tpl.prompt)}
+        }}><option value="">{composerText[1]}</option>{['update','maintenance','subscription'].map((kind,i)=><option key={kind} value={kind}>{t[17+i]}</option>)}</select></label>
         <label>{t[13]}<input value={draft.title} disabled={busy} onChange={e=>setDraft({...draft,title:e.target.value})} name="title" maxLength={120} required/></label>
-        <label>{t[14]}<textarea value={draft.message} disabled={busy} onChange={e=>setDraft({...draft,message:e.target.value})} name="message" maxLength={2000} required/></label>
-        <select value={draft.kind} disabled={busy} onChange={e=>setDraft({...draft,kind:e.target.value})} name="kind" aria-label={nav[selected]}>{['update','maintenance','subscription'].map((kind,i)=><option key={kind} value={kind}>{t[17+i]}</option>)}</select>
-        <button type="button" disabled={busy} onClick={()=>setDraft({title:'',message:'',kind:'update'})}>{noticeText[4]}</button></>}
-        <button disabled={busy||(preview&&!audience)}>{preview?t[15]:noticeText[0]}</button>
+        <small className="cp-ops-count">{draft.title.length} / 120</small>
+        <label>{t[14]}<textarea value={draft.message} placeholder={templatePrompt||undefined} disabled={busy} onChange={e=>setDraft({...draft,message:e.target.value})} name="message" maxLength={2000} required/></label>
+        <small className="cp-ops-count">{draft.message.length} / 2000</small>
+        <select value={draft.kind} disabled={busy} onChange={e=>setDraft({...draft,kind:e.target.value as NoticeKind})} name="kind" aria-label={nav[selected]}>{['update','maintenance','subscription'].map((kind,i)=><option key={kind} value={kind}>{t[17+i]}</option>)}</select>
+        <button type="button" disabled={busy} onClick={()=>{setDraft(emptyNotice());setTemplatePrompt('')}}>{noticeText[4]}</button></>}
+        <button disabled={busy||noticeRecovery!=='none'||!validNotice(draft)||(preview&&!audience)}>{preview?t[15]:noticeText[0]}</button>
+        {!preview&&!validNotice(draft)&&<small>{composerText[3]}</small>}
       </form>}
       {section==='promos'&&<form onSubmit={event=>{
         event.preventDefault();
@@ -298,8 +346,8 @@ export function ControlConsole({client,lang,passwordChanged,preferences,admin,lo
         </>}
       </article>)}
       {(offset>0||records.length>25)&&<div className="controls">
-        <button disabled={offset===0||busy} onClick={()=>setOffset(offset-25)}>{t[1]}</button>
-        <button disabled={records.length<26||busy} onClick={()=>setOffset(offset+25)}>{t[2]}</button>
+        <button disabled={offset===0||busy||section==='notifications'&&noticeRecovery!=='none'} onClick={()=>setOffset(offset-25)}>{t[1]}</button>
+        <button disabled={records.length<26||busy||section==='notifications'&&noticeRecovery!=='none'} onClick={()=>setOffset(offset+25)}>{t[2]}</button>
       </div>}
     </section>
   </div>;

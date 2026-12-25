@@ -1,50 +1,105 @@
-// Only a cashier-selected, printer-class ESC/POS device. No enumeration, drawer pulse, cutting or fiscal commands.
+// Only cashier-selected, printer-class ESC/POS devices. No background enumeration,
+// drawer pulse, cutting, vendor-specific probing, or fiscal commands.
 type Endpoint={direction:string;type:string;endpointNumber:number};
 type Alternate={interfaceClass:number;interfaceProtocol:number;alternateSetting:number;endpoints:Endpoint[]};
 type Config={configurationValue:number;interfaces:{interfaceNumber:number;alternate:Alternate;alternates:Alternate[]}[]};
-type UsbDevice={
-  opened:boolean;productName?:string;configuration:Config|null;configurations:Config[];
+export type UsbDevice={
+  opened:boolean;productName?:string;vendorId?:number;productId?:number;configuration:Config|null;configurations:Config[];
   open():Promise<void>;close():Promise<void>;selectConfiguration(n:number):Promise<void>;
   claimInterface(n:number):Promise<void>;releaseInterface(n:number):Promise<void>;selectAlternateInterface(n:number,alt:number):Promise<void>;
   transferOut(n:number,bytes:Uint8Array):Promise<{status:string;bytesWritten:number}>;
 };
-export type PrinterUsb={requestDevice(options:{filters:{classCode:number}[]}):Promise<UsbDevice>};
-export function browserPrinterUsb(){return (navigator as Navigator & {usb?:PrinterUsb}).usb;}
+type DisconnectEvent={device:UsbDevice};
+export type PrinterUsb={
+  requestDevice(options:{filters:{classCode:number}[]}):Promise<UsbDevice>;
+  getDevices?():Promise<UsbDevice[]>;
+  addEventListener?(type:'disconnect',listener:(event:DisconnectEvent)=>void):void;
+  removeEventListener?(type:'disconnect',listener:(event:DisconnectEvent)=>void):void;
+};
+export function browserPrinterUsb(){
+  if(typeof navigator==='undefined')return undefined;
+  const usb=(navigator as Navigator & {usb?:PrinterUsb}).usb;
+  return typeof usb?.requestDevice==='function'?usb:undefined;
+}
 export type ReceiptDevice={
   productName?:string;disconnect():Promise<void>;send(bands:Iterable<Uint8Array>):Promise<void>;
+  onDisconnect?:(listener:()=>void)=>()=>void;
 };
+function findPrinterEndpoint(device:UsbDevice){
+  for(const config of device.configurations??[])for(const iface of config.interfaces)for(const alternate of iface.alternates){
+    const endpoint=alternate.endpoints.find(e=>e.direction==='out'&&e.type==='bulk');
+    if(alternate.interfaceClass===7&&[1,2].includes(alternate.interfaceProtocol)&&endpoint)return {config,iface,alternate,endpoint};
+  }
+  return undefined;
+}
+// Call only from the cashier's explicit list/refresh action. WebUSB exposes only
+// previously authorized, currently connected devices; never request permission here.
+export async function listAuthorizedPrinters(usb:PrinterUsb):Promise<UsbDevice[]>{
+  if(!usb.getDevices)return [];
+  const devices=await usb.getDevices();
+  return devices.filter(device=>!!findPrinterEndpoint(device));
+}
 export async function pairUsbPrinter(usb:PrinterUsb):Promise<ReceiptDevice>{
   const device=await usb.requestDevice({filters:[{classCode:7}]});
+  return connectUsbPrinter(usb,device);
+}
+// Connect an exact device selected from the browser chooser or authorized list.
+// Browser permission is authoritative and may require an OS prompt even for known devices.
+export async function connectUsbPrinter(usb:PrinterUsb,device:UsbDevice):Promise<ReceiptDevice>{
   if(device.opened)throw Error('printer busy');
-  await device.open();
-  let claimed:number|undefined,closed=false,writing=false;
+  const target=findPrinterEndpoint(device);
+  if(!target)throw Error('incompatible USB printer');
+  const {config,iface,alternate,endpoint}=target;
+  let claimed:number|undefined,closed=false,writing=false,listening=false;
+  const listeners=new Set<()=>void>();
   const disconnect=async()=>{
     if(closed)return;
-    closed=true;
+    closed=true;listeners.clear();
+    if(listening)usb.removeEventListener?.('disconnect',detached);
     if(claimed!==undefined)await device.releaseInterface(claimed).catch(()=>{});
-    await device.close().catch(()=>{});
+    if(device.opened)await device.close().catch(()=>{});
+  };
+  const detached=(event:DisconnectEvent)=>{
+    if(closed||event.device!==device)return;
+    const callbacks=[...listeners];
+    void disconnect();
+    for(const callback of callbacks)callback();
   };
   try{
-    for(const c of device.configurations)for(const iface of c.interfaces)for(const a of iface.alternates){
-      const endpoint=a.endpoints.find(e=>e.direction==='out'&&e.type==='bulk');
-      if(a.interfaceClass!==7||![1,2].includes(a.interfaceProtocol)||!endpoint)continue;
-      if(device.configuration?.configurationValue!==c.configurationValue)await device.selectConfiguration(c.configurationValue);
-      await device.claimInterface(iface.interfaceNumber);claimed=iface.interfaceNumber;
-      const current=device.configuration?.interfaces.find(i=>i.interfaceNumber===iface.interfaceNumber)?.alternate;
-      if(current?.alternateSetting!==a.alternateSetting)await device.selectAlternateInterface(iface.interfaceNumber,a.alternateSetting);
-      return {productName:device.productName,disconnect,async send(bands){
-        if(closed||writing)throw Error('USB unavailable or busy');
-        writing=true;
-        try{
-          for(const bytes of bands){
-            const result=await device.transferOut(endpoint.endpointNumber,bytes);
-            if(result.status!=='ok'||result.bytesWritten!==bytes.length)throw Error('incomplete printer transfer');
-          }
-        }catch(error){await disconnect();throw error}finally{writing=false}
-      }};
-    }
-    throw Error('incompatible USB printer');
+    await device.open();
+    if(device.configuration?.configurationValue!==config.configurationValue)await device.selectConfiguration(config.configurationValue);
+    await device.claimInterface(iface.interfaceNumber);claimed=iface.interfaceNumber;
+    const current=device.configuration?.interfaces.find(i=>i.interfaceNumber===iface.interfaceNumber)?.alternate;
+    if(current?.alternateSetting!==alternate.alternateSetting)await device.selectAlternateInterface(iface.interfaceNumber,alternate.alternateSetting);
+    usb.addEventListener?.('disconnect',detached);
+    listening=!!usb.addEventListener;
+    return {productName:device.productName,disconnect,onDisconnect(listener){
+      if(closed){listener();return ()=>{}}
+      listeners.add(listener);return ()=>{listeners.delete(listener)};
+    },async send(bands){
+      if(closed||writing||!device.opened)throw Error('USB unavailable or busy');
+      writing=true;
+      try{
+        for(const bytes of bands){
+          if(closed||!device.opened)throw Error('USB unavailable');
+          const result=await device.transferOut(endpoint.endpointNumber,bytes);
+          if(result.status!=='ok'||result.bytesWritten!==bytes.length)throw Error('incomplete printer transfer');
+        }
+      }catch(error){await disconnect();throw error}finally{writing=false}
+    }};
   }catch(error){await disconnect();throw error}
+}
+
+export type PrinterTransport='usb'|'system';
+type PrinterPreferenceStorage=Pick<Storage,'getItem'|'setItem'>;
+const preferenceKey=(scope:string)=>'tvx.printer.transport.'+scope;
+// Preference is an informational last choice only. No device ids or serials are
+// written, no automatic reconnect and no hidden print or permission prompt.
+export function readPrinterTransport(scope:string,storage?:PrinterPreferenceStorage):PrinterTransport|undefined{
+  try{const value=(storage??localStorage).getItem(preferenceKey(scope));return value==='usb'||value==='system'?value:undefined}catch{return undefined}
+}
+export function rememberPrinterTransport(scope:string,transport:PrinterTransport,storage?:PrinterPreferenceStorage){
+  try{if(transport==='usb'||transport==='system')(storage??localStorage).setItem(preferenceKey(scope),transport)}catch{/* optional local preference */}
 }
 export function sendUsbReceipt(printer:ReceiptDevice,bands:Iterable<Uint8Array>){return printer.send(bands)}
 export async function printConfirmedReceipt(visible:boolean,systemAuto:boolean,direct:(()=>Promise<void>)|null,dialog:()=>void){

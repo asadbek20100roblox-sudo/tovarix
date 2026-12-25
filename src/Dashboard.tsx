@@ -1,3 +1,6 @@
+import {useState} from 'react';
+import {dailyChart} from './analytics-stats';
+import './business-night.css';
 import { Counter } from './Counter';
 import { ShoppingBag, Activity, ArrowDownLeft, ArrowUpRight, Boxes, CircleAlert, Clock3, Landmark, ReceiptText, Wallet, ScanLine, Plus, Users, Sparkles } from 'lucide-react';
 import type { Language } from './labels';
@@ -28,7 +31,15 @@ export function Dashboard({ data, lang, days, setDays, storeName, money, go, can
   const shortLabels={uz:['Skaner','Tovar qo‘shish','Mijozlar','TOVARIX AI','Sotishni boshlash','Bugungi natija'],ru:['Сканер','Добавить товар','Клиенты','TOVARIX AI','Начать продажу','Результаты'],en:['Scanner','Add product','Customers','TOVARIX AI','Start selling','Results']}[lang];
   const firstName=profile&&!profile.includes('@')?profile.trim().split(/\s+/)[0]:undefined;
   const actions=[{id:'scan',label:shortLabels[0],icon:ScanLine},{id:'product',label:shortLabels[1],icon:Plus},{id:'customer',label:shortLabels[2],icon:Users}] as const;
-  const scale = Math.max(1, ...data.days.map(day => day.value));
+  const chartCopy={
+    uz:{selected:'Tanlangan kun',best:'Ko‘rinadigan davrdagi eng yuqori tushum',hint:'Tafsilot uchun kunni bosing. Barcha kunlarni ko‘rish uchun yon tomonga suring.',empty:'Bu davrda tushum qayd etilmagan.'},
+    ru:{selected:'Выбранный день',best:'Максимальная выручка среди показанных дней',hint:'Нажмите на день для подробностей. Листайте вбок, чтобы увидеть все дни.',empty:'За этот период выручка не зафиксирована.'},
+    en:{selected:'Selected day',best:'Highest revenue among displayed days',hint:'Tap a day for details. Swipe sideways to see every day.',empty:'No revenue recorded for this period.'},
+  }[lang];
+  const [daySelection,chooseDay]=useState<string>();
+  const chart=dailyChart(data.days);
+  const selectedDay=chart.points.find(point=>point.date.toISOString()===daySelection)??chart.points.at(-1);
+  const chartDate=(date:Date)=>date.toLocaleDateString(lang,{timeZone:'Asia/Tashkent',day:'numeric',month:'short',year:'numeric'});
   const countFormat = new Intl.NumberFormat(lang).format;
   const metrics = [
     { icon: Wallet, label: t[1], value: data.revenue, tone: 'blue', note: t[22] },
@@ -59,12 +70,20 @@ export function Dashboard({ data, lang, days, setDays, storeName, money, go, can
     <div className="dashboard-columns">
       <section className="dash-panel sales-chart">
         <div className="panel-heading"><div><span className="panel-icon blue"><Activity size={17} /></span><h2>{t[5]}</h2></div><span className="chart-key"><i />{data.days.length === 7 ? t[8] : t[9]}</span></div>
-        {data.days.every(point => point.value === 0) ? <p className="empty-state">{t[16]}</p> : <div className="bar-plot" aria-label={t[5]}>{data.days.map((point, index) => <div className="bar-column" key={point.date.toISOString()}>
-          <div className="bar-track"><span className={index === data.days.length - 1 ? 'last' : ''} tabIndex={0}
-            aria-label={point.date.toLocaleDateString(lang,{timeZone:'Asia/Tashkent'}) + ' · ' + money(point.value)}
-            style={{ height: Math.max(0, point.value / scale * 100) + '%' }}><span className="bar-tooltip">{money(point.value)}</span></span></div>
-          <small>{point.date.toLocaleDateString(lang, {timeZone:'Asia/Tashkent',...(data.days.length > 8 ? {day:'numeric'} : {weekday:'short'})})}</small>
-        </div>)}</div>}
+        {chart.points.every(point=>point.value===0)?<p className="empty-state">{chartCopy.empty}</p>:<>
+          <div className="tvx-chart-summary" aria-live="polite">{selectedDay&&<div className="tvx-chart-pick"><span>{chartCopy.selected} · {chartDate(selectedDay.date)}</span><strong>{money(selectedDay.value)}</strong></div>}
+            {chart.best&&<div className="tvx-chart-best"><span>{chartCopy.best}</span><strong>{money(chart.best.value)}</strong><small>{chartDate(chart.best.date)}</small></div>}</div>
+          <p className="tvx-chart-help">{chartCopy.hint}</p>
+          <div className="tvx-daily-chart" aria-label={t[5]}>
+            {chart.points.map(point=>{
+              const key=point.date.toISOString(),active=selectedDay?.date.toISOString()===key;
+              return <button type="button" key={key} className="tvx-day-column" aria-label={chartDate(point.date)+' · '+money(point.value)} aria-pressed={active} onClick={()=>chooseDay(key)}>
+                <span className="tvx-day-track" aria-hidden="true"><i className="tvx-day-zero" style={{top:chart.baseline+'%'}}/><i className={'tvx-day-bar '+(point.value<0?'tvx-day-negative':'')} style={{top:point.top+'%',height:point.height+'%'}}/></span>
+                <small>{point.date.toLocaleDateString(lang,{timeZone:'Asia/Tashkent',day:'numeric',month:'short'})}</small>
+              </button>
+            })}
+          </div>
+        </>}
       </section>
       <section className="dash-panel shift-card">
         <div className="panel-heading"><div><span className="panel-icon blue"><Landmark size={17} /></span><h2>{t[11]}</h2></div></div>

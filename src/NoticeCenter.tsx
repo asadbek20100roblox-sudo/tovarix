@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {Bell,CheckCheck,EyeOff,Package,Settings2,X,Undo2,Radio,CalendarDays,Target,Sparkles,CreditCard} from 'lucide-react';
 import type {Language} from './labels';
+import {unitLabel} from './units';
 import './smart.css';
 
 const words={
@@ -11,7 +12,7 @@ const words={
 export type Notice={id:string;kind:0|1|2|3|4|5;title:string;body:string;created?:number;important?:boolean;action?:()=>void;label?:string};
 export function stockNotice(lang:Language,p:{id:string;name:string;quantity:number;unit?:string},action:()=>void):Notice{
  const w=words[lang];
- const unit=!p.unit||p.unit==='piece'?{uz:'dona',ru:'шт.',en:'pcs'}[lang]:p.unit;
+ const unit=unitLabel(p.unit,lang);
  return {id:'p:'+p.id+':'+p.quantity,kind:0,title:w[p.quantity<=0?16:15],body:p.name+' · '+w[24]+': '+p.quantity.toLocaleString(lang)+' '+unit,important:p.quantity<=0,label:w[17],action};
 }
 type RecordState={time:number;read?:boolean;hidden?:boolean};

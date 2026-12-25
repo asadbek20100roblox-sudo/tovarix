@@ -1,0 +1,13 @@
+# CLIENT disclosure discoverability
+
+Problem found in source inspection: global style.css renders native summary at 13px with no minimum height, and variants such as staff-card and scan-review switch to display:flex, potentially hiding native markers. Product optional attributes (Workspace create-product), POS frequent products, catalog edits/imports, inventory batch/count/activity panels, purchases, credits, debt dialogs and offline sale queue should look like actions rather than static labels.
+
+Candidate: src/workspace-disclosure.css, imported by the parent in CLIENT styles. Scope is screen-only main.workspace. The standard native details/summary pair retains its label, native expanded state, actual content and keyboard behavior. A decorative CSS border-chevron rotates only according to [open]. Header has a minimum 52 CSS px, full-width tint and border using existing theme variables, visible 3px focus outline and word-wrap; open header changes background, chevron direction and inset accent. Dedicated signup/account/drawer and print/receipt visuals are excluded. Existing analytics ChevronDown remains (no duplicate); the demo staff right-arrow is replaced. No change to event handlers, permissions, data, RPCs, prices, or print output.
+
+Suggested sequential browser verification on actual Client and synthetic Demo:
+- [data-screen="1"] .frequent-products > summary, .create-product > details > summary, .catalog-edit > summary, .inventory-card details > summary, .stock-detail .retail-log > summary, .count-stock > summary, #sale-queue > summary: computed min-block-size/actual height >=52 CSS px; arrow visible and header inside container.
+- At 320, 360, 390, 430, 768, 1440 CSS px, inspect all three languages, 5 themes and dark/light. Long product labels and 200% text wrap rather than overlap arrow; no document horizontal overflow.
+- Click/tap center and arrow area; real [open] toggles exactly once. Keyboard Tab shows focus then Space/Enter opens/closes. On closed state content remains hidden; on open state existing inputs/buttons can be used. Arrow transform changes on open; no artificial ARIA role, no fake navigation.
+- Existing analytics summary has exactly one trailing chevron; signup plus/minus remains unchanged; forced colors shows border, arrow and focus. Print media skips all new selectors, so receipt and price-tag print rules remain unchanged.
+- Scope check: CONTROL does not use main.workspace; no effect.
+- Source audit complete; browser/build checks not run in this isolated follow-up at parent request. Include these checks during integrated sequential QA, and verify no overlap after other agents' styles are merged.

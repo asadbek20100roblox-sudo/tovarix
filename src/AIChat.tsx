@@ -1,5 +1,7 @@
 import {AITools} from './AITools';
-import {smartAI,allowance,prompts,type Access} from './SmartAI';
+import {AIStarterLibrary} from './AIStarterLibrary';
+import {insertPrompt,promptSelection,type PromptStarterId} from './analytics-stats';
+import {smartAI,allowance,modeNames,prompts,type Access} from './SmartAI';
 import {attachment} from './ai-image';
 import { demoCount } from './demo-products';
 import { DemoProducts } from './DemoProducts';
@@ -16,7 +18,6 @@ import { reportPeriod, tashkentDate } from './report-period';
 const copy = {
   uz: {
     intro: 'Biznesingizni birgalikda rivojlantiramiz.', new: 'Yangi chat', history: 'Suhbatlar tarixi', search: 'Suhbatlarni qidirish', legacy: 'Avvalgi xabarlar',
-    questions: ['Bugun qancha foyda qildim?','Eng ko‘p sotilgan mahsulotlar qaysilar?','Qarzdorlik holatini ko‘rsat.','Qaysi mahsulotlar kamaymoqda?','Ertaga nima sotib olishim kerak?','Xarajatlarimni tahlil qil.','Savdoni qanday oshirish mumkin?','O‘tgan oy bilan solishtir.'],
     input: 'Savolingizni yozing', attach: 'Rasm yoki PDF biriktirish', send: 'Yuborish', stop: 'To‘xtatish', wait: 'Javob tayyorlanmoqda',
     rename: 'Nomini o‘zgartirish', remove: 'Suhbatni o‘chirish', remaining: 'Bugun qolgan so‘rovlar', disabled: 'AI hozircha o‘chiq',
     failure: 'Amal bajarilmadi. Ulanish va ruxsatlaringizni tekshiring.', size: '1,4 MB gacha JPEG, PNG, WebP yoki PDF tanlang.',
@@ -25,7 +26,6 @@ const copy = {
   },
   ru: {
     intro: 'Поможем вашему бизнесу расти.', new: 'Новый чат', history: 'История чатов', search: 'Поиск по чатам', legacy: 'Предыдущие сообщения',
-    questions: ['Проанализируй сегодняшние продажи','Рассчитай прибыль','Покажи задолженности','Найди товары с низким остатком','Дай рекомендации по закупкам','Подготовь отчёт за неделю','Какие товары продаются лучше?','Выручка с начала месяца','Как изменились продажи?'],
     input: 'Напишите вопрос', attach: 'Прикрепить изображение или PDF', send: 'Отправить', stop: 'Остановить', wait: 'Готовится ответ',
     rename: 'Переименовать', remove: 'Удалить диалог', remaining: 'Запросов осталось сегодня', disabled: 'AI пока отключён',
     failure: 'Операция не выполнена. Проверьте подключение и права доступа.', size: 'Выберите JPEG, PNG, WebP или PDF размером до 1,4 МБ.',
@@ -34,7 +34,6 @@ const copy = {
   },
   en: {
     intro: 'Let’s grow your business together.', new: 'New chat', history: 'Chat history', search: 'Search chats', legacy: 'Previous messages',
-    questions: ['Analyze today’s sales','Calculate profit','Show outstanding debts','Find low-stock products','Recommend purchases','Prepare a weekly report','Show bestsellers','Show revenue this calendar month','How have sales changed?'],
     input: 'Ask a question', attach: 'Attach an image or PDF', send: 'Send', stop: 'Stop', wait: 'Preparing a response',
     rename: 'Rename chat', remove: 'Delete chat', remaining: 'Requests remaining today', disabled: 'AI is currently disabled',
     failure: 'The operation failed. Check your connection and permissions.', size: 'Choose JPEG, PNG, WebP, or PDF up to 1.4 MB.',
@@ -92,8 +91,17 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
     ? {uz:'Haftalik AI limitingiz tugadi.',ru:'Недельный лимит AI исчерпан.',en:'Your weekly AI limit has been reached.'}[lang]
     : {uz:'Kunlik AI limitingiz tugadi.',ru:'Дневной лимит AI исчерпан.',en:'Your daily AI limit has been reached.'}[lang];
   const [mode,setMode]=useState<'assistant'|'forecast'|'advisor'>('assistant');
+  const [question, setQuestion] = useState('');
+  const [file, setFile] = useState<File>();
+  const hasUnsentDraft=Boolean(question.trim()||file);
   const modes=(['assistant','forecast','advisor'] as const).filter(m=>quota?.features?.includes(m));
-  const current=modes.includes(mode)?mode:modes[0];
+  // Do not silently re-route a draft if its selected feature loses entitlement.
+  const current=modes.includes(mode)?mode:hasUnsentDraft?undefined:modes[0];
+  useEffect(()=>{
+    if(smartAI&&!hasUnsentDraft&&current&&current!==mode)setMode(current);
+  },[current,hasUnsentDraft,mode]);
+  const [pendingMode,setPendingMode]=useState<typeof mode>();
+  const modeChoice=useRef<HTMLElement>(null);
   const allowPhoto=!smartAI||(quota?.features?.includes('product')&&quota?.features?.includes('invoice'));
 
   useEffect(()=>{
@@ -102,14 +110,16 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
   },[notify,quota,message,limitMessage]);
   const [search, setSearch] = useState('');
   const [demo,setDemo]=useState<number|null>(null);
-  const [question, setQuestion] = useState('');
+  const [pendingPrompt,setPendingPrompt]=useState<PromptStarterId>();
+  const promptChoice=useRef<HTMLElement>(null);
   const [preset, setPreset] = useState<typeof presets[number]>('week');
   const [from, setFrom] = useState(tashkentDate);
   const [through, setThrough] = useState(tashkentDate);
   const [sourcePeriod, setSourcePeriod] = useState<SourcePeriod>();
-  const period = reportPeriod(preset, from, through);
+  // Specialized modes use their existing server context and never consume the
+  // assistant's saved custom dates. Keep those dates intact for a later switch back.
+  const period = smartAI&&current!=='assistant' ? reportPeriod('week','','') : reportPeriod(preset, from, through);
   const periodText = periodLabels[lang];
-  const [file, setFile] = useState<File>();
   const [draft, setDraft] = useState<{ question: string; answer: string }>();
   const [chart, setChart] = useState<Point[]>([]);
   const [proposal, setProposal] = useState<Proposal>();
@@ -186,7 +196,7 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
   function reset(id: string | null, isLegacy = false) {
     attempt.current=null; setDemo(null);
     setSelected(id); setLegacy(isLegacy); setMessages([]); setChart([]); setPoint(undefined);
-    setProposal(undefined); setError(''); setNotice(''); setDraft(undefined); setQuestion(''); setFile(undefined);
+    setProposal(undefined); setError(''); setNotice(''); setDraft(undefined); setQuestion(''); setFile(undefined);setPendingPrompt(undefined);setPendingMode(undefined);
     if (attachmentInput.current) attachmentInput.current.value = '';
   }
 
@@ -210,7 +220,7 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
       setError({ru:'Максимум 16 000 символов. Разделите запрос.',uz:'Ko‘pi bilan 16 000 belgi. So‘rovni bo‘ling.',en:'Maximum 16,000 characters. Split the request.'}[lang].replace(/16[ ,]000/,String(maxQuestion)));
       return;
     }
-    if (loading || !question.trim() || generation.current || blocked || !quota || !period) return;
+    if (loading || pendingMode || !question.trim() || generation.current || blocked || !quota || !period) return;
     const count=demoCount(question);
     if(count!==null&&extendedRetail){
       if(!canEdit){setError(message.forbidden);return;}
@@ -222,7 +232,7 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
     const prompt = question.trim();
     const request = new AbortController();
     generation.current = request;
-    setBusy(true); setError(''); setNotice(''); setChart([]); setSourcePeriod(undefined); setPoint(undefined); setProposal(undefined);
+    setPendingPrompt(undefined);setPendingMode(undefined);setBusy(true); setError(''); setNotice(''); setChart([]); setSourcePeriod(undefined); setPoint(undefined); setProposal(undefined);
     setDraft({ question: prompt, answer: '' });
     let id = selected;
     let failure: string = message.retry;
@@ -329,6 +339,32 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
     await refresh().catch(() => setError(t.failure));
   }
 
+  const starterText={
+    uz:{choice:'Qoralama mavjud. Tayyor savol bilan nima qilamiz?',append:'Qoralamaga qo‘shish',replace:'Qoralamani almashtirish',cancel:'Bekor qilish',keep:'Qo‘shishda joriy davr saqlanadi; almashtirishda yangi savol davri tanlanadi.'},
+    ru:{choice:'У вас есть черновик. Что сделать с новым вопросом?',append:'Добавить к черновику',replace:'Заменить черновик',cancel:'Отмена',keep:'Добавление сохраняет текущий период отчёта; замена использует период нового вопроса.'},
+    en:{choice:'You already have a draft. What should we do with the new question?',append:'Append to draft',replace:'Replace draft',cancel:'Cancel',keep:'Appending keeps the current report period; replacing uses the new question’s period.'},
+  }[lang];
+  const modeText={
+    uz:{choice:'Qoralama uchun boshqa AI rejimiga o‘tish',confirm:'Rejimni almashtirish',cancel:'Joriy rejimni saqlash',special:'Qoralama saqlanadi. Yangi rejim o‘z ma’lumotidan foydalanadi, yordamchining sanalari saqlanadi.',assistant:'Qoralama saqlanadi. Yordamchi avval tanlangan hisobot davridan foydalanadi.',library:'Tayyor savollar faqat yordamchi rejimida mavjud.'},
+    ru:{choice:'Переключить режим AI для черновика',confirm:'Сменить режим',cancel:'Оставить текущий режим',special:'Черновик сохранится. Новый режим использует собственные данные, а даты помощника сохранятся.',assistant:'Черновик сохранится. Помощник использует ранее выбранный период отчёта.',library:'Библиотека вопросов доступна только в режиме помощника.'},
+    en:{choice:'Switch AI mode for this draft',confirm:'Switch mode',cancel:'Keep current mode',special:'Your draft stays unchanged. The new mode uses its own context; your Assistant dates stay saved.',assistant:'Your draft stays unchanged. Assistant uses your previously selected report period.',library:'The question library is available in Assistant mode only.'},
+  }[lang];
+  const canUseStarters=!smartAI||current==='assistant';
+  function switchMode(next:typeof mode){
+    if(busy||loading||smartAI&&!modes.includes(next))return;
+    setMode(next);setPendingMode(undefined);setPendingPrompt(undefined);setError('');
+    if(!hasUnsentDraft&&next!=='assistant')setQuestion(prompts[lang][next]);
+    requestAnimationFrame(()=>document.querySelector<HTMLTextAreaElement>('.ai-compose textarea')?.focus());
+  }
+  function applyStarter(id:PromptStarterId,kind:'append'|'replace'){
+    if(busy||loading||pendingMode||!canUseStarters)return;
+    const starter=promptSelection(id,lang,tashkentDate());
+    const next=insertPrompt(question,starter.prompt,kind);
+    if(next.length>maxQuestion){setError({uz:'Savol juda uzun. Qoralamani qisqartiring.',ru:'Черновик слишком длинный. Сократите текст.',en:'Draft too long. Shorten it before adding a question.'}[lang]);return;}
+    setQuestion(next);setMode('assistant');setError('');setPendingPrompt(undefined);
+    if(kind==='replace'){setPreset(starter.period);if(starter.from&&starter.through){setFrom(starter.from);setThrough(starter.through);}}
+    requestAnimationFrame(()=>document.querySelector<HTMLTextAreaElement>('.ai-compose textarea')?.focus());
+  }
   const maximum = Math.max(1,...chart.map(point => point.revenue));
   const controlsDisabled = busy || loading;
   return <section data-update-blocked={busy||!!question||!!file} className="ai-chat page-enter" aria-label="TOVARIX AI">
@@ -344,12 +380,21 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
         <button type="button" onClick={()=>void refresh().then(()=>setError('')).catch(()=>setError(message.retry))}>{message.check}</button>}
     </header>
     <AITools {...{lang,plan,quota,current,scan,client,business,analytics}} busy={controlsDisabled} choose={m=>{
-      if((current??'assistant')===m&&m==='assistant'){
-        document.querySelector<HTMLTextAreaElement>('.ai-compose textarea')?.focus();return;
+      if((!smartAI?'assistant':current)===m){
+        setPendingMode(undefined);document.querySelector<HTMLTextAreaElement>('.ai-compose textarea')?.focus();return;
       }
-      setMode(m);setPreset('week');setQuestion(m==='assistant'?'':prompts[lang][m]);setError('');
-      requestAnimationFrame(()=>document.querySelector<HTMLTextAreaElement>('.ai-compose textarea')?.focus());
+      if(hasUnsentDraft){
+        setPendingMode(m);
+        requestAnimationFrame(()=>modeChoice.current?.scrollIntoView({block:'nearest'}));
+        return;
+      }
+      switchMode(m);
     }}/>
+    {pendingMode&&<aside className="tvx-starter-choice" ref={modeChoice} aria-label={modeText.choice}>
+      <strong>{modeText.choice} · {modeNames[lang][pendingMode]}</strong>
+      <p>{pendingMode==='assistant'?modeText.assistant:modeText.special}</p>
+      <div className="controls"><button type="button" disabled={controlsDisabled||smartAI&&!modes.includes(pendingMode)} onClick={()=>switchMode(pendingMode)}>{modeText.confirm}</button><button type="button" onClick={()=>setPendingMode(undefined)}>{modeText.cancel}</button></div>
+    </aside>}
     {extendedRetail && (!smartAI||current==='assistant') && <div className="controls">
       <label>{periodText[0]} <select value={preset} disabled={busy} onChange={e => setPreset(e.target.value as typeof preset)}>
         {presets.map((value,index) => <option key={value} value={value}>{periodText[index+1]}</option>)}
@@ -370,19 +415,7 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
         <button type="button" key={chat.id} aria-current={selected===chat.id ? 'true' : undefined} onClick={()=>void select(chat.id)}>{chat.title}</button>)}
     </dialog>
     {loading && <div className="loading-skeleton" role="status" aria-label={t.wait}/>}
-    {!loading && !messages.length && !draft && <div className="ai-welcome">
-      <h3>{t.intro}</h3><div className="ai-prompts">{t.questions.map((prompt,index) =>
-        <button type="button" disabled={busy} key={prompt} onClick={()=>{
-          if (index===0) setPreset('today');
-          if (index===5) setPreset('week');
-          if (index===7) {
-            const today=tashkentDate();
-            setPreset('custom'); setFrom(today.slice(0,8)+'01'); setThrough(today);
-          }
-          if(modes.includes("assistant"))setMode("assistant");setQuestion(prompt);
-          requestAnimationFrame(()=>document.querySelector<HTMLTextAreaElement>('.ai-compose textarea')?.focus());
-        }}>{prompt}</button>)}</div>
-    </div>}
+    {!loading && !messages.length && !draft && <div className="ai-welcome"><h3>{t.intro}</h3></div>}
     {messages.map(turn=><div className="ai-turn" key={turn.id}>
       <p className="ai-user-message">{turn.question}</p>
       <article className="ai-reply"><Markdown skipHtml disallowedElements={['img','a']} unwrapDisallowed remarkPlugins={[remarkGfm]}>{turn.answer}</Markdown>
@@ -414,9 +447,18 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
     <div ref={tail}/>
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
     {error&&maxQuestion===2000&&<small>{{uz:'Qayta yuborishdan oldin tarix va limitni tekshiring. Server so‘rovni hisoblagan bo‘lishi mumkin.',ru:'Перед повтором проверьте историю и остаток запросов. Сервер мог уже учесть попытку.',en:'Check your history and remaining requests before retrying. The server may have counted the attempt.'}[lang]}</small>}
+    {!loading&&!canUseStarters&&modes.includes('assistant')&&<small className="tvx-starter-mode-note">{modeText.library}</small>}
+    {!loading&&canUseStarters&&<AIStarterLibrary lang={lang} disabled={busy||!!pendingMode} initialOpen={!messages.length&&!draft} select={id=>{
+      if(question.trim()){setPendingPrompt(id);requestAnimationFrame(()=>promptChoice.current?.scrollIntoView({block:'nearest'}));return;}
+      applyStarter(id,'replace');
+    }}/>}
+    {pendingPrompt&&canUseStarters&&!pendingMode&&<aside ref={promptChoice} className="tvx-starter-choice" aria-label={starterText.choice}>
+      <strong>{starterText.choice}</strong><p>{promptSelection(pendingPrompt,lang,tashkentDate()).prompt}</p><small>{starterText.keep}</small>
+      <div className="controls"><button type="button" disabled={controlsDisabled} onClick={()=>applyStarter(pendingPrompt,'append')}>{starterText.append}</button><button type="button" disabled={controlsDisabled} onClick={()=>applyStarter(pendingPrompt,'replace')}>{starterText.replace}</button><button type="button" onClick={()=>setPendingPrompt(undefined)}>{starterText.cancel}</button></div>
+    </aside>}
     <form className="ai-compose" aria-label={t.input} onSubmit={event=>void submit(event)}>
-      {error&&question.length<=maxQuestion&&question.trim()&&!busy&&<button className="ai-retry" type="submit" disabled={loading||!quota||Boolean(blocked)||!period}>{{uz:'Qayta yuborish',ru:'Отправить повторно',en:'Retry'}[lang]}</button>}
-      <textarea aria-label={t.input} placeholder={t.input} value={question} onChange={event=>setQuestion(event.target.value)} rows={2} disabled={controlsDisabled} enterKeyHint="send" onKeyDown={event=>{
+      {error&&question.length<=maxQuestion&&question.trim()&&!busy&&<button className="ai-retry" type="submit" disabled={loading||!!pendingMode||!quota||Boolean(blocked)||!period}>{{uz:'Qayta yuborish',ru:'Отправить повторно',en:'Retry'}[lang]}</button>}
+      <textarea aria-label={t.input} placeholder={t.input} value={question} onChange={event=>{if(!hasUnsentDraft&&current)setMode(current);setQuestion(event.target.value)}} rows={2} disabled={controlsDisabled} enterKeyHint="send" onKeyDown={event=>{
         if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing) {
           event.preventDefault();
           event.currentTarget.form?.requestSubmit();
@@ -427,10 +469,10 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
         {allowPhoto&&<label className="icon-button" title={t.attach}><FilePlus size={19} aria-hidden/>
           <input ref={attachmentInput} className="ai-file" type="file" accept={accepted.join(',')} aria-label={t.attach} disabled={busy}
             onChange={event=>{const next=event.target.files?.[0];if(next && (!accepted.includes(next.type)||next.size>1_400_000)){setError(t.size);setFile(undefined);event.target.value='';}
-              else {setFile(next);setError('');}}}/>
+              else {if(next&&!hasUnsentDraft&&current)setMode(current);setFile(next);setError('');}}}/>
         </label>}
         {busy ? <button type="button" className="icon-button" aria-label={t.stop} onClick={()=>generation.current?.abort()}><Square size={18}/></button> :
-          <button type="submit" className="icon-button primary-button" aria-label={t.send} disabled={loading||!quota||Boolean(blocked)||!question.trim()||!period}><ArrowUp size={20}/></button>}
+          <button type="submit" className="icon-button primary-button" aria-label={t.send} disabled={loading||!!pendingMode||!quota||Boolean(blocked)||!question.trim()||!period}><ArrowUp size={20}/></button>}
       </div>
     </form>
   </section>;

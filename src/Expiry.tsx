@@ -4,7 +4,7 @@ import {CalendarClock} from 'lucide-react';
 import type {Language} from './labels';
 import type {Notice} from './NoticeCenter';
 import {tashkentDate} from './report-period';
-import {unitName} from './units';
+import {unitLabel} from './units';
 import {operationIntent,resolveIntent} from './operation-intent';
 
 const words={
@@ -62,12 +62,12 @@ export function Expiry({lots,lang,history=[],discard}:{lots:Lot[];lang:Language;
    const d=remaining(l,today);
    return <div key={l.id}>
     <strong>{l.name} · {l.label}</strong>
-    <span>{l.quantity} {unitName(l.unit)} · {l.expires_on}</span>
+    <span>{l.quantity} {unitLabel(l.unit,lang)} · {l.expires_on}</span>
     <small>{l.supplier} {l.made&&t[15]+' '+l.made}</small>
     <b className={d<=1?'stock-low':''}>{d<0?t[3]:d===0?t[4]:d+' '+t[5]}</b>
     {d>=0&&d<=7&&<small>{t[6]} · {d<=1?30:d<=3?20:10}%</small>}
     {discard&&d<0&&(confirm!==l.id?<button disabled={busy} onClick={()=>ask(l.id)}>{t[7]}</button>:<div className="controls">
-      <strong>{t[7]} · {l.quantity} {unitName(l.unit)}?</strong>
+      <strong>{t[7]} · {l.quantity} {unitLabel(l.unit,lang)}?</strong>
       <button disabled={busy} onClick={()=>void submit(l)}>{t[8]}</button><button disabled={busy} onClick={()=>ask('')}>{t[9]}</button>
     </div>)}
    </div>;

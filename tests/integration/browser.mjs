@@ -84,14 +84,14 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
       await mkdir(directory, { recursive: true });
       await page.screenshot({ path: join(directory, name + '.png'), animations: 'disabled' });
     };
-    await page.locator('.bottom-navigation').getByRole('button',{name:'Checkout',exact:true}).click();
+    await page.locator('.bottom-navigation').getByRole('button',{name:'Sales (Checkout)',exact:true}).click();
     await page.getByRole('spinbutton',{name:'Cash in drawer'}).fill('0');
     await page.getByRole('button',{name:'Open shift',exact:true}).click();
     await page.getByRole('button',{name:'Close shift',exact:true}).waitFor();
     await noOverflow('checkout');
     await menuTab('Customers');
     await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Synthetic Buyer');
-    await page.locator('.bottom-navigation').getByRole('button',{name:'Overview',exact:true}).click();
+    await page.locator('.bottom-navigation').getByRole('button',{name:'Home (Overview)',exact:true}).click();
     await menuTab('Customers');
     assert.equal(await page.getByRole('textbox',{name:'Name',exact:true}).inputValue(),'Synthetic Buyer');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -270,7 +270,7 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await page.getByText(/Stock 2/).filter({visible:true}).waitFor();
 
-    await page.locator('.bottom-navigation').getByRole('button', { name: 'Checkout', exact: true }).click();
+    await page.locator('.bottom-navigation').getByRole('button', { name: 'Sales (Checkout)', exact: true }).click();
     await page.getByRole('button', { name: 'Close shift', exact: true }).waitFor();
     await page.getByRole('combobox', { name: 'Category', exact: true }).selectOption({ label: 'Drinks' });
     await page.getByRole('button', { name: 'Favorite product: Tea', exact: true }).click();
@@ -292,7 +292,7 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
         && cached.every(url=>!/(?:\/auth|\/rest|\/functions)\/v1\//.test(url));
     }),true,'PWA cache must contain no private API responses');
     await page.reload();
-    await page.locator('.bottom-navigation').getByRole('button', { name: 'Checkout', exact: true }).click();
+    await page.locator('.bottom-navigation').getByRole('button', { name: 'Sales (Checkout)', exact: true }).click();
     assert.equal(await page.getByRole('button', { name: 'Favorite product: Tea' }).getAttribute('aria-pressed'), 'true');
     const scanInput = page.getByRole('textbox',{name:'Name / Barcode',exact:true});
     // Denial must leave HID/manual search available. This is not a camera hardware test.
@@ -318,7 +318,7 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     await page.getByRole('button',{name:'Hold cart',exact:true}).click();
     assert.equal(await page.getByRole('button',{name:'Submit sale'}).isDisabled(),true);
     await page.reload();
-    await page.locator('.bottom-navigation').getByRole('button',{name:'Checkout',exact:true}).click();
+    await page.locator('.bottom-navigation').getByRole('button',{name:'Sales (Checkout)',exact:true}).click();
     await page.getByRole('button',{name:'Restore held cart',exact:true}).click();
     assert.equal(await page.getByRole('button',{name:'Submit sale'}).isEnabled(),true);
 
@@ -402,7 +402,7 @@ test('mobile Supabase checkout, persisted offline request, and real retry', { ti
     await page.getByRole('textbox',{name:'Reason'}).fill('Credit sale fixture');
     await page.getByRole('button',{name:'Save',exact:true}).click();
     await page.getByText(/Stock 1/).filter({visible:true}).waitFor();
-    await page.locator('.bottom-navigation').getByRole('button',{name:'Checkout',exact:true}).click();
+    await page.locator('.bottom-navigation').getByRole('button',{name:'Sales (Checkout)',exact:true}).click();
     await page.getByRole('button',{name:'+Tea',exact:true}).click();
     await page.getByRole('button',{name:'Sell on account',exact:true}).click();
     await page.getByRole('combobox',{name:'Customers',exact:true}).selectOption({label:'Synthetic Buyer'});

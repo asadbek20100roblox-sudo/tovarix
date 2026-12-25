@@ -8,6 +8,24 @@ const copy = {
   en: ['Hardware', 'Test camera', 'Stop', 'HID test', 'Scan a code and press Enter', 'Print test page', 'Allow camera access and retry.', 'Could not start the camera.', 'Could not open the print window. Check browser settings.'],
 } as const;
 
+// Opens only a synthetic test document on an explicit user action.
+export function openSystemPrintTest(width:58|80,description:string):boolean {
+  try{
+    const page = window.open('', '_blank', 'popup');
+    if (!page) return false;
+    page.opener = null;
+    page.document.title = 'TOVARIX · ' + description;
+    const style = page.document.createElement('style');
+    style.textContent = `@page{margin:0}body{box-sizing:border-box;width:${width}mm;margin:0;padding:3mm;font:11px system-ui;color:#000;overflow-wrap:anywhere}h1{font-size:15px}`;
+    page.document.head.append(style);
+    const title = page.document.createElement('h1');
+    title.textContent = 'TOVARIX';
+    page.document.body.append(title, description);
+    page.print();
+    return true;
+  }catch{return false}
+}
+
 export function HardwareDiagnostics({ lang,paper=80 }: { lang: Language;paper?:58|80 }) {
   const t = copy[lang];
   const video = useRef<HTMLVideoElement>(null);
@@ -39,17 +57,7 @@ export function HardwareDiagnostics({ lang,paper=80 }: { lang: Language;paper?:5
   }, [active]);
 
   function printTest() {
-    const page = window.open('', '_blank', 'popup');
-    if (!page) { setError(t[8]); return; }
-    page.opener = null;
-    page.document.title = 'TOVARIX · ' + t[5];
-    const style = page.document.createElement('style');
-    style.textContent = `@page{margin:0}body{box-sizing:border-box;width:${width}mm;margin:0;padding:3mm;font:11px system-ui;color:#000;overflow-wrap:anywhere}h1{font-size:15px}`;
-    page.document.head.append(style);
-    const title = page.document.createElement('h1');
-    title.textContent = 'TOVARIX';
-    page.document.body.append(title, t[5]);
-    page.print();
+    setError(openSystemPrintTest(width,t[5])?'':t[8]);
   }
 
   return <details><summary>{t[0]}</summary>

@@ -1,4 +1,5 @@
-import {useRef,useState} from 'react';
+import {useEffect,useState} from 'react';
+import { aiContextRows } from './analytics-stats';
 import {BarChart3,ChartNoAxesCombined,FileScan,LockKeyhole,ScanBarcode,Sparkles} from 'lucide-react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import type {Language} from './labels';
@@ -17,19 +18,6 @@ export function AITools({lang,quota,plan,current,busy,choose,scan,client,busines
  scan?:Partial<Record<Scanner,()=>void>>;client:SupabaseClient;business:string;analytics?:boolean
 }){
  const t=copy[lang],effective=quota?.plan??plan;
- const [data,set]=useState<string[][]>(),[loading,lock]=useState(false);
- const flight=useRef(false);
- async function report(){
-  if(flight.current)return;
-  flight.current=true;lock(true);
-  try{
-   const r=await client.rpc('ai_analytics_context',{p_business:business});
-   if(r.error||!r.data?.current_7_days)throw Error();
-   const {current_7_days:a,previous_7_days:b,recorded_expenses_7_days:e}=r.data;
-   const format=(v:unknown)=>typeof v==='number'&&Number.isSafeInteger(v)?v.toLocaleString(lang):'—';
-   set([[t[3],format(a.revenue),format(b?.revenue)],...(a.profit!=null?[[t[4],format(a.profit),format(b?.profit)]]:[]),[t[5],format(e),'—']]);
-  }catch{set([])}finally{flight.current=false;lock(false)}
- }
  function reason(mode:Mode,min:string){
   if(mode==='assistant'&&!smartAI)return '';
   if(effective&&min!=='FREE'&&!(min==='PRO'?['PRO','PREMIUM']:['STANDARD','PLUS','PRO','PREMIUM']).includes(effective))return t[12]+': '+min+'+';
@@ -51,9 +39,51 @@ export function AITools({lang,quota,plan,current,busy,choose,scan,client,busines
  <div className="ai-tool-grid">{tools.slice(1).map(renderTool)}</div>
  {!smartAI&&<p className="ai-tool-explanation">{t[11]}</p>}
  </details>
- {analytics&&<details className="ai-report" onToggle={e=>{if(e.currentTarget.open)void report();else set(undefined)}}>
- <summary>{t[2]}</summary>
- {loading?<progress/>:data?.length?<table><thead><tr><th>UZS</th><th>{t[2]}</th><th>{t[8]}</th></tr></thead>
- <tbody>{data.map(([key,a,b])=><tr key={key}><th>{key}</th><td>{a}</td><td>{b}</td></tr>)}</tbody></table>:<p>{t[6]}</p>}</details>}
+ {analytics&&<AIContextReport key={business} {...{lang,client,business}}/>}
  </section>
+}
+
+const reportCopy={
+ uz:{scope:'Biznes bo‘yicha ruxsat etilgan ma’lumotlar · UZS',now:'Oxirgi 7 kun',previous:'Oldingi 7 kun',change:'O‘zgarish',loading:'Hisobot yuklanmoqda…',retry:'Qayta yuklash',missing:'Taqqoslash uchun ma’lumot yetarli emas'},
+ ru:{scope:'Доступные данные бизнеса · UZS',now:'Последние 7 дней',previous:'Предыдущие 7 дней',change:'Изменение',loading:'Отчёт загружается…',retry:'Обновить отчёт',missing:'Недостаточно данных для сравнения'},
+ en:{scope:'Authorized business data · UZS',now:'Last 7 days',previous:'Previous 7 days',change:'Change',loading:'Loading report…',retry:'Refresh report',missing:'Not enough data to compare'},
+} as const;
+function AIContextReport({lang,client,business}:{lang:Language;client:SupabaseClient;business:string}){
+ const t=copy[lang],r=reportCopy[lang];
+ const [open,setOpen]=useState(false);
+ const [revision,refresh]=useState(0);
+ const [result,setResult]=useState<{client:SupabaseClient;revision:number;rows:ReturnType<typeof aiContextRows>}|null>(null);
+ useEffect(()=>{
+  if(!open){setResult(null);return;}
+  let active=true;
+  // The result is scoped to this request, and never restored from a closed report.
+  setResult(null);
+  void (async()=>{
+   try{
+    const response=await client.rpc('ai_analytics_context',{p_business:business});
+    if(!active)return;
+    if(response.error)throw response.error;
+    setResult({client,revision,rows:aiContextRows(response.data)});
+   }catch{if(active)setResult({client,revision,rows:[]});}
+  })();
+  return ()=>{active=false};
+ },[client,business,open,revision]);
+ const data=result?.client===client&&result.revision===revision?result.rows:null;
+ const format=(value:number|null)=>value===null?'—':new Intl.NumberFormat(lang).format(value);
+ const percent=new Intl.NumberFormat(lang,{style:'percent',maximumFractionDigits:1});
+ const labels={revenue:t[3],profit:t[4],expenses:t[5]};
+ return <details className="ai-report" open={open} onToggle={e=>setOpen(e.currentTarget.open)}>
+  <summary>{t[2]}</summary>
+  {open&&<div className="tvx-ai-context">
+    <p>{r.scope}</p>
+    {!data?<p role="status">{r.loading}</p>:data.length?<div className="tvx-context-grid">
+      {data.map(row=><article key={row.key} className="tvx-context-metric">
+        <h4>{labels[row.key]}</h4><strong className="tvx-context-current">{format(row.current)}</strong>
+        <span>{r.previous}: {format(row.previous)}</span>
+        {row.delta===null?<small>{r.missing}</small>:<small className={'tvx-context-change '+(row.delta>0?'tvx-rise':row.delta<0?'tvx-fall':'')}>{r.change}: {row.delta>0?'+':''}{percent.format(row.delta)}</small>}
+      </article>)}
+    </div>:<p role="alert">{t[6]}</p>}
+    <button type="button" disabled={!data} onClick={()=>refresh(n=>n+1)}>{r.retry}</button>
+  </div>}
+ </details>
 }

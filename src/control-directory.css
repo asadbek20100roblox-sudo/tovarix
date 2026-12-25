@@ -1,0 +1,13 @@
+/* Directory-only layering. Uses CONTROL's existing color and spacing tokens. */
+.control-content .directory-view{display:grid;gap:.7rem;min-width:0;padding:12px;border:1px solid var(--border);border-radius:var(--radius-card,16px);background:var(--card);color:var(--text)}
+.directory-view-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.4rem .65rem;min-width:0;overflow-wrap:anywhere}
+.directory-view-heading>span,.directory-view-heading>small{color:var(--muted);font-size:.875rem}
+.directory-chips{display:flex;flex-wrap:wrap;gap:.5rem;min-width:0}
+.directory-view :is(button,select),.term-presets button{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere;padding:.55rem .7rem;text-align:start}
+.directory-chips button[aria-pressed=true]{border-color:var(--blue-text);background:var(--blue-soft);color:var(--blue-text);font-weight:700}
+.directory-check{display:grid;place-items:center;width:44px;min-height:44px;flex:0 0 44px;cursor:pointer;margin:0}
+.directory-check:focus-within{outline:2px solid var(--blue-text);outline-offset:2px;border-radius:8px}
+.control-content .term-presets{display:flex;flex-wrap:wrap;gap:.45rem;min-width:0}
+.term-editor .term-presets button{width:auto;flex:1 1 110px}
+.term-preview{border-inline-start:3px solid var(--blue-text);background:var(--blue-soft);color:var(--blue-text);padding:.7rem;border-radius:0 12px 12px 0;overflow-wrap:anywhere;line-height:1.45}
+@media(max-width:360px){.directory-chips button{flex:1 1 120px}.directory-check{flex-basis:44px}.directory-view-heading>button{width:100%}}

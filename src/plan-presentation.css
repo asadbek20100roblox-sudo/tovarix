@@ -1,0 +1,35 @@
+/* Presentation only; inherits installed TOVARIX semantic palette and theme. */
+.plan-carousel .plan-intro{max-width:40rem;margin:0 auto .65rem;color:var(--muted);font-size:1rem;line-height:1.5}
+.plan-track .plan-audience{width:100%;min-width:0;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:.75rem;display:grid;gap:.35rem;line-height:1.4}
+.plan-audience b{font-size:.98rem;color:var(--text);line-height:1.35;overflow-wrap:anywhere}
+.plan-audience p{margin:0;color:var(--muted);font-size:.92rem;overflow-wrap:anywhere}
+.plan-track .plan-threshold{display:block;font-size:.8125rem;line-height:1.4;color:var(--muted);overflow-wrap:anywhere}
+.plan-track>article{min-width:0}
+.plan-track dl>div{min-width:0;align-items:baseline;gap:.5rem;flex-wrap:wrap}
+.plan-track dl :is(dt,dd){min-width:0;overflow-wrap:anywhere;line-height:1.35}
+.plan-track dl dd{text-align:start;font-size:1rem;font-variant-numeric:tabular-nums}
+.plan-track .plan-card-details,.plan-carousel .plan-comparison{width:100%;min-width:0;border:1px solid var(--border);border-radius:14px;background:var(--card);padding:.25rem .75rem;margin:0}
+.plan-track .plan-card-details{margin-top:auto}
+.plan-card-details>summary,.plan-comparison>summary{display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-height:52px;list-style:none;color:var(--blue-text);font-size:1rem;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
+.plan-card-details>summary::-webkit-details-marker,.plan-comparison>summary::-webkit-details-marker{display:none}
+.plan-card-details>summary::after,.plan-comparison>summary::after{content:'+';font-size:1.25rem;flex-shrink:0}
+.plan-card-details[open]>summary::after,.plan-comparison[open]>summary::after{content:'−'}
+.plan-card-details>summary:focus-visible,.plan-comparison>summary:focus-visible{outline:2px solid var(--blue-text);outline-offset:2px;border-radius:6px}
+.plan-card-details h4,.plan-comparison h4{margin:.6rem 0 .45rem;font-size:.95rem;line-height:1.4}
+.plan-card-details p,.plan-comparison>p{margin:.4rem 0 .7rem;font-size:.875rem;color:var(--muted);line-height:1.5;overflow-wrap:anywhere}
+.plan-track .plan-card-details ul{list-style:none;margin:0;padding:0}
+.plan-track .plan-card-details li{display:flex;gap:.4rem;line-height:1.45;font-size:.875rem;margin:.4rem 0}
+.plan-track .plan-card-details li::before{content:'✓';color:var(--green-text);font-weight:700;flex:0 0 auto}
+.plan-track .plan-gated-list li::before{content:'◇';color:var(--amber-text)}
+.plan-track .plan-current-mark{color:var(--green-text);font-weight:700}
+.plan-track .primary-button{width:100%;min-height:48px;white-space:normal;overflow-wrap:anywhere}
+.plan-carousel .plan-quota-notice{font-size:.875rem;color:var(--muted);line-height:1.5;text-align:start;margin:.6rem 0 1rem;overflow-wrap:anywhere}
+.plan-comparison .plan-comparison-rows{display:grid;gap:.65rem;padding-bottom:.75rem}
+.plan-comparison-row{padding:.65rem;background:var(--surface);border:1px solid var(--border);border-radius:12px;min-width:0}
+.plan-comparison-row h4{margin:0 0 .5rem;overflow-wrap:anywhere}
+.plan-comparison-row dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem;margin:0}
+.plan-comparison-row dl>div{min-width:0;background:var(--card);border-radius:8px;padding:.5rem;line-height:1.35;overflow-wrap:anywhere}
+.plan-comparison-row dt{font-size:.7rem;font-weight:700;color:var(--muted)}
+.plan-comparison-row dd{margin:.2rem 0 0;color:var(--text);font-weight:650;font-size:.92rem;font-variant-numeric:tabular-nums}
+@media(min-width:640px){.plan-comparison-row dl{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1100px){.plan-comparison-row dl{grid-template-columns:repeat(6,minmax(0,1fr))}}

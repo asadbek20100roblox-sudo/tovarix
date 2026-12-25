@@ -1,9 +1,14 @@
 import { useState } from 'react';
 import { Star } from 'lucide-react';
 import type { Language } from './labels';
-import { groups, icons, languageIndex, settingsTab } from './navigation';
+import { groups, icons, languageIndex, settingsTab, hubToolVisible } from './navigation';
 import type { Access, Group } from './navigation';
 
+const planFilter={
+  uz:['Barchasi','Mening tarifim','Tarif bo‘yicha filtr'],
+  ru:['Все инструменты','Мой тариф','Фильтр по тарифу'],
+  en:['All tools','My plan','Plan filter'],
+} as const;
 const copy = {
   uz:['Vositalarni qidirish','Saralangan','Saralanganlarga qo‘shish','Saralanganlardan olib tashlash','Vosita topilmadi','START yoki yuqori tarif','Tariflar','Barcha toifalar'],
   ru:['Поиск инструментов','Избранное','Добавить в избранное','Убрать из избранного','Инструменты не найдены','Тариф START или выше','Тарифы','Все категории'],
@@ -16,6 +21,8 @@ export function FeatureHub({pages,lang,account,group,access,open,showAll,canUpgr
 }) {
   const t=copy[lang];
   const [search,setSearch]=useState('');
+  const [onlyMyPlan,setOnlyMyPlan]=useState(false);
+  const filter=planFilter[lang];
   const [favorites,setFavorites]=useState<number[]>(()=>{
     if(!account)return [];
     try {
@@ -24,7 +31,7 @@ export function FeatureHub({pages,lang,account,group,access,open,showAll,canUpgr
     } catch {return [];}
   });
   const title=(id:number)=>id===settingsTab?t[6]:pages[id];
-  const visible=(id:number)=>Boolean(pages[id])&&access(id)!=='hidden';
+  const visible=(id:number)=>hubToolVisible(pages[id],access(id),onlyMyPlan);
   function toggle(id:number) {
     const next=favorites.includes(id)?favorites.filter(value=>value!==id):[...favorites,id];
     setFavorites(next);
@@ -55,6 +62,10 @@ export function FeatureHub({pages,lang,account,group,access,open,showAll,canUpgr
     <div className="controls feature-search">
       <input type="search" aria-label={t[0]} placeholder={t[0]} value={search} onChange={e=>setSearch(e.target.value)}/>
       {group&&<button type="button" onClick={()=>{setSearch('');showAll();}}>{t[7]}</button>}
+    </div>
+    <div role="group" aria-label={filter[2]} className="feature-access-filter">
+      <button type="button" aria-pressed={!onlyMyPlan} onClick={()=>setOnlyMyPlan(false)}>{filter[0]}</button>
+      <button type="button" aria-pressed={onlyMyPlan} onClick={()=>setOnlyMyPlan(true)}>{filter[1]}</button>
     </div>
     {!query&&!group&&pinned.length>0&&<div><h3>{t[1]}</h3><div className="feature-grid">{pinned.map(card)}</div></div>}
     {sections.map(({item,ids})=><div key={item.id}><h3>{item.labels[languageIndex[lang]]}</h3><div className="feature-grid">{ids.map(card)}</div></div>)}

@@ -1,0 +1,48 @@
+@media screen {
+ main.workspace .replenishment-workbench {
+  margin-block:12px;
+  padding:0 12px;
+  border:1px solid var(--border);
+  border-radius:var(--radius-card,18px);
+  background:var(--card);
+  box-shadow:var(--shadow);
+ }
+ main.workspace .replenishment-workbench[open] {padding-bottom:12px}
+ main.workspace .replenishment-heading {
+  display:flex;flex-wrap:wrap;align-items:center;gap:7px;
+  min-height:48px;line-height:1.35;font-size:.95rem;padding-block:7px;
+  cursor:pointer;overflow-wrap:anywhere;
+ }
+ main.workspace .replenishment-heading > svg {flex:none;color:var(--blue-text)}
+ main.workspace .replenishment-heading > strong {min-width:0}
+ main.workspace .replenishment-counts {display:flex;flex-wrap:wrap;gap:5px 11px;color:var(--muted);font-size:.8rem;font-weight:600}
+ main.workspace .replenishment-source {padding:9px 10px;border-radius:11px;background:var(--surface);color:var(--text);margin-bottom:6px;font-size:.86rem}
+ main.workspace .replenishment-filters {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:8px;margin-block:12px}
+ main.workspace .replenishment-filters label {display:grid;min-width:0;gap:5px;line-height:1.4}
+ main.workspace .replenishment-filters :is(input,select) {width:100%;min-width:0;font-size:.9rem;min-height:44px}
+ main.workspace .replenishment-selection {display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-block:10px}
+ main.workspace .replenishment-selection > strong {flex:1 0 100%;font-size:.88rem}
+ main.workspace .replenishment-selection button {flex:1 1 auto;min-height:44px;min-width:0;white-space:normal;line-height:1.35}
+ main.workspace .replenishment-copy {display:grid;gap:6px}
+ main.workspace .replenishment-copy textarea {width:100%;min-height:124px;font-size:.85rem}
+ main.workspace .replenishment-list {list-style:none;padding:0;margin:8px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:8px}
+ main.workspace .replenishment-row {display:grid;min-width:0;gap:8px;padding:12px;border:1px solid var(--border);border-radius:14px;background:var(--surface)}
+ main.workspace .replenishment-identity {display:grid;align-items:start;gap:3px;min-width:0;overflow-wrap:anywhere}
+ main.workspace .replenishment-status {justify-self:start;border-radius:9px;font-size:.8rem;font-weight:700;padding:3px 7px;line-height:1.4}
+ main.workspace .replenishment-out {color:var(--danger-text);background:var(--danger-soft)}
+ main.workspace .replenishment-row dl {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,6rem),1fr));gap:6px;margin:0}
+ main.workspace .replenishment-row dl>div {padding:7px;background:var(--card);border:1px solid var(--border);border-radius:10px;min-width:0}
+ main.workspace .replenishment-row dt {font-size:.75rem;color:var(--muted);line-height:1.35;overflow-wrap:anywhere}
+ main.workspace .replenishment-row dd {margin:3px 0 0;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;font-size:.92rem}
+ main.workspace .replenishment-actions {display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+ main.workspace .replenishment-actions label {display:flex;align-items:center;gap:8px;min-height:44px;font-size:.86rem;cursor:pointer;color:var(--text)}
+ main.workspace .replenishment-actions input[type="checkbox"] {width:24px;min-height:24px;flex:none}
+ main.workspace .replenishment-actions button {margin-inline-start:auto;min-height:44px;min-width:0;white-space:normal;line-height:1.35}
+ main.workspace [data-screen="3"] [data-stock-product] {scroll-margin-block-start:110px;scroll-margin-block-end:100px}
+ main.workspace [data-screen="3"] [data-stock-product]:focus-visible {outline:3px solid var(--blue-text);outline-offset:2px}
+}
+@media screen and (max-width:380px) {
+ main.workspace .replenishment-workbench {padding-inline:9px}
+ main.workspace .replenishment-row {padding:9px}
+ main.workspace .replenishment-actions button {width:100%;margin:0}
+}

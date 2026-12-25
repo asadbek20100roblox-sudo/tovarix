@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-26 · Night UX candidate (not released)
+
+- CONTROL and CLIENT: ten practical local or authorized-workflow features each, professional light/dark styling, accessibility and regression fixes.
+- Optional warehouse-first mobile layout, truthful six-plan comparison, explicit local sale synchronization status, larger disclosure controls and localized units.
+- Subsequent local candidate adds PLUS 3D via additive migration 85 (5 slots; PRO/PREMIUM 20 retained), improved model validation and printer selection/test/fallback. No production migration, tariff change or deployment. See [night verification](docs/NIGHT_UPGRADE_REPORT.md) and [hardware/3D](docs/HARDWARE_3D_FOLLOWUP.md).
+
 ## 1.3.0 · Smart Business · compatibility release
 
 - Client adds a scoped notification sheet, release history, optional update deferral and desktop plan comparison. Updated Uzbek AI prompts and service error feedback.
@@ -77,3 +83,6 @@ Allow an administrator to set an earlier future end date for active paid access,
 - Added plan and server availability to TOVARIX AI with routes to both existing review flows when enabled. Added on-demand weekly comparison from the authenticated shop RPC.
 - Clarified simulated capabilities in DEMO, protected unsent prompts and scans during shell updates, and retained the legacy Edge input bound.
 - Updated the Capacitor plist dependency after the npm audit finding. No tariff, subscription, trial, billing or production schema changes.
+
+### 2026-12-26 — Essential workflows (CLIENT build 30 / CONTROL build 27 candidate)
+- Integrated exact receipt lookup/export, replenishment checklist, purchase workbench and cash counting, in addition to the night UI, tariff, 3D and printer improvements. No automatic purchases, cash submits or inventory changes.

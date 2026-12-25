@@ -1,0 +1,22 @@
+@media screen {
+  .print-setup .printer-connection,.print-setup .printer-transport {
+    display:grid;gap:10px;min-width:0;max-width:100%;overflow-wrap:anywhere
+  }
+  .print-setup .printer-connection {
+    padding:14px;border:1px solid var(--line,var(--border));border-radius:18px;background:var(--surface)
+  }
+  .print-setup .printer-transport {
+    padding:12px;background:var(--card);border:1px solid var(--line,var(--border));border-radius:13px
+  }
+  .print-setup .printer-transport h4 {font-size:1rem;margin:0}
+  .print-setup .printer-connection :is(button,input,select) {
+    min-width:0;max-width:100%;min-height:46px;width:100%;height:auto;white-space:normal;line-height:1.4
+  }
+  .print-setup .printer-connection button {overflow-wrap:anywhere}
+  .print-setup .printer-connection label {display:grid;gap:5px;font-size:.9rem}
+  .print-setup .printer-device-name {font-size:1rem;color:var(--blue-text);overflow-wrap:anywhere}
+  .print-setup .printer-status {padding:9px 11px;border-radius:10px;background:var(--blue-soft);color:var(--blue-text);line-height:1.45}
+  .print-setup .printer-status[role=alert] {background:var(--danger-soft);color:var(--danger-text)}
+  .print-setup .printer-connection p {line-height:1.45}
+  .print-setup .printer-connection small {line-height:1.45}
+}

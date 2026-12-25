@@ -6,6 +6,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Language } from './labels';
 import { PlanCarousel } from './PlanCarousel';
 import { plans } from './plans';
+import { filterRequests } from './control-operations';
 
 const states = ['PENDING','CONTACTED','AWAITING_PAYMENT','PAYMENT_VERIFIED','ACTIVATED','REJECTED','CANCELLED'] as const;
 type Status = typeof states[number];
@@ -45,6 +46,13 @@ export function ManualSubscriptions({ editTerm, confirmAction, client, lang, bus
   const [warning,warn]=useState('');
   const checking=useRef(false);
   const [view, setView] = useState<Response>();
+  const [revision,refresh] = useState(0);
+  const [requestStatus,setRequestStatus] = useState<Status|'all'|'open'>('all');
+  const queueCopy={
+    uz:['Ariza holati','Barchasi','Ochiq arizalar','Arizalarni yangilash','Ko‘rsatilgan','Eng yangi 50 ta ariza doirasida','Tanlangan holatda ariza yo‘q'],
+    ru:['Статус заявки','Все','Открытые заявки','Обновить заявки','Показано','В пределах последних 50 заявок','Нет заявок с выбранным статусом'],
+    en:['Request status','All','Open requests','Refresh requests','Showing','Within the newest 50 requests','No requests match the selected status'],
+  }[lang];
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
   const cycle = useRef<HTMLSelectElement>(null);
@@ -52,13 +60,13 @@ export function ManualSubscriptions({ editTerm, confirmAction, client, lang, bus
   const pending = useRef<{ plan: string; months: number; code: string; key: string }>(null);
   useEffect(() => {
     let active = true;
-    void client.rpc('manage_manual_subscription', { p_business: business ?? null }).then(result => {
+    void Promise.resolve(client.rpc('manage_manual_subscription', { p_business: business ?? null })).then(result => {
       if (!active) return;
-      if (result.error) setError(true);
+      if (result.error||!result.data||!Array.isArray(result.data.rows)) setError(true);
       else setView(result.data as Response);
-    });
+    }).catch(()=>{if(active)setError(true)});
     return () => { active = false; };
-  }, [business, client]);
+  }, [business, client,revision]);
 
   async function call(operation: Operation) {
     setBusy(true);
@@ -118,12 +126,20 @@ export function ManualSubscriptions({ editTerm, confirmAction, client, lang, bus
     });
   }
 
+  const visibleRows=view?(business?view.rows:filterRequests(view.rows,requestStatus)):[];
   return <section aria-busy={busy} className="page-enter">
     {business && showPlans && <PlanCarousel lang={lang} activePlan={activePlan} trial={trial} onChoose={view && !busy ? id => {
       selectPlan(id);
       cycle.current?.focus();
     } : undefined}/>}
     <h2>{t.title}</h2>
+    {!business&&<div className="cp-ops-queue">
+      <label>{queueCopy[0]}<select aria-label={queueCopy[0]} disabled={busy||!view} value={requestStatus} onChange={e=>setRequestStatus(e.target.value as Status|'all'|'open')}>
+        <option value="all">{queueCopy[1]}</option><option value="open">{queueCopy[2]}</option>{states.map((status,i)=><option value={status} key={status}>{t.labels[i]}</option>)}
+      </select></label>
+      <button type="button" disabled={busy||!view&&!error} onClick={()=>{setError(false);setView(undefined);refresh(n=>n+1)}}>{queueCopy[3]}</button>
+      {view&&<small role="status">{queueCopy[4]}: {visibleRows.length} / {view.rows.length} · {queueCopy[5]}</small>}
+    </div>}
     {warning&&<p role="alert">{warning}</p>}
     {error && <p role="alert">{t.error}</p>}
     {!view && !error && <p role="status">{t.loading}</p>}
@@ -147,7 +163,8 @@ export function ManualSubscriptions({ editTerm, confirmAction, client, lang, bus
       <button disabled={busy}>{t.save}</button>
     </form>}
     {view?.rows.length === 0 && <p>{t.empty}</p>}
-    {view?.rows.map(row => {
+    {!business&&view&&view.rows.length>0&&visibleRows.length===0&&<p role="status">{queueCopy[6]}</p>}
+    {visibleRows.map(row => {
       const index = states.indexOf(row.status);
       const next = states[index + 1];
       return <article key={row.id}><strong>{row.plan} · {row.months === 1 ? t.month : t.year}</strong>

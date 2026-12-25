@@ -1,0 +1,17 @@
+@media screen {
+ .workspace .receipt-search,.workspace .receipt-id-copy{
+  display:grid;gap:8px;min-width:0;max-width:100%;width:100%;overflow-wrap:anywhere
+ }
+ .workspace .receipt-search{background:var(--card);border:1px solid var(--line,var(--border));border-radius:16px;padding:12px}
+ .workspace .receipt-search form{display:grid;gap:9px;grid-template-columns:minmax(0,1fr);margin:3px 0}
+ .workspace .receipt-search form label{display:grid;gap:4px;min-width:0}
+ .workspace .receipt-search form input{min-width:0;max-width:100%;width:100%;min-height:48px;font-size:1rem}
+ .workspace .receipt-search form input[aria-invalid=true]{border-color:var(--danger-text)}
+ .workspace .receipt-search-actions{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .workspace :is(.receipt-search-actions,.receipt-id-copy) button{min-height:44px;min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+ .workspace .receipt-search-error{color:var(--danger-text);background:var(--danger-soft);padding:8px;border-radius:10px}
+ .workspace :is(.receipt-search-active,.receipt-id-copy){background:var(--surface);padding:10px;border-radius:10px}
+ .workspace :is(.receipt-search-active,.receipt-id-copy) code{font-size:.9rem;line-height:1.4;overflow-wrap:anywhere;white-space:normal;user-select:text}
+ .workspace .receipt-id-copy button{justify-self:start;max-width:100%}
+ @media(max-width:340px){.workspace .receipt-search-actions{grid-template-columns:minmax(0,1fr)}}
+}

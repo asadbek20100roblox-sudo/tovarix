@@ -1,3 +1,4 @@
+import type {Language} from './labels';
 export const units=[
  ...['dona','juft','o‘nlik','to‘plam','qadoq','quti','qop','rulon','blok','butilka','banka'].map(id=>({id,base:id,category:'count',factor:1,digits:0,active:true})),
  ...[['kg','g',1000,'mass'],['g','g',1,'mass'],['t','g',1000000,'mass'],['litr','ml',1000,'volume'],['ml','ml',1,'volume'],['m','mm',1000,'length'],['cm','mm',10,'length'],['mm','mm',1,'length'],['m²','m²',1,'area'],['m³','ml',1000000,'volume']].map(([id,base,factor,category])=>({id:String(id),base:String(base),category:String(category),factor:Number(factor),digits:3,active:true}))
@@ -5,6 +6,22 @@ export const units=[
 export function unitName(value?:string){
  const v=value?.trim().toLowerCase();
  return !v||v==='piece'?'dona':v==='l'?'litr':v;
+}
+// Presentation only: never use a localized label as a saved unit id.
+const translatedUnits:Record<string,readonly [string,string]>={
+ dona:['шт.','pcs'],juft:['пара','pair'],'o‘nlik':['10 шт.','10 pcs'],'to‘plam':['набор','set'],
+ qadoq:['упак.','pack'],quti:['кор.','box'],qop:['меш.','bag'],rulon:['рул.','roll'],
+ blok:['блок','block'],butilka:['бут.','bottle'],banka:['банка','jar'],
+ kg:['кг','kg'],g:['г','g'],t:['т','t'],litr:['л','L'],ml:['мл','mL'],
+ m:['м','m'],cm:['см','cm'],mm:['мм','mm'],'m²':['м²','m²'],'m³':['м³','m³']
+};
+export function unitLabel(value:string|undefined,lang:Language){
+ const id=unitName(value);
+ return lang==='uz'||!Object.hasOwn(translatedUnits,id)?id:translatedUnits[id][lang==='ru'?0:1];
+}
+export function productCountLabel(count:number,lang:Language){
+ const n=count.toLocaleString(lang);
+ return lang==='ru'?'Товаров: '+n:lang==='en'?'Products: '+n:n+' ta mahsulot';
 }
 export function milli(text:string){
  const m=/^(\d{1,7})(?:[.,](\d{1,3}))?$/.exec(text.trim());

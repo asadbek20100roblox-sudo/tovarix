@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import type {Language} from './labels';
-import {customUnit,units} from './units';
+import {customUnit,unitLabel,units} from './units';
 
 export function readUnits(key:string):string[]{
  try{
@@ -17,7 +17,7 @@ export function UnitPreferences({lang,custom,save}:{lang:Language;custom:string[
   ru:['Дополнительные единицы на устройстве','Обозначение','Добавить','Только целые количества. Удаление не изменит товары и старые чеки.','Удалить'],
   en:['Extra units on this device','Short name','Add','Whole quantities only. Removing a shortcut preserves existing products and receipts.','Remove']
  }[lang];
- return <><div className="unit-list">{units.map(u=><span key={u.id}>{u.id} · {u.digits?'0.001':'1'}</span>)}</div>
+ return <><div className="unit-list">{units.map(u=><span key={u.id}>{unitLabel(u.id,lang)} · {u.digits?'0.001':'1'}</span>)}</div>
  <h3>{t[0]}</h3><small>{t[3]}</small>
  <form onSubmit={e=>{e.preventDefault();if(id&&!custom.includes(id)&&custom.length<50){save([...custom,id]);input('')}}}>
  <label>{t[1]}<input value={raw} maxLength={16} onChange={e=>input(e.target.value)}/></label>
