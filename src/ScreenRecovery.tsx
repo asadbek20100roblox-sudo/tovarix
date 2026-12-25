@@ -1,5 +1,5 @@
 import {Component, type ReactNode} from 'react';
-import {AlertTriangle, RefreshCw, X} from 'lucide-react';
+import {AlertTriangle, LoaderCircle, RefreshCw, X} from 'lucide-react';
 import type {Language} from './labels';
 import './screen-recovery.css';
 export type RecoveryProps={children:ReactNode;lang?:Language;resetKey?:string|number;onClose?:()=>void};
@@ -20,3 +20,6 @@ class Boundary extends Component<RecoveryProps,{failed:boolean;blocked:boolean}>
  }
 }
 export function ScreenRecovery(props:RecoveryProps){return <Boundary key={props.resetKey} {...props}/>}
+
+const loadingCopy={uz:{ai:'AI yuklanmoqda…',labels:'Yorliq muharriri yuklanmoqda…',model:'3D ko‘rinish yuklanmoqda…'},ru:{ai:'Загрузка AI…',labels:'Загрузка редактора этикеток…',model:'Загрузка 3D-просмотра…'},en:{ai:'Loading AI…',labels:'Loading label editor…',model:'Loading 3D viewer…'}} as const;
+export function ScreenLoading({lang,section}:{lang:Language;section:keyof typeof loadingCopy.en}){return <div className="screen-loading" role="status" aria-busy="true"><LoaderCircle aria-hidden="true" size={22}/><span>{loadingCopy[lang][section]}</span></div>}

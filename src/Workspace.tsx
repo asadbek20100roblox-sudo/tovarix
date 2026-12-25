@@ -1,5 +1,5 @@
 import {staffCopy} from './staff-login';
-import {ScreenRecovery} from './ScreenRecovery';
+import {ScreenRecovery,ScreenLoading} from './ScreenRecovery';
 import './workspace-access-notice.css';
 import {StaffCreate,StaffFields} from './StaffCreate';
 import {staffAccounts,productModels} from './capabilities';
@@ -1498,7 +1498,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
           {tab === 1 && <div className="pos-item-actions"><button type="button" className="icon-button" aria-label={posText[1] + ': ' + p.name}
             aria-pressed={favorites.includes(p.id)} onClick={() => toggleFavorite(p.id)}><Star size={17} /></button>
             <button type="button" className="icon-button add-product" aria-label={'+' + p.name} disabled={(cart[p.id] || 0) >= (isWeighted(p) ? quantity(p.id) : Math.floor(quantity(p.id)))} onClick={() => add(p.id)}><Plus size={17} /></button></div>}
-          {tab===2&&productModels&&modelProduct===p.id&&<ScreenRecovery lang={lang} resetKey={scope+':model:'+p.id} onClose={()=>setModelProduct(null)}><Suspense fallback={<p role="status">3D…</p>}><ProductModelPanel key={scope+':'+p.id} {...{client,business,lang,online}} product={p.id} name={p.name} barcode={p.barcode}/></Suspense></ScreenRecovery>}
+          {tab===2&&productModels&&modelProduct===p.id&&<ScreenRecovery lang={lang} resetKey={scope+':model:'+p.id} onClose={()=>setModelProduct(null)}><Suspense fallback={<ScreenLoading lang={lang} section="model"/>}><ProductModelPanel key={scope+':'+p.id} {...{client,business,lang,online}} product={p.id} name={p.name} barcode={p.barcode}/></Suspense></ScreenRecovery>}
           {tab===2&&owner&&policies&&<PolicyEditor product={p} {...{client,business,store,lang}}/>}
           {tab===2&&<>
             <label className="code-select"><input type="checkbox" aria-label={bc[2]+' · '+p.name}
@@ -1798,7 +1798,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
           </form>
         </details>}</article>)}
     </>}
-    {tab === 9 && <ScreenRecovery lang={lang} resetKey={scope+':ai'} onClose={()=>change(0)}><Suspense fallback={<div className="loading-skeleton" aria-busy="true"/>}>
+    {tab === 9 && <ScreenRecovery lang={lang} resetKey={scope+':ai'} onClose={()=>change(0)}><Suspense fallback={<ScreenLoading lang={lang} section="ai"/>}>
       <AIChat plan={trialActive?'PREMIUM':paidActive?billing?.plan:billing?'FREE':undefined}
         analytics={owner||!!member?.permissions.includes('analytics')&&!member.scoped}
         scan={{
@@ -1969,7 +1969,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
       </article>)}
     </details>}
     {visited.filter(id=>access(id)!=='hidden').map(page=><div key={page} data-screen={page} hidden={page!==activeTab}>{renderPage(page)}</div>)}
-    {label && <ScreenRecovery lang={lang} resetKey={scope+':label:'+label.map(p=>p.id).join()} onClose={()=>setLabel(null)}><Suspense fallback={<div className="loading-skeleton"/>}>
+    {label && <ScreenRecovery lang={lang} resetKey={scope+':label:'+label.map(p=>p.id).join()} onClose={()=>setLabel(null)}><Suspense fallback={<ScreenLoading lang={lang} section="labels"/>}>
       <LabelStudio key={label.map(p=>p.id).join()} items={label} shop={branchName} lang={lang} close={()=>setLabel(null)}/>
     </Suspense></ScreenRecovery>}
     {receipt && <section className="receipt" key={receipt.id} ref={receiptNode} tabIndex={-1} aria-label={t[21]} style={{ width: width + 'mm' }}>
