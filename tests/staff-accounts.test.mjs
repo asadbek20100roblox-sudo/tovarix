@@ -18,9 +18,31 @@ test('one owner provisions a named staff login in the correct shop; seat, proof,
   const id=(await prepare()).rows[0].id;
   await db.exec(login(3));await assert.rejects(prepare('other.test'),/permission denied/);
   await db.exec('reset role');
-  const insert=(alias,meta)=>db.query("insert into auth.users(id,email,email_confirmed_at,raw_app_meta_data,raw_user_meta_data) values($1,$2,now(),$3,$4)",[staff,alias,meta,JSON.stringify({tovarix_control_invite_proof:proof})]);
-  await assert.rejects(insert(alias,{}),/staff account unavailable/);
-  await insert(alias,{tovarix_staff_request:id});
+  // GoTrue v2.198 creates the Auth row before setting app_metadata and email
+  // confirmation, in one transaction. Mimic that order exactly.
+  await db.exec('update commerce_private.platform_settings set public_signup_enabled=true');
+  async function insertAccount({marker=id,confirm=true,proofValue=proof,claimedMarker}={}) {
+    await db.exec('begin');
+    try {
+      await db.query("insert into auth.users(id,email,raw_app_meta_data,raw_user_meta_data) values($1,$2,$3,$4)",
+        [staff,alias,{provider:'email',providers:['email']},{tovarix_control_invite_proof:proofValue,tovarix_staff_request:claimedMarker}]);
+      if(marker!==null)await db.query("update auth.users set raw_app_meta_data=raw_app_meta_data||jsonb_build_object('tovarix_staff_request',$2::text) where id=$1",[staff,marker]);
+      if(confirm)await db.query("update auth.users set email_confirmed_at=now() where id=$1",[staff]);
+      assert.equal(Number((await db.query('select count(*) from public.members where user_id=$1',[staff])).rows[0].count),0,'staff link must wait for the finalized Auth row');
+      await db.exec('commit');
+    } catch(error){await db.exec('rollback');throw error;}
+  }
+  await assert.rejects(insertAccount({marker:null,claimedMarker:id}),/staff account unavailable/);
+  await assert.rejects(insertAccount({proofValue:'0'.repeat(64)}),/staff account unavailable/);
+  await assert.rejects(insertAccount({marker:randomUUID()}),/staff account unavailable/);
+  await assert.rejects(insertAccount({confirm:false}),/staff account unavailable/);
+  // Each failed transaction must leave no Auth account or membership, and the
+  // same unused owner authorization must remain valid for the successful call.
+  assert.equal(Number((await db.query('select count(*) from auth.users where id=$1',[staff])).rows[0].count),0);
+  assert.equal(Number((await db.query('select count(*) from commerce_private.control_invite_permits where email=$1',[alias])).rows[0].count),1);
+  await insertAccount();
+  assert.equal((await db.query("select raw_user_meta_data ? 'tovarix_control_invite_proof' as saved from auth.users where id=$1",[staff])).rows[0].saved,false);
+  assert.equal(Number((await db.query('select count(*) from commerce_private.control_invite_permits where email=$1',[alias])).rows[0].count),0);
   const row=(await db.query('select role,permissions,display_name,staff_login from public.members where user_id=$1 and business_id=$2',[staff,shop])).rows[0];
   assert.deepEqual(row,{role:'cashier',permissions:['sell'],display_name:'Test Name',staff_login:'test.kassir'});
   assert.equal((await db.query('select count(*) from public.audit_log where action=\'staff.created\'')).rows[0].count,1);

@@ -57,16 +57,42 @@ return commerce_private.prepare_staff_login(p_business,p_login,p_name,p_role,p_p
 revoke all on function commerce_private.prepare_staff_login(uuid,text,text,text,text[],text),public.prepare_staff_login(uuid,text,text,text,text[],text) from public,anon;
 grant execute on function commerce_private.prepare_staff_login(uuid,text,text,text,text[],text), public.prepare_staff_login(uuid,text,text,text,text[],text) to authenticated;
 
--- GoTrue supplies app metadata only through its Admin API. The request and the
--- confirmation/invite proof are short-lived, separate, and bound to the exact login.
--- Existing users are never looked up for attachment or password replacement.
-create function commerce_private.attach_staff_on_signup() returns trigger language plpgsql security definer set search_path='' as $$
-declare r commerce_private.staff_login_requests; ref text:=to_jsonb(new)->'raw_app_meta_data'->>'tovarix_staff_request';
+-- Reserved login addresses always require the one-use proof, even if public
+-- signup is open. Run before tovarix_require_auth_invitation, which consumes
+-- and strips the proof. A failed transaction restores the unused permit.
+create function commerce_private.staff_proof_required() returns trigger language plpgsql security definer set search_path='' as $$
+declare proof text:=coalesce(new.raw_user_meta_data->>'tovarix_control_invite_proof','');
 begin
+ if lower(coalesce(new.email,'')) like '%@staff.tovarix.invalid' then
+   if new.invited_at is not null or proof!~'^[0-9a-f]{64}$'
+   then raise exception 'staff account unavailable' using errcode='42501'; end if;
+   perform 1 from commerce_private.control_invite_permits
+     where email=lower(new.email) and expires_at>clock_timestamp()
+       and proof_digest=pg_catalog.sha256(pg_catalog.convert_to(proof,'UTF8')) for update;
+   if not found then raise exception 'staff account unavailable' using errcode='42501'; end if;
+ end if;
+ return new;
+end $$;
+revoke all on function commerce_private.staff_proof_required() from public,anon,authenticated,service_role;
+create trigger tovarix_00_staff_proof before insert on auth.users for each row execute function commerce_private.staff_proof_required();
+
+-- GoTrue's Admin API inserts auth.users, then sets trusted app_metadata and
+-- confirms the identity in the SAME transaction. A deferred constraint
+-- trigger must inspect the finalized row, not the initial INSERT's NEW.
+-- A public signup cannot set trusted app_metadata, and any missing marker,
+-- confirmation or invalid owner/seat rolls back the entire Auth transaction.
+create function commerce_private.attach_staff_on_signup() returns trigger language plpgsql security definer set search_path='' as $$
+declare r commerce_private.staff_login_requests; ref text; confirmed timestamptz;
+begin
+ select to_jsonb(u)->'raw_app_meta_data'->>'tovarix_staff_request',u.email_confirmed_at
+   into ref,confirmed from auth.users u where u.id=new.id;
  if lower(coalesce(new.email,'')) not like '%@staff.tovarix.invalid' then
    if ref is not null then raise exception 'staff account unavailable' using errcode='42501'; end if;
    return new;
  end if;
+ if confirmed is null or ref is null or ref!~'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    or exists(select 1 from commerce_private.control_invite_permits where email=lower(new.email))
+ then raise exception 'staff account unavailable' using errcode='42501'; end if;
  select * into r from commerce_private.staff_login_requests where id=ref::uuid and not consumed
     and issued_at>clock_timestamp()-interval '3 minutes' and login||'@staff.tovarix.invalid'=lower(new.email) for update;
  if not found then raise exception 'staff account unavailable' using errcode='42501'; end if;
@@ -78,7 +104,8 @@ begin
  return new;
 end $$;
 revoke all on function commerce_private.attach_staff_on_signup() from public,anon,authenticated,service_role;
-create trigger tovarix_staff_signup after insert on auth.users for each row execute function commerce_private.attach_staff_on_signup();
+create constraint trigger tovarix_staff_signup after insert on auth.users deferrable initially deferred
+ for each row execute function commerce_private.attach_staff_on_signup();
 
 create function commerce_private.lock_staff_address() returns trigger language plpgsql set search_path='' as $$
 begin
