@@ -16,3 +16,6 @@ export const retail105=import.meta.env.VITE_RETAIL_105==='1';
 
 // Enable after the staff-login migration and staff-account Edge Function are installed.
 export const staffAccounts=local || import.meta.env.VITE_STAFF_ACCOUNTS==='1';
+
+// Enable only after the private product-model storage and function rollout.
+export const productModels=local || import.meta.env.VITE_PRODUCT_MODELS_84==='1';

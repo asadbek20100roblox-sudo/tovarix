@@ -25,6 +25,7 @@ node --test tests/integration/client-palette.mjs
 # New client regressions run sequentially against bundled code or synthetic local fixtures.
 node --test --test-concurrency=1 tests/integration/automatic-receipts.mjs tests/integration/analytics-layout.mjs tests/integration/client-theme-sync.mjs
 node tests/integration/mobile-ledger-layout.mjs
+node --test tests/integration/product-model-ui.mjs
 node --test tests/integration/notices.mjs
 node --test tests/integration/smart103.mjs
 node --test tests/integration/smart104.mjs

@@ -1,6 +1,7 @@
 import {staffCopy} from './staff-login';
 import {StaffCreate,StaffFields} from './StaffCreate';
-import {staffAccounts} from './capabilities';
+import {staffAccounts,productModels} from './capabilities';
+import './product-model.css';
 import {SerialScale} from './SerialScale';
 import {markIdentity,markHash} from './retail105';
 import {RetailPrices} from './RetailPrices';
@@ -76,6 +77,7 @@ import { AnalyticsReport, type SalesReport } from './AnalyticsReport';
 import { previousReportPeriod, reportPeriod, tashkentDate } from './report-period';
 
 const LabelStudio=lazy(()=>import('./LabelStudio'));
+const ProductModelPanel=lazy(()=>import('./ProductModelPanel'));
 const AIChat = lazy(() => import('./AIChat').then(module => ({ default: module.AIChat })));
 
 type Named = { id: string; name: string };
@@ -464,6 +466,8 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
   const cartPanel = useRef<HTMLElement>(null);
   const [query, setQuery] = useState('');
   const [productFilters,setProductFilters]=useState<Criteria>({});
+  const [modelProduct,setModelProduct]=useState<string|null>(null);
+  useEffect(()=>{setModelProduct(null)},[business,store]);
   const [customerFilters,setCustomerFilters]=useState<Criteria>({});
   const [saleFilters,setSaleFilters]=useState<Criteria>({});
   const [filteredSales,setFilteredSales]=useState<Sale[]>();
@@ -1178,7 +1182,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
     printNext.current='';printJob.current='';
     openScan(undefined);
     setVisited(old=>old.includes(page)?old:[...old,page]);
-    setScanInfo(undefined); setLabel(null); setTab(page); setCategory(''); setCatalogPage(0); setScanning(false); setError('');
+    setScanInfo(undefined); setLabel(null); setModelProduct(null); setTab(page); setCategory(''); setCatalogPage(0); setScanning(false); setError('');
     window.scrollTo(0, 0);
   }
   const unsafeUpdate=busy||!!receipt||!!selected.length||syncState==='syncing'||!!pending.length||!queueReady;
@@ -1420,10 +1424,11 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
         {matchingProducts.length === 0 && <p className="pos-empty">{posText[2]}</p>}
         {matchingProducts.slice(shownCatalogPage * 30, (shownCatalogPage + 1) * 30).map(p => <article className={tab === 1 ? 'product-row' : 'inventory-card'} key={p.id}>
           <span className="product-icon blue"><Package size={20} /></span>
-          <div className="product-name"><b>{p.name}</b>{tab === 2 && <small>{attributeKeys.map((key, i) => key !== 'unit' && p.attributes?.[key] ? attributeNames[lang][i] + ': ' + p.attributes[key] : '').filter(Boolean).join(' · ')}</small>}<small>{p.barcode} · <span className={quantity(p.id) <= stockFloor(p.attributes?.minimum) ? "stock-low" : "stock-ok"}>{t[13]} {quantity(p.id)}</span>{tab === 3 && quantity(p.id) <= stockFloor(p.attributes?.minimum) && ' · ' + lifecycle[5]}</small></div><strong>{money(p.price)}<small> / {unitName(p.attributes?.unit)}</small></strong>
+          <div className="product-name">{tab===2&&productModels?<button type="button" className="product-detail-toggle" aria-expanded={modelProduct===p.id} onClick={()=>setModelProduct(v=>v===p.id?null:p.id)}>{p.name}<small>3D</small></button>:<b>{p.name}</b>}{tab === 2 && <small>{attributeKeys.map((key, i) => key !== 'unit' && p.attributes?.[key] ? attributeNames[lang][i] + ': ' + p.attributes[key] : '').filter(Boolean).join(' · ')}</small>}<small>{p.barcode} · <span className={quantity(p.id) <= stockFloor(p.attributes?.minimum) ? "stock-low" : "stock-ok"}>{t[13]} {quantity(p.id)}</span>{tab === 3 && quantity(p.id) <= stockFloor(p.attributes?.minimum) && ' · ' + lifecycle[5]}</small></div><strong>{money(p.price)}<small> / {unitName(p.attributes?.unit)}</small></strong>
           {tab === 1 && <div className="pos-item-actions"><button type="button" className="icon-button" aria-label={posText[1] + ': ' + p.name}
             aria-pressed={favorites.includes(p.id)} onClick={() => toggleFavorite(p.id)}><Star size={17} /></button>
             <button type="button" className="icon-button add-product" aria-label={'+' + p.name} disabled={(cart[p.id] || 0) >= (isWeighted(p) ? quantity(p.id) : Math.floor(quantity(p.id)))} onClick={() => add(p.id)}><Plus size={17} /></button></div>}
+          {tab===2&&productModels&&modelProduct===p.id&&<Suspense fallback={<p role="status">3D…</p>}><ProductModelPanel key={scope+':'+p.id} {...{client,business,lang,online}} product={p.id} name={p.name} barcode={p.barcode}/></Suspense>}
           {tab===2&&owner&&policies&&<PolicyEditor product={p} {...{client,business,store,lang}}/>}
           {tab===2&&<>
             <label className="code-select"><input type="checkbox" aria-label={bc[2]+' · '+p.name}

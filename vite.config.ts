@@ -17,13 +17,16 @@ export default defineConfig({
     generateBundle(_options, bundle) {
       const assets = Object.keys(bundle);
       const version = assets.filter(name => name.startsWith('assets/')).sort().join('-');
+      // Optional 3D renderer is loaded only when a model detail opens; don't
+      // download the WebGL bundle during offline shell installation.
+      const offlineAssets = assets.filter(name=>!/^assets\/(?:ProductModelPanel|model-viewer|three[.-])/.test(name));
       this.emitFile({
         type: 'asset',
         fileName: 'sw.js',
         source: `
           const namespace = 'tovarix-shell-';
           const cache = namespace + 'v4-${brand.revision}-' + ${JSON.stringify(version)};
-          const assets = ${JSON.stringify(['/', '/legal-center.html', ...brand.urls, ...assets.map(name => '/' + name)])};
+          const assets = ${JSON.stringify(['/', '/legal-center.html', ...brand.urls, ...offlineAssets.map(name => '/' + name)])};
           self.addEventListener('install', event => event.waitUntil(caches.open(cache).then(store => store.addAll(assets))));
           self.addEventListener('message', event => {
             if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();

@@ -21,6 +21,7 @@
   "dependencies": {
     "@capacitor/android": "^7.0.0",
     "@capacitor/core": "^7.0.0",
+    "@google/model-viewer": "4.4.0",
     "@supabase/supabase-js": "2.119.2",
     "@zxing/browser": "0.2.1",
     "@zxing/library": "0.23.0",

@@ -125,3 +125,21 @@ jobs:
           node-version: 24
       - run: bash scripts/restore-drill.sh
       - run: bash scripts/restore-drill.sh --tvx-baseline
+
+  product-model-storage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      VITE_SUPABASE_URL: ''
+      VITE_SUPABASE_PUBLISHABLE_KEY: ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: bash scripts/test-product-model-storage.sh

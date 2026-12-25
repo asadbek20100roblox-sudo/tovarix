@@ -18,3 +18,7 @@ verify_jwt = false
 # User JWT is verified via Auth getUser and again by the caller-scoped owner RPC.
 [functions.staff-account]
 verify_jwt = false
+
+# Private product assets: authentication and shop/plan access checked inside Edge.
+[functions.product-model]
+verify_jwt = false
