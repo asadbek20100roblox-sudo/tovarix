@@ -74,4 +74,4 @@ node --input-type=module <<'JS'
 for(let n=0;n<120;n++){try{if((await fetch('http://127.0.0.1:8000')).status===401)process.exit(0)}catch{}await new Promise(r=>setTimeout(r,500))}
 throw Error('Local Edge handler did not start');
 JS
-node --test tests/integration/product-model-storage.mjs
+timeout --kill-after=10s 180s node --test --test-reporter=tap tests/integration/product-model-storage.mjs
