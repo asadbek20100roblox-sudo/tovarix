@@ -114,6 +114,20 @@ test('Business workbench: draft-only prompts, scope-safe context, sortable repor
  await page.evaluate(()=>window.reports[0]({data:{current_7_days:{revenue:99999}}}));
  assert.equal(await page.getByText('99,999',{exact:true}).count(),0);
  await page.getByText('Change: -120%',{exact:true}).waitFor();
+ // A tap on previous-message retry or New chat must not silently discard an unsent draft.
+ const unsent=await page.locator('textarea').inputValue();
+ let asked=0;const discardHandler=async dialog=>{asked++;await dialog.dismiss()};
+ page.on('dialog',discardHandler);
+ await page.getByRole('button',{name:'Retry request',exact:true}).click();
+ assert.equal(await page.locator('textarea').inputValue(),unsent,'retry overwrote unsent draft');
+ await page.getByRole('button',{name:'New chat',exact:true}).click();
+ assert.equal(await page.locator('textarea').inputValue(),unsent,'new chat silently discarded the draft');
+ assert.equal(asked,2,'both destructive draft changes require confirmation');
+ page.off('dialog',discardHandler);
+ page.once('dialog',dialog=>dialog.accept());
+ await page.getByRole('button',{name:'New chat',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('textarea')?.value==='');
+ assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='tovarix-ai').length),1,'draft actions do not trigger generation');
  await page.getByRole('button',{name:'Change scope fixture'}).click();
  await page.locator('[data-starter=month-revenue]').waitFor();
  assert.equal(await page.locator('.tvx-context-current').count(),0);

@@ -33,7 +33,11 @@ export default defineConfig({
           });
           self.addEventListener('activate', event => event.waitUntil((async () => {
             const keys = await caches.keys();
-            await Promise.all(keys.filter(key => key.startsWith(namespace) && key !== cache).map(key => caches.delete(key)));
+            // Other tabs can still run the preceding entry point after a user accepts
+            // an update here. Keep exactly one previous public static shell so that
+            // delayed imports from those tabs don't fail when the new worker claims them.
+            const previous = keys.filter(key => key.startsWith(namespace) && key !== cache);
+            await Promise.all(previous.slice(0, -1).map(key => caches.delete(key)));
             await self.clients.claim();
           })()));
           self.addEventListener('fetch', event => {
@@ -54,6 +58,17 @@ export default defineConfig({
               event.respondWith(fetch(event.request).catch(() => caches.open(cache).then(store => store.match(/^\\/legal(?:[/-]|$)/.test(url.pathname) ? '/legal-center.html' : '/', { ignoreVary: true }))));
             } else if (assets.includes(url.pathname + url.search)) {
               event.respondWith(caches.open(cache).then(store => store.match(url.pathname + url.search, { ignoreVary: true })).then(res => res || fetch(event.request)));
+            } else if (!url.search && /^\\/assets\\/[a-zA-Z0-9_.-]+-[a-zA-Z0-9_-]{8,}\\.(?:js|css)$/.test(url.pathname)) {
+              // Only immutable, fingerprinted public JS/CSS: never API, HTML,
+              // credentials, query strings, or arbitrary user data.
+              event.respondWith((async () => {
+                const previous = (await caches.keys()).filter(key => key.startsWith(namespace) && key !== cache).at(-1);
+                if (previous) {
+                  const result = await (await caches.open(previous)).match(url.pathname, {ignoreVary:true});
+                  if (result) return result;
+                }
+                return fetch(event.request);
+              })());
             }
           });
         `,

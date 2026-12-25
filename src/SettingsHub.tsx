@@ -1,4 +1,4 @@
-import {useEffect,useState,type ReactNode} from 'react';
+import {useEffect,useId,useState,type ReactNode} from 'react';
 import {ArrowLeft,Bell,Building2,ChevronRight,Cloud,Languages,LogOut,Palette,Printer,Ruler,ShieldCheck,Sparkles,Tag,UserRound,Wallet,Send,Info} from 'lucide-react';
 import {languageNames,type Language} from './labels';
 import {units} from './units';
@@ -23,21 +23,22 @@ export function useAppearance(setDark:(v:boolean)=>void){
  },[setDark]);
 }
 
-export function SettingsHub({lang,prefs,profile,shop,role,plan,children,unsynced=false,sections={},actions={}}:{
+export function SettingsHub({lang,prefs,profile,shop,role,plan,children,unsynced=false,sections={},actions={},initialSection=-1}:{
  lang:Language;prefs:Preferences;profile:string;shop:string;role?:string;plan?:string;children?:ReactNode;unsynced?:boolean;
- sections?:Record<number,ReactNode>;actions?:Partial<Record<number,()=>void>>
+ sections?:Record<number,ReactNode>;actions?:Partial<Record<number,()=>void>>;initialSection?:number
 }){
- const t=text[lang], [page,select]=useState(-1);
+ const t=text[lang], [page,select]=useState(initialSection);
+ const historyId=useId();
  const [reduce,motion]=useState(()=>document.documentElement.classList.contains('tv-reduce'));
  const [system,follow]=useState(()=>{try{return localStorage.getItem('tovarix.system')==='1'}catch{return false}});
  useEffect(()=>{
-  const back=()=>select(-1);
+  const back=()=>{const entry=history.state?.tvSetting;select(entry?.id===historyId&&Number.isInteger(entry.page)?entry.page:-1)};
   window.addEventListener('popstate',back);
   return ()=>window.removeEventListener('popstate',back);
- },[]);
+ },[historyId]);
  function open(i:number){
   if(actions[i])return actions[i]();
-  if(location.protocol!=='file:')history.pushState({tvSetting:i},'');
+  if(location.protocol!=='file:')history.pushState({...history.state,tvSetting:{id:historyId,page:i}},'');
   select(i);window.scrollTo(0,0);
  }
  function theme(i:number){
@@ -57,6 +58,6 @@ export function SettingsHub({lang,prefs,profile,shop,role,plan,children,unsynced
  return <div className="settings-hub">
  {page<0?<><div className="retail-profile"><span>{profile.slice(0,1).toUpperCase()}</span><div><strong>{profile}</strong><small>{shop} · {role} {plan}</small></div></div>
  <div className="retail-links">{icons.map((Icon,i)=>cards[i]||actions[i]?<button key={i} data-setting={i} onClick={()=>open(i)}><Icon size={20}/><span>{t[i]}{hints[i]&&<small>{hints[i]}</small>}</span><ChevronRight size={17}/></button>:null)}</div>
- </>:<div key={page} className="retail-page"><button className="settings-back" onClick={()=>history.state?.tvSetting===page?history.back():select(-1)}><ArrowLeft size={18}/>{t[15]}</button><h2>{t[page]}</h2>{cards[page]}</div>}
+ </>:<div key={page} className="retail-page"><button className="settings-back" onClick={()=>history.state?.tvSetting?.id===historyId&&history.state?.tvSetting?.page===page?history.back():select(-1)}><ArrowLeft size={18}/>{t[15]}</button><h2>{t[page]}</h2>{cards[page]}</div>}
  {prefs.logout&&<button className="retail-logout" onClick={()=>{if(!unsynced||window.confirm(t[20]))prefs.logout?.()}}><LogOut size={17}/>{t[14]}</button>}</div>
 }

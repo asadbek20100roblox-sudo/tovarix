@@ -1,0 +1,25 @@
+/* Isolated business-screen refinements. Respect both CLIENT and CONTROL theme tokens. */
+.tvx-support,.tvx-support-form,.tvx-support-ticket{display:grid;gap:12px;min-width:0}
+.tvx-support{color:var(--text,inherit)}
+.tvx-support :is(h2,h3,p){margin-block:0;overflow-wrap:anywhere}
+.tvx-support-hero{display:flex;align-items:flex-start;gap:12px;padding:clamp(14px,3vw,22px);border:1px solid var(--border,#899ab955);border-radius:16px;background:var(--surface,var(--card,transparent))}
+.tvx-support-hero>svg{flex:none;color:var(--organic-ink,var(--blue-text,currentColor))}
+.tvx-support-hero p{margin-top:5px;color:var(--muted,inherit)}
+.tvx-support-form{padding:clamp(12px,2.6vw,20px);background:var(--card,transparent);border:1px solid var(--border,#899ab955);border-radius:16px}
+.tvx-support-form label{display:grid;gap:6px;min-width:0}
+.tvx-support-form :is(input,textarea,button),.tvx-support-history-head button{min-height:44px;max-width:100%;min-width:0}
+.tvx-support-form textarea{resize:vertical}
+.tvx-support-history-head,.tvx-support-ticket header{display:flex;align-items:center;flex-wrap:wrap;gap:8px;justify-content:space-between;min-width:0}
+.tvx-support-history-head button{display:inline-flex;align-items:center;gap:8px}
+.tvx-support-ticket{padding:14px;border:1px solid var(--border,#899ab955);border-radius:14px;background:var(--card,transparent);overflow-wrap:anywhere}
+.tvx-support-ticket header{justify-content:flex-start}
+.tvx-support-ticket header b{flex:1 1 8rem}
+.tvx-support-ticket header svg{flex:none}
+.tvx-support-ticket p{white-space:pre-wrap}
+.tvx-support-message{padding:10px;border-radius:12px;background:var(--surface,transparent)}
+.tvx-planning-status{display:grid;gap:10px;padding:14px;border:1px solid var(--border,#899ab955);border-radius:16px;background:var(--card,transparent);min-width:0}
+.tvx-planning-status :is(h2,p){margin:0;overflow-wrap:anywhere}
+.tvx-planning-status button{min-height:44px;justify-self:start}
+.tvx-credit-return form{display:grid;gap:10px;min-width:0;padding-block:12px}
+.tvx-credit-return label{display:grid;gap:6px;min-width:0}
+.tvx-credit-return :is(select,input,button){min-height:44px;min-width:0;max-width:100%}

@@ -1,0 +1,28 @@
+/* Explain plan or role restrictions instead of exposing non-working controls.
+   Applies only to client access/status notices; follows the existing palette. */
+.workspace .workspace-access-notice{
+  box-sizing:border-box;min-inline-size:0;display:flex;flex-wrap:wrap;
+  gap:10px 16px;align-items:center;justify-content:space-between;
+  padding:14px 16px;margin:0 0 14px;border:1px solid var(--border);
+  border-inline-start:4px solid var(--primary);border-radius:var(--radius-card,16px);
+  color:var(--text);background:var(--card);overflow-wrap:anywhere;
+}
+.workspace .workspace-access-notice p{margin:0;flex:1 1 175px;min-inline-size:0}
+.workspace .workspace-access-notice button{flex:0 0 auto;min-block-size:44px;max-inline-size:100%;white-space:normal}
+@media(max-width:420px){.workspace .workspace-access-notice{padding:12px 14px}.workspace .workspace-access-notice button{flex:1 1 auto}}
+.workspace .workspace-directory{display:grid;gap:14px;min-inline-size:0}
+.workspace .workspace-directory-heading{padding:12px 4px 4px;min-inline-size:0}
+.workspace .workspace-directory-heading h2{font-size:1.2rem;line-height:1.3;margin:0}
+.workspace .workspace-directory-heading p{color:var(--muted);margin:6px 0 0;line-height:1.5}
+.workspace .workspace-branch-list{display:grid;gap:10px}
+.workspace .workspace-branch-list article{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;overflow-wrap:anywhere;margin:0}
+.workspace .workspace-branch-add{display:grid;gap:10px;padding:16px;background:var(--card);border:1px solid var(--border);border-radius:var(--radius-card,16px)}
+.workspace .workspace-branch-add label{display:grid;gap:6px;min-inline-size:0}
+.workspace .workspace-branch-add input,.workspace .workspace-branch-add button{width:100%;min-inline-size:0;min-block-size:44px}
+.workspace .workspace-branch-add button{background:var(--primary);color:var(--tx-on-action,#fff)}
+.workspace .workspace-empty-records{padding:18px;border:1px dashed var(--border);border-radius:var(--radius-card,16px);background:var(--card);margin:14px 0;overflow-wrap:anywhere}
+.workspace .workspace-empty-records p{color:var(--muted);line-height:1.5;margin:8px 0 0}
+@media(max-width:600px){
+ .workspace [data-screen="7"] .contact-entry{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+ .workspace [data-screen="7"] .contact-entry :is(input,button){width:100%;min-inline-size:0;min-block-size:44px}
+}

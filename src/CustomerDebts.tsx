@@ -5,6 +5,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { ArrowDownLeft, BadgeCheck, ChevronRight, CircleAlert, Plus, Search, Wallet, X } from 'lucide-react';
 import { operationIntent, operationDraft, resolveIntent } from './operation-intent';
 import type { Language } from './labels';
+import './business-revision.css';
 
 export const debtTitle = { uz:'Qarz daftari', ru:'Долговая книга', en:'Customer debts' };
 const copy = {
@@ -44,9 +45,16 @@ export function CustomerDebts({ client, business, store, user, lang,notify }: {n
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const [revision, refresh] = useState(0);
-  const [overview, setOverview] = useState<Overview | null>(null);
+  const queryKey=JSON.stringify([business,kind,search,status,sort,page,from,until,revision]);
+  const [loadedOverview,setLoadedOverview]=useState<{key:string;value:Overview}|null>(null);
+  // No stale row can be opened or exported during the debounced query for changed filters.
+  const overview=loadedOverview?.key===queryKey?loadedOverview.value:null;
+  const [overviewFailure,setOverviewFailure]=useState('');
+  const rangeValid=Boolean(from&&until&&from<=until);
+  const extra={uz:['Sana oralig‘ini tekshiring.','Kontaktlar yuklanmoqda…','Kontaktlar topilmadi. Avval kontakt qo‘shing.','Qayta yuklash','Tarix yuklanmoqda…','Bu sahifada tarix yo‘q.'],ru:['Проверьте диапазон дат.','Загрузка контактов…','Контакты не найдены. Сначала добавьте контакт.','Повторить загрузку','Загрузка истории…','На этой странице нет записей.'],en:['Check the date range.','Loading contacts…','No contacts found. Add a contact first.','Retry loading','Loading history…','No history on this page.']}[lang];
   const [panel, setPanel] = useState<Debt | 'new' | null>(null);
   const [contacts, setContacts] = useState<{ id: string; name: string }[]>([]);
+  const [contactsLoading,setContactsLoading]=useState(false),[historyLoading,setHistoryLoading]=useState(false);
   const [history, setHistory] = useState<Entry[]>([]);
   const [historyPage, setHistoryPage] = useState(0);
   const [amount, setAmount] = useState('');
@@ -61,30 +69,32 @@ export function CustomerDebts({ client, business, store, user, lang,notify }: {n
 
   useEffect(() => {
     let live = true;
+    setError('');
+    if(!rangeValid)return;
     const timer = setTimeout(() => {
-      setError('');
-      setOverview(null);
-      void client.rpc('debt_book',{p_business:business,p_kind:kind,p_search:search,p_status:status,p_sort:sort,p_offset:page*20,p_from:from,p_until:until}).then(result => {
+      void Promise.resolve(client.rpc('debt_book',{p_business:business,p_kind:kind,p_search:search,p_status:status,p_sort:sort,p_offset:page*20,p_from:from,p_until:until})).then(result => {
         if (!live) return;
-        if (result.error) setError(t[20]);
-        else setOverview(result.data);
-      });
+        if (result.error||!result.data) setOverviewFailure(queryKey);
+        else {setLoadedOverview({key:queryKey,value:result.data});setOverviewFailure('')}
+      }).catch(()=>{if(live)setOverviewFailure(queryKey)});
     },180);
     return () => { live=false; clearTimeout(timer); };
-  },[client,business,kind,search,status,sort,page,from,until,revision,t]);
+  },[client,business,kind,search,status,sort,page,from,until,revision,queryKey,rangeValid]);
 
   useEffect(() => {
     let live=true;
     if (panel === 'new') {
-      void client.from('contacts').select('id,name').eq('business_id',business).eq('kind',kind).order('name').then(result => {
-        if (live && !result.error) setContacts(result.data);
+      setContacts([]);setContactsLoading(true);
+      void Promise.resolve(client.from('contacts').select('id,name').eq('business_id',business).eq('kind',kind).order('name')).then(result => {
+        if (live && !result.error) setContacts(result.data??[]);
         if (live && result.error) setPanelError(t[20]);
-      });
+      }).catch(()=>{if(live)setPanelError(t[20])}).finally(()=>{if(live)setContactsLoading(false)});
     } else if (panel) {
-      void client.rpc('debt_history',{p_business:business,p_debt:panel.id,p_offset:historyPage*20}).then(result => {
-        if (live && !result.error) setHistory(result.data);
+      setHistory([]);setHistoryLoading(true);
+      void Promise.resolve(client.rpc('debt_history',{p_business:business,p_debt:panel.id,p_offset:historyPage*20})).then(result => {
+        if (live && !result.error) setHistory(result.data??[]);
         if (live && result.error) setPanelError(t[20]);
-      });
+      }).catch(()=>{if(live)setPanelError(t[20])}).finally(()=>{if(live)setHistoryLoading(false)});
     }
     return () => { live=false; };
   },[client,business,kind,panel,historyPage,t]);
@@ -92,7 +102,8 @@ export function CustomerDebts({ client, business, store, user, lang,notify }: {n
   function show(value: Debt | 'new') {
     setPanel(value);
     setNotice('');
-    setHistory([]);
+    setHistory([]);setHistoryLoading(value!=='new');
+    if(value==='new'){setContacts([]);setContactsLoading(true);}
     setHistoryPage(0);
     setPanelError('');
     setAmount('');
@@ -107,7 +118,7 @@ export function CustomerDebts({ client, business, store, user, lang,notify }: {n
   },[overview,kind,notify,t,l]);
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!panel || writing.current) return;
+    if (!panel || writing.current || (panel==='new'&&contactsLoading)) return;
     const form=new FormData(event.currentTarget);
     const payload = {
       p_business:business,p_amount:Number(amount),p_note:String(form.get('note') ?? ''),
@@ -175,7 +186,7 @@ export function CustomerDebts({ client, business, store, user, lang,notify }: {n
     window.setTimeout(()=>URL.revokeObjectURL(url),1000);
     }catch{setError(t[21]);}finally{setBusy(false);}
   }
-  return <section className="debt-screen page-enter" aria-label={debtTitle[lang]}>
+  return <section className="debt-screen page-enter" data-update-blocked={busy} aria-label={debtTitle[lang]}>
     {pending&&<article className="notice" role="status">
       <p>{({uz:'Tasdiqlanmagan operatsiya. Qayta yuborishda aynan shu so‘rov ishlatiladi.',ru:'Неподтверждённая операция. Повтор использует исходный запрос.',en:'Unconfirmed operation. Retry uses the exact original request.'})[lang]}</p>
       <strong>{money(pending.payload.p_amount)}</strong><p>{pending.payload.p_note}</p>{panelError&&<p role="alert">{panelError}</p>}
@@ -184,7 +195,7 @@ export function CustomerDebts({ client, business, store, user, lang,notify }: {n
     <header className="debt-heading"><h2>{debtTitle[lang]}</h2>
       <button type="button" data-new-debt className="primary-button" onClick={()=>show('new')}><Plus size={20} aria-hidden="true"/>{t[8]}</button>
     </header>
-    <div className="controls">{(['customer','supplier'] as const).map((item,i)=><button type="button" key={item} aria-pressed={kind===item} onClick={()=>{setKind(item);setPage(0);setOverview(null);}}>{l[i]}</button>)}</div>
+    <div className="controls">{(['customer','supplier'] as const).map((item,i)=><button type="button" key={item} aria-pressed={kind===item} onClick={()=>{setKind(item);setPage(0);}}>{l[i]}</button>)}</div>
     <div className="debt-hero"><Wallet size={22}/><span>{kind==='customer'?t[0]:l[1]}</span>
       <strong>{overview ? money(BigInt(overview.total)) : '—'}</strong>
       <small>{t[1]} · {overview?.count ?? '—'}</small>
@@ -204,7 +215,7 @@ export function CustomerDebts({ client, business, store, user, lang,notify }: {n
     </div>
     <label className="search-field"><Search size={18}/><input value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}} placeholder={l[8]} aria-label={l[8]}/></label>
     <div className="controls debt-filter">{statuses.map((item,i)=><button key={item} aria-pressed={status===item} onClick={()=>{setStatus(item);setPage(0);}}>{item==='cancelled'?payment[4]:item==='partial'?l[12]:t[3+i]}</button>)}</div>
-    {error ? <p role="alert">{error}</p> : !overview ? <div className="loading-skeleton" role="status" aria-label={t[19]}/> : !overview.rows.length && <p className="empty-state">{t[18]}</p>}
+    {!rangeValid?<p role="alert">{extra[0]}</p>:overviewFailure===queryKey?<div role="alert" className="empty-state">{t[20]} <button type="button" onClick={()=>refresh(n=>n+1)}>{extra[3]}</button></div>:error ? <p role="alert">{error}</p> : !overview ? <div className="loading-skeleton" role="status" aria-label={t[19]}/> : !overview.rows.length && <p className="empty-state">{t[18]}</p>}
     <div className="debt-list">{overview?.rows.slice(0,20).map((debt,i)=><button className="debt-person" key={debt.id} onClick={()=>show(debt)}>
       <span className={'avatar '+['blue','violet','green','amber'][i%4]}>{debt.name.trim().split(/\s+/).slice(0,2).map(part=>part[0]).join('').toUpperCase()}</span>
       <span className="debt-identity"><strong>{debt.name}</strong><small>{debt.due_on}</small></span>
@@ -240,7 +251,7 @@ export function CustomerDebts({ client, business, store, user, lang,notify }: {n
             en:'debts closed after their original due date in 365 days. This is an estimate.'})[lang]}
         </p>}
         {notice&&<p role="status">{notice}</p>}
-        <h3>{t[17]}</h3><ul className="debt-history">{history.slice(0,20).map(entry=><li key={entry.request_id}>
+        <h3>{t[17]}</h3>{historyLoading?<p role="status">{extra[4]}</p>:!history.length&&!panelError&&<p className="empty-state">{extra[5]}</p>}<ul className="debt-history">{history.slice(0,20).map(entry=><li key={entry.request_id}>
           {entry.kind==='repayment'?<BadgeCheck size={17}/>:<ArrowDownLeft size={17}/>}
           <span>{entry.kind==='reversal'?({uz:'Qarz storno',ru:'Сторно долга',en:'Debt reversal'})[lang]:entry.kind==='refund'?({uz:'Pul qaytarildi',ru:'Возврат денег',en:'Money refunded'})[lang]:entry.kind==='cancelled'?payment[4]:entry.kind==='rescheduled'?l[13]:t[entry.kind==='repayment'?23:22]} <small>{new Date(entry.created_at).toLocaleString(lang,{timeZone:'Asia/Tashkent'})} {entry.note} {entry.payment_method&&payment[['cash','card','transfer'].indexOf(entry.payment_method)]}</small></span>
           {entry.amount!==null&&<strong>{money(entry.amount)}</strong>}
@@ -268,7 +279,8 @@ export function CustomerDebts({ client, business, store, user, lang,notify }: {n
         </form>
       </details>}
       {panel && (panel==='new'||panel.balance>0) && <form className="debt-form" onSubmit={event=>void save(event)}>
-        {panel==='new'&&<><label>{kind==='customer'?t[9]:l[1]}<select name="customer" required><option value="">—</option>{contacts.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label>
+        {panel==='new'&&<><label>{kind==='customer'?t[9]:l[1]}<select name="customer" required disabled={contactsLoading||!contacts.length}><option value="">—</option>{contacts.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label>
+          {contactsLoading?<p role="status">{extra[1]}</p>:!contacts.length&&<p className="empty-state">{extra[2]}</p>}
           <label>{t[10]}<input name="due" type="date" required/></label></>}
         <label>{t[11]}<input type="number" required min="1" max={panel==='new'?1000000000000:panel.balance} step="1" value={amount} onChange={e=>setAmount(e.target.value)}/></label>
         {panel!=='new'&&<button type="button" onClick={()=>setAmount(String(panel.balance))}>{t[16]}</button>}
@@ -276,7 +288,7 @@ export function CustomerDebts({ client, business, store, user, lang,notify }: {n
           {['cash','card','transfer'].map((method,i)=><option value={method} key={method}>{payment[i]}</option>)}
         </select></label>}
         <label>{t[12]}<input name="note" maxLength={300}/></label>
-        <button className="primary-button" disabled={busy||!!pending}>{panel==='new'?t[13]:t[15]}</button>
+        <button className="primary-button" disabled={busy||!!pending||(panel==='new'&&(contactsLoading||!contacts.length))}>{panel==='new'?t[13]:t[15]}</button>
       </form>}
       {panel&&panel!=='new'&&panel.balance>0&&!panel.repaid&&!panel.cancelled_at&&!panel.sale_id&&<details>
         <summary>{payment[5]}</summary>

@@ -5,6 +5,7 @@ import {smart103} from './capabilities';
 import {ControlTerm} from './ControlTerm';
 import {ask,Navigation,Distribution} from './ControlUI';
 import {ControlPeople} from './ControlPeople';
+import {ScreenRecovery} from './ScreenRecovery';
 import {businessId,findTerm} from './subscription-guard';
 import {Balance,TopupInbox,walletEnabled} from './Balance';
 import { useEffect, useRef, useState } from 'react';
@@ -42,6 +43,10 @@ const promoCopy={
   en:['Code','Plan','Discount (%)','Expiration date','Issue','Enable','Disable','Redemption history'],
 } as const;
 const metricKeys=['users','businesses','signed_in_7d','new_7d','previous_new_7d','trial','paid','free','confirmed_revenue','ai_requests','open_tickets'];
+function validSectionResponse(section:Section,data:unknown):boolean {
+  if(section==='dashboard'||section==='flags')return data!==null&&typeof data==='object'&&!Array.isArray(data);
+  return Array.isArray(data)&&data.every(row=>row!==null&&typeof row==='object'&&!Array.isArray(row));
+}
 
 export function ControlConsole({client,lang,passwordChanged,preferences,admin,logout,device}:{preferences:React.ReactNode;device:React.ReactNode;admin:string;logout:()=>void;client:SupabaseClient;lang:Language;passwordChanged:()=>Promise<void>}) {
   const [nav,t,metrics]=copy[lang];
@@ -70,6 +75,11 @@ export function ControlConsole({client,lang,passwordChanged,preferences,admin,lo
     en:['Open','Invite only','New customers can sign up independently.','Customers need the link from their invitation email.','Enabled','Disabled','Unavailable','Refresh','Manage AI']
   }[lang];
   const [result,setResult]=useState<unknown>();
+  const readEpoch=useRef(0);
+  const [readRevision,retryRead]=useState(0);
+  const sectionContent=useRef<HTMLElement>(null);
+  const scrollToSection=useRef(false);
+  const retryText={uz:'Qayta yuklash',ru:'Повторить загрузку',en:'Retry loading'}[lang];
   const [busy,setBusy]=useState(false);
   const [summary,setSummary]=useState<Record<string,string>>();
   const [dashboardRevision,refreshDashboard]=useState(0);
@@ -125,28 +135,42 @@ export function ControlConsole({client,lang,passwordChanged,preferences,admin,lo
   useEffect(()=>{
     if(!hasRpc) return;
     let active=true;
+    const epoch=readEpoch.current;
+    const current=()=>active&&epoch===readEpoch.current;
     const timeout=window.setTimeout(()=>{
       if((section==='subscriptions'||section==='businesses')&&businessId(search)){
         void findTerm(search,async n=>{
-          if(!active)return null;
+          if(!current())return null;
           const r=await client.rpc('control_platform',{p_area:section,p_search:'',p_offset:n});
           return r.error?null:r.data;
-        }).then(row=>{if(active){setError(!row);setResult(row?[row]:[])}}).catch(()=>{if(active){setResult([]);setError(true)}});
+        }).then(row=>{if(current()){setError(!row);setResult(row?[row]:null)}}).catch(()=>{if(current()){setResult(null);setError(true)}});
         return;
       }
       const request=section==='promos'?client.rpc('control_promos',{p_offset:offset}):client.rpc('control_platform',{p_area:section,p_search:search,p_offset:offset});
       void Promise.resolve(request).then(response=>{
-        if(!active) return;
+        if(!current()) return;
         const recovering=section==='notifications'&&offset===0&&noticeBlocked.current;
-        const invalid=Boolean(response.error)||(recovering&&!Array.isArray(response.data));
+        const invalid=Boolean(response.error)||!validSectionResponse(section,response.data);
         setError(invalid);
         setResult(invalid?null:response.data);
         if(recovering){noticeBlocked.current=invalid;setNoticeRecovery(invalid?'failed':'none');}
-        if(section==='dashboard')setDashboardUpdated(!response.error&&response.data?new Date().toISOString():undefined);
-      }).catch(()=>{if(active){setError(true);setResult(null);if(section==='dashboard')setDashboardUpdated(undefined);if(section==='notifications'&&offset===0&&noticeBlocked.current)setNoticeRecovery('failed')}});
+        if(section==='dashboard')setDashboardUpdated(invalid?undefined:new Date().toISOString());
+      }).catch(()=>{if(current()){setError(true);setResult(null);if(section==='dashboard')setDashboardUpdated(undefined);if(section==='notifications'&&offset===0&&noticeBlocked.current)setNoticeRecovery('failed')}});
     },search?150:0);
     return ()=>{active=false;window.clearTimeout(timeout);};
-  },[client,hasRpc,offset,search,section,flagsRevision,dashboardRevision]);
+  },[client,hasRpc,offset,search,section,flagsRevision,dashboardRevision,readRevision]);
+  // Never leave actions from the previous search/page clickable while a new read is pending.
+  function clearRead(){readEpoch.current++;setResult(undefined);setError(false);}
+  function reloadRead(){
+    if(section==='notifications'&&noticeBlocked.current){reloadAnnouncements();return;}
+    clearRead();
+    if(section==='dashboard'){setHealth(undefined);setSummary(undefined);setDashboardUpdated(undefined);refreshDashboard(n=>n+1)}
+    else if(section==='flags')reloadFlags(n=>n+1);
+    else retryRead(n=>n+1);
+  }
+  function updateSearch(value:string){if(value===search&&offset===0)return;clearRead();setSearch(value);setOffset(0);}
+  function updateOffset(value:number){if(value===offset)return;clearRead();setOffset(value);}
+  useEffect(()=>{if(scrollToSection.current){scrollToSection.current=false;window.scrollTo({top:0,behavior:'instant'});sectionContent.current?.focus({preventScroll:true});}},[section]);
   async function change(command:string,payload:Record<string,unknown>) {
     if(busy||mutationLock.current) return false;
     mutationLock.current=true;setBusy(true);setError(false);
@@ -168,7 +192,7 @@ export function ControlConsole({client,lang,passwordChanged,preferences,admin,lo
   }
   function reloadAnnouncements(){
     // Only a successful newest-page list read may release the publication lock.
-    noticeBlocked.current=true;setNoticeRecovery('pending');setOffset(0);setResult(undefined);setError(false);reloadFlags(n=>n+1);
+    noticeBlocked.current=true;setNoticeRecovery('pending');clearRead();setOffset(0);reloadFlags(n=>n+1);
   }
   async function checkAudience() {
     setBusy(true);count(undefined);setError(false);
@@ -178,11 +202,12 @@ export function ControlConsole({client,lang,passwordChanged,preferences,admin,lo
     }catch{/* unavailable remains explicit; retry is a read only */}
     finally{review(true);setBusy(false)}
   }
-  function go(next:Section) {if(location.hash==='#legal-release-checklist')history.replaceState(null,'',location.pathname+location.search);review(false);setSection(next);setOffset(0);setSearch('');setResult(undefined);setError(false);if(next==='dashboard'){setHealth(undefined);setSummary(undefined);setDashboardUpdated(undefined)}}
+  function go(next:Section) {scrollToSection.current=true;clearRead();if(location.hash==='#legal-release-checklist')history.replaceState(null,'',location.pathname+location.search);review(false);setSection(next);setOffset(0);setSearch('');setResult(undefined);setError(false);if(next==='dashboard'){setHealth(undefined);setSummary(undefined);setDashboardUpdated(undefined)}}
   const records=Array.isArray(result)?result as RecordRow[]:[];
   const object=(result??{}) as Record<string,number|string|Record<string,number>>;
   const flags=(result??{}) as Record<string,unknown>;
-  const amounts=object.plan_distribution as Record<string,number>|undefined;
+  const distribution=object.plan_distribution;
+  const amounts=distribution&&typeof distribution==='object'&&!Array.isArray(distribution)&&Object.values(distribution).every(value=>typeof value==='number'&&Number.isFinite(value)&&value>=0)?distribution:undefined;
   const selected=sections.indexOf(section);
   const links=(mobile:boolean)=><Navigation key={section} {...{busy,selected,preferences,lang,admin,logout}} labels={nav} choose={i=>{
     if(mobile)drawer.current?.close();
@@ -200,17 +225,18 @@ export function ControlConsole({client,lang,passwordChanged,preferences,admin,lo
         <nav className="drawer-links" aria-label={menuCopy[0]}>{links(true)}</nav>
       </div>
     </dialog>
-    <section className="control-content" aria-busy={busy}>
+    <section ref={sectionContent} className="control-content" data-update-blocked={busy} aria-busy={busy} tabIndex={-1}>
       <header className="cp-bar">    <button className="control-menu-toggle" type="button" aria-label={menuCopy[0]} aria-controls="control-section-drawer"
       aria-haspopup="dialog" aria-expanded={menuOpen} onClick={()=>{
         drawer.current?.showModal();
         setMenuOpen(true);
-      }}><Menu size={20} aria-hidden="true"/></button>
+      }}><Menu size={20} aria-hidden="true"/><span className="control-menu-caption">{{uz:'Bo‘limlar',ru:'Разделы',en:'Sections'}[lang]}</span></button>
 <h2>{section==='security'?{uz:'Faoliyat tarixi',ru:'История действий',en:'Activity log'}[lang]:nav[selected]}</h2><ShieldCheck size={20}/></header>
+      <ScreenRecovery lang={lang} resetKey={section} onClose={()=>{if(section!=='dashboard')go('dashboard');else reloadRead()}}>
       {toast&&<div className="cp-toast" role="status">{toast}</div>}
       {section==='users'&&<ControlPeople {...{client,lang,t}} manage={id=>{go('subscriptions');setSearch(id);openWallet(id)}}/>}
       {section==='settings'&&<article><h3>{admin}</h3><div className="controls">{preferences}</div>{device}</article>}
-      {error&&<p role="alert">{t[5]}</p>}
+      {error&&<div className="control-read-error" role="alert"><p>{t[5]}</p>{hasRpc&&<button type="button" onClick={reloadRead} disabled={busy}><RefreshCw size={16} aria-hidden="true"/>{retryText}</button>}</div>}
       {hasRpc&&result===undefined&&!error&&<div className="loading-skeleton" role="status" aria-label={t[4]}/>}
       {section==='payments'&&walletEnabled&&<TopupInbox client={client} lang={lang}/>}
       {section==='payments'&&<ManualSubscriptions editTerm={id=>{go('subscriptions');setSearch(id);openWallet(id)}} client={client} lang={lang} confirmAction={message=>ask(lang,message)}/>}
@@ -221,7 +247,7 @@ export function ControlConsole({client,lang,passwordChanged,preferences,admin,lo
       {section==='privacy'&&<ControlPrivacy client={client} lang={lang}/>}
       {section==='dashboard'&&<aside className="cp-ops-toolbar">
         <small role="status">{dashboardUpdated?dashboardText[1]+' · '+displayDate(dashboardUpdated,dateTime):result===undefined&&!error?t[4]:dashboardText[2]}</small>
-        <button type="button" disabled={busy||result===undefined&&!error} onClick={()=>{setResult(undefined);setError(false);setHealth(undefined);setSummary(undefined);setDashboardUpdated(undefined);refreshDashboard(n=>n+1)}}><RefreshCw size={16} aria-hidden="true"/>{dashboardText[0]}</button>
+        <button type="button" disabled={busy||result===undefined&&!error} onClick={reloadRead}><RefreshCw size={16} aria-hidden="true"/>{dashboardText[0]}</button>
       </aside>}
       {section==='dashboard'&&result!=null&&<>
         <div className="grid control-metrics">{[0,1,6,5,7,2,8,3,4,9,10].map(i=>{
@@ -266,10 +292,10 @@ export function ControlConsole({client,lang,passwordChanged,preferences,admin,lo
             </div>
           })}
         </section>}
-        <button className="feature-refresh" disabled={result===undefined&&!error} onClick={()=>{setError(false);setResult(undefined);reloadFlags(n=>n+1)}}><RefreshCw size={17}/>{flagText[7]}</button>
+        <button className="feature-refresh" disabled={result===undefined&&!error} onClick={reloadRead}><RefreshCw size={17}/>{flagText[7]}</button>
       </>}
       {['businesses','subscriptions'].includes(section)&&
-        <input type="search" aria-label={t[0]} placeholder={'ID · '+t[0]} value={search} disabled={busy} onChange={e=>{setSearch(e.target.value);setOffset(0);}}/>}
+        <input type="search" aria-label={t[0]} placeholder={'ID · '+t[0]} value={search} disabled={busy} onChange={e=>updateSearch(e.target.value)}/>}
       {section==='notifications'&&<form className="cp-ops-notice-form" onSubmit={async e=>{
         e.preventDefault();
         if(busy||noticeSubmission.current||noticeBlocked.current||!validNotice(draft))return;
@@ -340,15 +366,16 @@ export function ControlConsole({client,lang,passwordChanged,preferences,admin,lo
           <button disabled={busy} onClick={()=>void changePromo(row.enabled?'disable':'enable',String(row.code))}>{promo[row.enabled?6:5]}</button>
           {row.uses?.length?<details><summary>{promo[7]}</summary><ul>{row.uses.map(item=><li key={item.request??item.business}>{item.business} · {item.request??'—'}</li>)}</ul></details>:null}
         </>}
-        {section==='security'&&<><strong>{row.action}</strong><small>{row.actor} · {row.created_at}</small>{row.detail&&<code>{JSON.stringify(row.detail)}</code>}</>}
+        {section==='security'&&<><strong>{row.action}</strong><small>{row.actor} · {row.created_at}</small>{row.detail!=null&&<details className="control-audit-details"><summary>{{uz:'Hodisa tafsilotlari',ru:'Подробности события',en:'Event details'}[lang]}</summary><pre><code>{JSON.stringify(row.detail,null,2)}</code></pre></details>}</>}
         {section==='notifications'&&<><strong>{row.title}</strong><p>{row.message}</p>
           {row.archived_at?<small>{t[23]}</small>:<button disabled={busy} onClick={async ()=>{if(await ask(lang,String(row.title)+'?'))void change('archive',{id:row.id});}}>{t[16]}</button>}
         </>}
       </article>)}
       {(offset>0||records.length>25)&&<div className="controls">
-        <button disabled={offset===0||busy||section==='notifications'&&noticeRecovery!=='none'} onClick={()=>setOffset(offset-25)}>{t[1]}</button>
-        <button disabled={records.length<26||busy||section==='notifications'&&noticeRecovery!=='none'} onClick={()=>setOffset(offset+25)}>{t[2]}</button>
+        <button disabled={offset===0||busy||section==='notifications'&&noticeRecovery!=='none'} onClick={()=>updateOffset(offset-25)}>{t[1]}</button>
+        <button disabled={records.length<26||busy||section==='notifications'&&noticeRecovery!=='none'} onClick={()=>updateOffset(offset+25)}>{t[2]}</button>
       </div>}
+      </ScreenRecovery>
     </section>
   </div>;
 }

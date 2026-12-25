@@ -12,9 +12,9 @@ const labels = {
   en: ['Batches','Batch reference','Expires on','Package count','Base units per package','Receive batch','Batch operation failed','No batches','Loading'],
 };
 const viewCopy={
-  uz:{refresh:'Partiyalarni yangilash',all:'Barchasi',week:'7 kun ichida',expired:'Muddati o‘tgan',today:'Bugun',days:'kun',unknown:'Sana noma’lum',shown:'Ko‘rsatilgan',limit:'Server eng yaqin 100 ta partiyani qaytardi; ko‘proq bo‘lishi mumkin.',readError:'Partiyalarni yuklab bo‘lmadi. Qayta urinib ko‘ring.'},
-  ru:{refresh:'Обновить партии',all:'Все',week:'До 7 дней',expired:'Просрочено',today:'Сегодня',days:'дн.',unknown:'Дата неизвестна',shown:'Показано',limit:'Сервер вернул ближайшие 100 партий; партий может быть больше.',readError:'Не удалось загрузить партии. Повторите попытку.'},
-  en:{refresh:'Refresh batches',all:'All',week:'Within 7 days',expired:'Expired',today:'Today',days:'days',unknown:'Unknown date',shown:'Showing',limit:'The server returned the first 100 by expiry; more batches may exist.',readError:'Could not load batches. Try again.'},
+  uz:{refresh:'Partiyalarni yangilash',all:'Barchasi',week:'7 kun ichida',expired:'Muddati o‘tgan',today:'Bugun',days:'kun',unknown:'Sana noma’lum',shown:'Ko‘rsatilgan',limit:'Server eng yaqin 100 ta partiyani qaytardi; ko‘proq bo‘lishi mumkin.',readError:'Partiyalarni yuklab bo‘lmadi. Qayta urinib ko‘ring.',noMatch:'Bu filtrga mos partiyalar yo‘q.'},
+  ru:{refresh:'Обновить партии',all:'Все',week:'До 7 дней',expired:'Просрочено',today:'Сегодня',days:'дн.',unknown:'Дата неизвестна',shown:'Показано',limit:'Сервер вернул ближайшие 100 партий; партий может быть больше.',readError:'Не удалось загрузить партии. Повторите попытку.',noMatch:'Нет партий по выбранному фильтру.'},
+  en:{refresh:'Refresh batches',all:'All',week:'Within 7 days',expired:'Expired',today:'Today',days:'days',unknown:'Unknown date',shown:'Showing',limit:'The server returned the first 100 by expiry; more batches may exist.',readError:'Could not load batches. Try again.',noMatch:'No batches match this filter.'},
 } as const;
 type Lot = {label:string;expires_on:string;quantity:number};
 type Intake = {made?:string;supplier?:string;p_label:string;p_expires:string;p_quantity:number;p_units_per_package:number};
@@ -73,7 +73,7 @@ export function InventoryLots({client,business,store,product,user,lang,done,smar
     {!readIssue&&!loading&&lots?.length===100&&<small>{w.limit}</small>}
     {readIssue&&<p role="alert" className="rw-alert">{w.readError}</p>}
     {loading&&<p role="status">{t[8]}</p>}
-    {!loading&&!readIssue&&lots&&!shown.length&&<p>{t[7]}</p>}
+    {!loading&&!readIssue&&lots&&!shown.length&&<p>{lots.length?w.noMatch:t[7]}</p>}
     {!readIssue&&!loading&&shown.length>0&&<ul className="rw-lot-list">{shown.map(l=>{
       const days=expiryDays(l.expires_on,today);
       return <li key={l.label+'|'+l.expires_on}><strong>{l.label}</strong><span>{l.quantity} · <time>{l.expires_on}</time></span>

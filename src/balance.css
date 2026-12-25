@@ -11,3 +11,9 @@
 .balance-panel button:active{transform:scale(.98)}
 .balance-review{animation:tv-slide var(--tv-slide,240ms) var(--tv-ease,ease)}
 }
+
+.balance-panel{background:var(--card);border-color:var(--border);box-shadow:var(--shadow);padding:clamp(.85rem,2.5vw,1.5rem)}
+.balance-grid>div,.balance-panel .balance-review{background:var(--surface);border:1px solid var(--border)}
+.balance-grid strong{font-size:clamp(1.1rem,3.8vw,1.65rem);line-height:1.2;overflow-wrap:anywhere}
+.balance-panel h2{margin-top:0}
+.balance-panel>button{min-width:min(100%,130px)}

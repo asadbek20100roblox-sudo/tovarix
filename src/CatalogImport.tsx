@@ -89,7 +89,7 @@ export function CatalogImport({client,business,user,store,lang,done,existing,app
       </label>)}</div>
       {opening && <p role="status">{available
         ? {uz:'Faqat yangi mahsulotlar · boshlang‘ich qoldiq',ru:'Только новые товары · начальные остатки',en:'New products only · opening balances'}[lang]
-        : {uz:'Bu ustunlar uchun server yangilanishi kerak',ru:'Эти столбцы требуют обновления сервера',en:'These columns require a server update'}[lang]}</p>}
+        : {uz:'Bu ustunlarni saqlash hali yoqilmagan',ru:'Сохранение этих столбцов пока не включено',en:'Saving these columns is not enabled yet'}[lang]}</p>}
       <p>{t[4]}: {rows.length-1}</p>
       {parsed.errors.length>0&&<p role="alert">{t[3]}: {parsed.errors.join(', ')}</p>}
       {duplicates.length>0&&<p role="alert">{{uz:'Katalogda mavjud',ru:'Уже в каталоге',en:'Already in catalog'}[lang]} · {duplicates.length} · {duplicates.slice(0,5).map(p=>p.barcode).join(', ')}</p>}

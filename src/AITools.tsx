@@ -9,9 +9,9 @@ type ChatMode='assistant'|'forecast'|'advisor';
 type Scanner='product'|'invoice';
 const tools=[['assistant','FREE',Sparkles],['forecast','STANDARD',ChartNoAxesCombined],['advisor','STANDARD',BarChart3],['product','PRO',ScanBarcode],['invoice','PRO',FileScan]] as const;
 const copy={
- uz:['Server yangilanishi kerak','Ruxsat yo‘q','Oxirgi 7 kun · UZS','Tushum','Foyda','Xarajatlar','Hisobot mavjud emas','Avval qoralamani tekshiring','Oldingi 7 kun','AI vositalari','Qo‘shimcha vositalar','Bu vositalar server yangilanganidan keyin ishlaydi. Tarifni almashtirishning o‘zi yetarli emas.','Kerakli tarif'],
- ru:['Требуется обновление сервера','Нет доступа','Последние 7 дней · UZS','Выручка','Прибыль','Расходы','Отчёт недоступен','Проверьте текущий черновик','Предыдущие 7 дней','Инструменты AI','Дополнительные инструменты','Эти инструменты требуют обновления сервера. Смена тарифа сама по себе не поможет.','Необходимый тариф'],
- en:['Server update required','No access','Last 7 days · UZS','Revenue','Profit','Expenses','Report unavailable','Check your open draft','Previous 7 days','AI tools','More tools','These tools need a server update. Changing your plan alone will not enable them.','Required plan']
+ uz:['Funksiya hozircha yoqilmagan','Ruxsat yo‘q','Oxirgi 7 kun · UZS','Tushum','Foyda','Xarajatlar','Hisobot mavjud emas','Avval qoralamani tekshiring','Oldingi 7 kun','AI vositalari','Qo‘shimcha vositalar','Bu vositalar hozircha yoqilmagan. Tarifni almashtirishning o‘zi yetarli emas.','Kerakli tarif'],
+ ru:['Функция пока не включена','Нет доступа','Последние 7 дней · UZS','Выручка','Прибыль','Расходы','Отчёт недоступен','Проверьте текущий черновик','Предыдущие 7 дней','Инструменты AI','Дополнительные инструменты','Эти инструменты пока не включены. Смена тарифа сама по себе их не активирует.','Необходимый тариф'],
+ en:['Not enabled yet','No access','Last 7 days · UZS','Revenue','Profit','Expenses','Report unavailable','Check your open draft','Previous 7 days','AI tools','More tools','These tools are not enabled yet. Changing your plan alone will not activate them.','Required plan']
 };
 export function AITools({lang,quota,plan,current,busy,choose,scan,client,business,analytics}:{
  lang:Language;quota?:Access;plan?:string;current?:ChatMode;busy:boolean;choose:(mode:ChatMode)=>void;

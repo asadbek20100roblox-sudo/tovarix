@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
+import { isReloadBlocked } from './ScreenRecovery';
 
-const blocked=()=>!!document.querySelector('[data-update-blocked="true"],dialog[open],form[aria-busy="true"]');
 const copy = {
-  uz: ['TOVARIX yangilanishi tayyor. Ishingizni saqlab, ilovani yangilang.', 'Yangilash'],
-  ru: ['Обновление TOVARIX готово. Сохраните работу и обновите приложение.', 'Обновить'],
-  en: ['A TOVARIX update is ready. Save your work, then update the app.', 'Update'],
+  uz: {ready:'TOVARIX yangilanishi tayyor. Ishingizni saqlab, ilovani yangilang.',update:'Yangilash',later:'Keyinroq',blocked:'Avval joriy ishni saqlang yoki ochiq oynani yoping.',reload:'Qayta yuklash',activated:'Yangilanish o‘rnatildi. Ishingizni saqlagach sahifani qayta yuklang.',slow:'Yangilanish cho‘zilyapti. Qayta urinishingiz mumkin.'},
+  ru: {ready:'Обновление TOVARIX готово. Сохраните работу и обновите приложение.',update:'Обновить',later:'Позже',blocked:'Сначала сохраните текущую работу или закройте открытое окно.',reload:'Перезагрузить',activated:'Обновление установлено. Сохраните работу и перезагрузите страницу.',slow:'Обновление занимает больше времени. Можно повторить попытку.'},
+  en: {ready:'A TOVARIX update is ready. Save your work, then update the app.',update:'Update',later:'Later',blocked:'Save your current work or close the open dialog first.',reload:'Reload',activated:'The update is installed. Save your work and reload the page.',slow:'The update is taking longer. You can try again.'},
 };
 
 export function PWAUpdate({worker='/sw.js'}:{worker?:string}) {
   const [waiting, setWaiting] = useState<ServiceWorker | null>(null);
   const [applying, setApplying] = useState(false);
+  const [activated, setActivated] = useState(false);
+  const [hint, setHint] = useState<'blocked'|'slow'|null>(null);
   const requested = useRef(false);
   const postponed = useRef<ServiceWorker | null>(null);
   useEffect(() => {
@@ -19,6 +21,7 @@ export function PWAUpdate({worker='/sw.js'}:{worker?:string}) {
     let active = true;
     let registration: ServiceWorkerRegistration | undefined;
     let installing: ServiceWorker | null = null;
+    let hadController=!!navigator.serviceWorker.controller;
     const available = () => {
       if (active && registration?.waiting && registration.waiting!==postponed.current && navigator.serviceWorker.controller) setWaiting(registration.waiting);
     };
@@ -29,7 +32,12 @@ export function PWAUpdate({worker='/sw.js'}:{worker?:string}) {
       installing?.addEventListener('statechange', stateChanged);
     };
     const check = () => { if (document.visibilityState === 'visible') {available();void registration?.update().catch(() => {});} };
-    const changed = () => { if (requested.current && !blocked()) location.reload(); else {setApplying(false);setWaiting(null);} };
+    const changed = () => {
+      if (!hadController) {hadController=!!navigator.serviceWorker.controller;return;}
+      const accepted=requested.current;requested.current=false;
+      if(accepted&&!isReloadBlocked()){location.reload();return;}
+      setApplying(false);setWaiting(null);setActivated(true);setHint(isReloadBlocked()?'blocked':null);
+    };
     void navigator.serviceWorker.register(worker,{updateViaCache:'none'}).then(value => {
       if (!active) return;
       registration = value;
@@ -47,16 +55,21 @@ export function PWAUpdate({worker='/sw.js'}:{worker?:string}) {
       navigator.serviceWorker.removeEventListener('controllerchange', changed);
     };
   }, [worker]);
-  if (!waiting) return null;
+  useEffect(()=>{if(!applying)return;const timer=window.setTimeout(()=>{requested.current=false;setApplying(false);setHint('slow')},12000);return()=>window.clearTimeout(timer)},[applying]);
+  if (!waiting&&!activated) return null;
   const language = document.documentElement.lang;
   const text = copy[language === 'ru' || language === 'en' ? language : 'uz'];
-  return <aside className="pwa-update" role="status"><span>{text[0]}</span>
+  return <aside className="pwa-update" role="status"><span>{activated?text.activated:text.ready}</span>
     <button disabled={applying} onClick={() => {
-      if(blocked())return;
+      if(isReloadBlocked()){setHint('blocked');return;}
+      setHint(null);
+      if(activated){location.reload();return;}
+      if(!waiting)return;
       requested.current = true;
       setApplying(true);
-      waiting.postMessage({ type: 'SKIP_WAITING' });
-    }}>{text[1]}</button>
-    <button disabled={applying} onClick={()=>{postponed.current=waiting;setWaiting(null)}}>{{uz:'Keyinroq',ru:'Позже',en:'Later'}[language]??'Later'}</button>
+      try{waiting.postMessage({ type: 'SKIP_WAITING' });}catch{requested.current=false;setApplying(false);setHint('slow');}
+    }}>{activated?text.reload:text.update}</button>
+    <button disabled={applying} onClick={()=>{postponed.current=waiting;setWaiting(null);setActivated(false);setHint(null)}}>{text.later}</button>
+    {hint&&<span className="pwa-update-hint" role="status">{text[hint]}</span>}
   </aside>;
 }

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium, devices } from 'playwright';
+import fs from 'node:fs/promises';
+import {resolve,extname} from 'node:path';
 
 const url = new URL(process.env.TOVARIX_CONTROL_LAYOUT_URL ?? 'http://127.0.0.1:4198/control.html');
 assert.equal(url.hostname, '127.0.0.1', 'Run the layout fixture against a loopback build');
@@ -19,7 +21,7 @@ const serverless=process.env.TVX_SERVERLESS_CHROMIUM==='1';
 const launch=()=>chromium.launch({executablePath:process.env.TOVARIX_CHROMIUM || undefined,args:['--no-sandbox','--disable-dev-shm-usage',...(serverless?['--no-zygote','--single-process','--disable-gpu']:[])]});
 let browser=await launch();
 try {
-  for (const width of [320,360,390,412,430,768,1440]) {
+  for (const width of (process.env.TVX_CONTROL_WIDTHS??'320,360,390,412,430,768,1440').split(',').map(Number)) {
     const mobile=width<768;
     const context=await browser.newContext({...(mobile ? devices['Pixel 7'] : {}),viewport:{width,height:820},
       reducedMotion:'reduce',serviceWorkers:'block'});
@@ -33,8 +35,14 @@ try {
       const request=route.request();
       const path=new URL(request.url());
       if(path.origin===url.origin){
-        return path.pathname==='/tovarix-config.json'
-          ? route.fulfill({json:{url:auth,publishableKey:'sb_publishable_synthetic'}}):route.continue();
+        if(path.pathname==='/tovarix-config.json')return route.fulfill({json:{url:auth,publishableKey:'sb_publishable_synthetic'}});
+        if(process.env.TVX_LOCAL_CONTROL_BUILD){
+          const root=resolve(process.env.TVX_LOCAL_CONTROL_BUILD),asset=resolve(root,'.'+path.pathname);
+          if(!asset.startsWith(root+'/'))return route.abort();
+          const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.json':'application/json','.png':'image/png','.svg':'image/svg+xml'};
+          try{return route.fulfill({body:await fs.readFile(asset),contentType:types[extname(asset)]??'application/octet-stream'})}catch{return route.fulfill({status:404,body:''})}
+        }
+        return route.continue();
       }
       if(path.origin!==auth){unexpected.push(path.hostname);return route.abort();}
       const headers={'access-control-allow-origin':url.origin,'access-control-allow-headers':'apikey, authorization, content-type, x-client-info, x-supabase-api-version',
@@ -53,7 +61,7 @@ try {
         id:1,body:long,created_at:'2026-12-11T00:00:00Z',
       }]});
       const mocks={control_promos:[],control_ai:{enabled:false,requests:3,request_cap:10,budget:0,reserved:0,estimated:0,input_tokens:100,output_tokens:30},
-        platform_overview:{businesses:1,subscriptions:1,payments:0,ai_requests:1,tickets:[],audit:[]},
+        smart_control:{expiry:false,reports:false,linked:0,sent:0},platform_overview:{businesses:1,subscriptions:1,payments:0,ai_requests:1,tickets:[],audit:[]},
         manage_manual_subscription:{handle:'synthetic',rows:[{id,business_id:id,plan:'START',months:1,amount_uzs:39000,status:'PENDING'}]}};
       if(path.pathname.startsWith('/rest/v1/rpc/')&&mocks[path.pathname.split('/').at(-1)])return route.fulfill({headers,json:mocks[path.pathname.split('/').at(-1)]});
       if(path.pathname==='/rest/v1/rpc/control_shop_list')return route.fulfill({headers,json:[]});
@@ -156,7 +164,10 @@ try {
     if(mobile)await toggle.click();
     await nav.getByText('Settings',{exact:true}).click();
     await nav.getByText('Activity log',{exact:true}).click();
-    await page.locator('.control-record code').waitFor();
+    const auditDetails=page.locator('.control-audit-details').first();
+    await auditDetails.locator('summary').click();
+    await auditDetails.locator('code').waitFor();
+    await auditDetails.locator('summary').click();
     assert.ok(await noOverflow(),width+' audit record overflow');
     if(mobile){
       await toggle.tap();

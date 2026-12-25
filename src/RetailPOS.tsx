@@ -31,7 +31,7 @@ export function QuantityDialog({item,available,scope,close,save,lang,initial='',
  return <dialog ref={ref} className="retail-dialog rw-quantity" onClose={close} aria-label={item.name}>
  <header><strong>{item.name}</strong><button aria-label={t[8]} onClick={close}><X size={18}/></button></header>
  <p className="rw-stock">{item.price.toLocaleString(lang)} UZS / {displayUnit} · {t[9]} <strong>{Number.isFinite(available)?available.toLocaleString(lang):'—'}</strong></p>
- <div className="controls">{[false,true].map((v,i)=><button key={i} aria-pressed={money===v} onClick={()=>{mode(v);input('');box('')}}>{t[i]}</button>)}</div>
+ <div className="controls">{[false,true].map((v,i)=><button key={i} aria-pressed={money===v} onClick={()=>{if(money!==v){mode(v);input('');box('')}}}>{t[i]}</button>)}</div>
  <label>{money?'UZS':t[weight?2:20]+' · '+displayUnit}<input autoFocus inputMode={money?'numeric':'decimal'} maxLength={16} value={raw} onChange={e=>input(e.target.value)}/></label>
  {!money&&<div className="controls">{options.map(v=><button key={v} onClick={()=>input(v)}>{+v<1&&['kg','litr'].includes(unit)?String(+v*1000)+' '+unitLabel(weight?'g':'ml',lang):v+' '+displayUnit}</button>)}</div>}
  {weight&&!money&&<><label>{t[3]} · {unitLabel('kg',lang)}<input inputMode="decimal" value={tare} placeholder="0.000" onChange={e=>box(e.target.value)}/></label>

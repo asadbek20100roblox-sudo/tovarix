@@ -69,14 +69,16 @@ export function PolicyEditor(props:Scope & {product:{id:string;name:string}}){
 
 function useActivePolicy(scope:Scope,lines:Line[],discount:number,loyalty:boolean){
  const {client,business,store,lang}=scope,t=copy[lang];
- const [selection,select]=useState({id:'',count:0});
+ const [selection,select]=useState({id:'',raw:''});
  const id=lines.length===1?lines[0].product_id:'';
- const packs=selection.id===id?selection.count:0;
- const change=(count:number)=>select({id,count});
+ const raw=selection.id===id?selection.raw:'';
+ const packs=Number(raw||'0');
+ const change=(value:string)=>select({id,raw:value});
  const [revision,retry]=useState(0);
- const [response,set]=useState<{key:string;quotes?:Quote[]}>();
+ const [response,set]=useState<{key:string;displayKey?:string;quotes?:Quote[]}>();
  const payload=enabled?JSON.stringify(lines):'[]';
- const key=JSON.stringify([business,store,payload,packs,revision]);
+ const displayKey=JSON.stringify([business,store,payload]);
+ const key=JSON.stringify([displayKey,packs,revision]);
  useEffect(()=>{
   if(payload==='[]')return;
   let active=true;
@@ -87,16 +89,19 @@ function useActivePolicy(scope:Scope,lines:Line[],discount:number,loyalty:boolea
      if(!active)return;
      quotes.push(await rpc({client,business,store,lang},line.product_id,{price:line.expected_price,quantity:line.quantity,packs}));
     }
-    if(active)set({key,quotes});
+    if(active)set({key,displayKey,quotes});
    }catch{if(active)set({key})}
   },160);
   return ()=>{active=false;clearTimeout(timer)};
- },[client,business,store,lang,payload,key,packs]);
- const reset=()=>change(0);
- if(selection.count&&selection.id!==id)reset();
+ },[client,business,store,lang,payload,key,displayKey,packs]);
+ const reset=()=>change('');
+ if(selection.raw&&selection.id!==id)reset();
  if(!enabled||!lines.length)return {ready:true,saving:0,view:null,reset,items:lines};
  const quotes=response?.key===key?response.quotes:undefined;
  const q=quotes?.[0];
+ // The old quote is never authoritative for checkout. Retain the same product's
+ // pack-field metadata only while its new quote is loading, to keep cursor and focus.
+ const displayQuote=q??(response?.displayKey===displayKey?response.quotes?.[0]:undefined);
  const blocked=!!quotes?.some(v=>v.pricing&&(discount!==0||loyalty||(lines.length>1&&v.pricing.method!=='base')||(v.saving>0&&!v.canDiscount)));
  const saving=q?.saving??0;
  return {ready:!!q&&!blocked&&Number.isSafeInteger(saving),saving,reset,
@@ -104,8 +109,8 @@ function useActivePolicy(scope:Scope,lines:Line[],discount:number,loyalty:boolea
  view:<div aria-live="polite">
  {!quotes&&(response?.key===key?<button type="button" onClick={()=>retry(revision+1)}>{t[9]} · {t[14]}</button>:<progress/>)}
  {!!packs&&<button type="button" onClick={reset}>{t[2]} × {packs} · ×</button>}
- {lines.length===1&&q?.size&&<label>{t[10]} · {q.label} × {q.size} · {q.packPrice} UZS
- <input type="number" min="0" max={Math.floor(lines[0].quantity/q.size)} value={packs} onChange={e=>{if(e.target.validity.valid)change(Number(e.target.value))}}/></label>}
+ {lines.length===1&&displayQuote?.size&&<label>{t[10]} · {displayQuote.label} × {displayQuote.size} · {displayQuote.packPrice} UZS
+ <input type="number" min="0" max={Math.floor(lines[0].quantity/displayQuote.size)} placeholder="0" value={raw} onChange={e=>{if(e.target.validity.valid)change(e.target.value)}}/></label>}
  {blocked?<p role="alert">{t[13]}</p>:q?.pricing&&<p>{q.pricing.method==='tier'?t[5]+' · '+q.pricing.tier:q.pricing.method==='pack'?q.label:q.pricing.method==='base'?t[4]:q.pricing.method} · {t[11]} {saving} UZS {q.next&&' · '+t[12]+' ≥ '+q.next}</p>}
  </div>};
 }

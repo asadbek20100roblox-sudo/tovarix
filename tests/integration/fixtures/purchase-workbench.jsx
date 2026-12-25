@@ -32,8 +32,10 @@ const client={rpc:async(name,args)=>{
 function App(){
  const [store,setStore]=useState('main');
  const [lang,setLang]=useState('en');
+ const [suggestion,setSuggestion]=useState();
+ const [canReceive,setCanReceive]=useState(true);
  return <main><div><button onClick={()=>setStore('other')}>Switch branch</button><button onClick={()=>setLang('ru')}>RU</button><button onClick={()=>setLang('uz')}>UZ</button></div>
- <PurchaseOrders client={client} business="business" user="user" store={store} lang={lang}
- suppliers={[{id:'s',name:'Vendor Alpha'}]} products={[{id:'tea',name:'Tea'}]} done={()=>{}} clear={()=>{}}/></main>;
+ <button onClick={()=>setSuggestion([{product:'tea',quantity:3.25,total:32500}])}>Load suggested order</button><button onClick={()=>setCanReceive(false)}>Revoke receipt permission</button><PurchaseOrders canReceive={canReceive} suggestion={suggestion} client={client} business="business" user="user" store={store} lang={lang}
+ suppliers={[{id:'s',name:'Vendor Alpha'}]} products={[{id:'tea',name:'Tea'}]} done={()=>{}} clear={()=>setSuggestion(undefined)}/></main>;
 }
 createRoot(document.querySelector('#root')).render(<App/>);

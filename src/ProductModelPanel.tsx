@@ -146,7 +146,7 @@ export default function ProductModelPanel({client,business,product,name,barcode,
  }
  function retryRead(){setWriteIssue(issue=>issue==='unconfirmed'?issue:undefined);setPending(true);reload(v=>v+1)}
  const issueText=(issue:ModelIssue)=>issue==='read'?t.error:issue==='format'?t.invalid:issue==='unsupported'?t.unsupportedFile:t[issue];
- return <section ref={panelRef} className="product-model-panel" aria-label={`${t.title} · ${name}`}>
+ return <section ref={panelRef} className="product-model-panel" data-update-blocked={busy} aria-label={`${t.title} · ${name}`}>
   <h3>{t.title}</h3><p className="product-model-identity"><b>{name}</b><small>{barcode}</small></p>
   {!online?<p role="status" className="product-model-fallback"><Box aria-hidden="true"/>{t.offline}</p>:
     pending?<p role="status" className="product-model-fallback"><Box aria-hidden="true"/>{t.load}</p>:

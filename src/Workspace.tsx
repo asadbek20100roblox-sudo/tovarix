@@ -1,4 +1,6 @@
 import {staffCopy} from './staff-login';
+import {ScreenRecovery} from './ScreenRecovery';
+import './workspace-access-notice.css';
 import {StaffCreate,StaffFields} from './StaffCreate';
 import {staffAccounts,productModels} from './capabilities';
 import './product-model.css';
@@ -451,14 +453,20 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
   const [tab, setTab] = useState(0);
   const [scanTarget,openScan]=useState<number>();
   const [visited,setVisited]=useState([0]);
+  const [settingsEntry,setSettingsEntry]=useState({section:-1,sequence:0});
   const [features,setFeatures]=useState<{purchases:boolean;expenses:boolean;suppliers:boolean}>();
+  const [featureError,setFeatureError]=useState(false);
+  const [featureRetry,setFeatureRetry]=useState(0);
   useEffect(()=>{
     let active=true;
-    void client.rpc('workspace_features',{p_business:business}).then(result=>{
-      if(active&&!result.error)setFeatures(result.data);
-    });
+    setFeatureError(false);
+    void Promise.resolve(client.rpc('workspace_features',{p_business:business})).then(result=>{
+      if(!active)return;
+      if(result.error||!result.data||!['purchases','expenses','suppliers'].every(key=>typeof result.data[key]==='boolean')){setFeatures(undefined);setFeatureError(true);return;}
+      setFeatures(result.data);
+    }).catch(()=>{if(active){setFeatures(undefined);setFeatureError(true);}});
     return ()=>{active=false;};
-  },[client,business]);
+  },[client,business,featureRetry,online]);
   const [period, setPeriod] = useState(1);
   const [cashOverview, setCashOverview] = useState<{ expenses: number; cash: number | null } | null>(null);
   const [error, setError] = useState('');
@@ -593,8 +601,10 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
   const [customerLimit,setCustomerLimit]=useState(50);
   const [customers,setCustomers]=useState<Contact[]>([]);
   const [suppliers,setSuppliers]=useState<Contact[]>([]);
+  const [supplierLoad,setSupplierLoad]=useState<'loading'|'ready'|'error'>('loading');
   const [checkoutCustomers,setCheckoutCustomers]=useState<Contact[]>([]);
   const [staff, setStaff] = useState<Staff[]>([]);
+  const [staffLoad,setStaffLoad]=useState<'loading'|'ready'|'error'>('loading');
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const purchaseSending=useRef(false);
   const [purchaseDraft] = useState(() => operationDraft<{p_supplier:string;p_reference:string;p_lines:{product_id:string;quantity:number;total:number}[];p_due:string;p_paid:number;p_method:string}>('tovarix.purchase-request.beta.'+scope));
@@ -765,8 +775,12 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
   useEffect(()=>{
     let active=true;
     if (tab === 1 || tab === 7 || tab === 10) {
-      void client.from('contacts').select('id,name,phone').eq('business_id', business).eq('kind', tab === 1 ? 'customer' : 'supplier').order('name')
-        .then(result => { if (active) { (tab===1?setCheckoutCustomers:setSuppliers)(result.data ?? []); if (result.error) setError(result.error.message); } });
+      if(tab!==1)setSupplierLoad('loading');
+      const failed=()=>{if(!active)return;if(tab===1)setError(({uz:'Mijozlar ro‘yxatini yuklab bo‘lmadi.',ru:'Не удалось загрузить список клиентов.',en:'Could not load the customer list.'})[lang]);else{setSuppliers([]);setSupplierLoad('error');}};
+      void Promise.resolve(client.from('contacts').select('id,name,phone').eq('business_id', business).eq('kind', tab === 1 ? 'customer' : 'supplier').order('name'))
+        .then(result => { if(!active)return;if(result.error){if(tab===1)setError(result.error.message);else failed();return;}
+          (tab===1?setCheckoutCustomers:setSuppliers)(result.data ?? []);if(tab!==1)setSupplierLoad('ready');
+        }).catch(failed);
     }
     if (tab === 10) {
       void client.from('purchase_access').select('id,product_id,quantity,total_uzs,reference').eq('business_id', business)
@@ -783,7 +797,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
         .not('closed_at', 'is', null).order('closed_at', { ascending: false }).limit(1).maybeSingle()
         .then(result => { if (active) setShiftSummary(result.data); });
     }
-    if (tab === 5 || (owner && (tab===0||tab===9))) {
+    if (owner && (tab===5||tab===0||tab===9)) {
       void client.rpc('billing_overview', { p_business: business }).then(result => {
         if (active) setBilling(result.data);
       });
@@ -806,8 +820,10 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
       }
     }
     if (tab === 8) {
-      void client.from('members').select(staffAccounts?'user_id,role,permissions,store_scope,display_name,blocked_at,staff_login':'user_id,role,permissions,store_scope,display_name,blocked_at').eq('business_id',business).overrideTypes<Staff[],{merge:false}>()
-        .then(result => { if (active) { setStaff(result.data ?? []); if (result.error) setError(staffCopy[lang].errors.unknown); } });
+      setStaffLoad('loading');
+      const failed=()=>{if(active){setStaff([]);setStaffLoad('error')}};
+      void Promise.resolve(client.from('members').select(staffAccounts?'user_id,role,permissions,store_scope,display_name,blocked_at,staff_login':'user_id,role,permissions,store_scope,display_name,blocked_at').eq('business_id',business).overrideTypes<Staff[],{merge:false}>())
+        .then(result => { if(!active)return;if(result.error){failed();return;}setStaff(result.data??[]);setStaffLoad('ready'); }).catch(failed);
     }
     return () => { active = false; };
   }, [tab, business, store, client, revision, user, owner, reportFrom, reportUntil, lang]);
@@ -1193,13 +1209,28 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
 
   const d = dashboardCopy[lang];
   const pages = [...t.slice(0, 6), ...x.slice(0, 3), 'TOVARIX AI', ...management.slice(0, 4), t[28], debtTitle[lang]];
-  const access=(id:number)=>toolAccess(id,owner,member?.permissions??[],Boolean(member?.scoped),features?.purchases);
-  function change(page: number) {
-    if(access(page)==='hidden')return;
+  const access=(id:number)=>toolAccess(id,owner,member?.permissions??[],Boolean(member?.scoped),features?.purchases,features?.suppliers);
+  const maySettlePurchase=owner||Boolean(member&&!member.scoped&&['inventory','supplier','customer'].every(permission=>member.permissions.includes(permission)));
+  const mayOrder=finance.cost&&(owner||Boolean(member&&['inventory','supplier'].every(permission=>member.permissions.includes(permission))));
+  const planText={
+    uz:{loading:'Tarif ruxsatlari tekshirilmoqda…',failed:'Tarif ruxsatlarini tekshirib bo‘lmadi. Qayta urinib ko‘ring.',retry:'Qayta urinish',supplier:'Yangi yetkazib beruvchi: START yoki yuqori tarif',staffPurchase:'Xaridni rasmiylashtirish uchun ombor, yetkazib beruvchi va mijoz ruxsatlari hamda barcha filiallar kerak. Do‘kon egasiga murojaat qiling.',staffExpense:'Xarajat kiritish faqat do‘kon egasiga ruxsat etilgan.',ordersDeferred:'Buyurtmalar bo‘limi hali yoqilmagan. Oddiy xaridni quyida rasmiylashtiring.'},
+    ru:{loading:'Проверяем возможности тарифа…',failed:'Не удалось проверить тариф. Повторите попытку.',retry:'Повторить',supplier:'Новые поставщики доступны с тарифа START',staffPurchase:'Для оформления закупки нужны права на склад, поставщиков, клиентов и все филиалы. Обратитесь к владельцу.',staffExpense:'Добавлять расходы может только владелец магазина.',ordersDeferred:'Заказы поставщикам пока не включены. Обычную закупку можно оформить ниже.'},
+    en:{loading:'Checking plan access…',failed:'Could not check plan access. Try again.',retry:'Retry',supplier:'New suppliers require START or higher',staffPurchase:'Recording purchases needs inventory, supplier and customer permissions and access to all branches. Contact the owner.',staffExpense:'Only the shop owner can add expenses.',ordersDeferred:'Purchase orders are not enabled yet. Record a normal purchase below.'},
+  }[lang];
+  const directoryText={
+    uz:{locations:'Mavjud filiallar',current:'Joriy filial',switch:'Filialni tanlash',add:'Filial qo‘shish',branchName:'Filial nomi',branchHelp:'Bu yerda do‘kon filiallarini boshqarasiz.',team:'Xodimlar ro‘yxati',teamEmpty:'Hozircha xodimlar yo‘q.',teamHint:'Xodim qo‘shish bo‘limida login va ruxsatlar yarating.',supplierEmpty:'Hozircha yetkazib beruvchilar yo‘q.',supplierHint:'Xaridni rasmiylashtirishdan oldin yetkazib beruvchi qo‘shing.',loading:'Ro‘yxat yuklanmoqda…',error:'Ro‘yxatni yuklab bo‘lmadi.',retry:'Qayta urinish'},
+    ru:{locations:'Доступные филиалы',current:'Текущий филиал',switch:'Выбрать филиал',add:'Добавить филиал',branchName:'Название филиала',branchHelp:'Здесь вы управляете филиалами магазина.',team:'Список сотрудников',teamEmpty:'Сотрудников пока нет.',teamHint:'Откройте «Добавить сотрудника», чтобы создать логин и назначить права.',supplierEmpty:'Поставщиков пока нет.',supplierHint:'Перед оформлением закупки добавьте поставщика.',loading:'Загрузка списка…',error:'Не удалось загрузить список.',retry:'Повторить'},
+    en:{locations:'Available locations',current:'Current location',switch:'Choose location',add:'Add location',branchName:'Location name',branchHelp:'Manage your store locations here.',team:'Employee directory',teamEmpty:'No employees yet.',teamHint:'Open Add employee to create a login and assign permissions.',supplierEmpty:'No suppliers yet.',supplierHint:'Add a supplier before recording a purchase.',loading:'Loading list…',error:'Could not load the list.',retry:'Retry'},
+  }[lang];
+  const listStatus=(state:'loading'|'ready'|'error')=>state==='loading'?<p role="status">{directoryText.loading}</p>:state==='error'?<div className="workspace-access-notice" role="alert"><p>{directoryText.error}</p><button type="button" onClick={()=>reload(n=>n+1)}>{directoryText.retry}</button></div>:null;
+  const planUnavailable=()=>featureError?<div className="workspace-access-notice" role="alert"><p>{planText.failed}</p><button type="button" onClick={()=>setFeatureRetry(n=>n+1)}>{planText.retry}</button></div>:<p className="workspace-access-notice" role="status">{planText.loading}</p>;
+  function change(page: number, settingsSection=-1) {
+    if(access(page)==='hidden'||!pages[page])return;
+    if(page===5)setSettingsEntry(old=>({section:owner?settingsSection:-1,sequence:old.sequence+1}));
     printNext.current='';printJob.current='';
     openScan(undefined);
     setVisited(old=>old.includes(page)?old:[...old,page]);
-    setScanInfo(undefined); setLabel(null); setModelProduct(null); setTab(page); setCategory(''); setCatalogPage(0); setScanning(false); setError('');
+    setScanInfo(undefined); setLabel(null); setModelProduct(null); setTab(page); if(page!==tab)setQuery(''); setCategory(''); setCatalogPage(0); setScanning(false); setError('');
     window.scrollTo(0, 0);
   }
   const unsafeUpdate=busy||!!receipt||!!selected.length||syncState==='syncing'||!!pending.length||!queueReady;
@@ -1207,6 +1238,8 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
   const trialActive=Boolean(billing?.trial_until&&Date.parse(billing.trial_until)>Date.now());
   const expiry=paidActive?billing?.paid_until:billing?.trial_until;
   const activeTab=access(tab)==='hidden'?0:tab;
+  const hiddenTab=activeTab!==tab;
+  useEffect(()=>{if(hiddenTab){setTab(0);setScanning(false);setModelProduct(null);openScan(undefined);setError('');}},[hiddenTab]);
   const posText = {
     uz: ['Sevimlilar', 'Sevimli mahsulot', 'Mahsulot topilmadi', 'Savdo serverda tasdiqlandi', 'Barcha toifalar', 'Mahsulotni tahrirlash', 'Mahsulot o‘zgargan. Yangilab, qayta urinib ko‘ring.'],
     ru: ['Избранные', 'Избранный товар', 'Товары не найдены', 'Продажа подтверждена сервером', 'Все категории', 'Редактировать товар', 'Товар изменился. Обновите данные и повторите попытку.'],
@@ -1220,7 +1253,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
     return <>
     {tab===0&&activeTab===0&&!unsafeUpdate&&snapshot!==empty&&<ReleaseNews {...{lang,user}}/>}
     {tab===0&&smartPlanning&&owner&&online&&<SmartPlanning key={scope} {...{client,business,store,revision,lang,quantity,notify}} products={snapshot.products}
-      draft={extendedRetail&&finance.cost&&access(10)==='open'&&features?.purchases?lines=>{suggest(lines);change(10)}:undefined}/>}
+      draft={extendedRetail&&mayOrder&&access(10)==='open'&&features?.purchases?lines=>{suggest(lines);change(10)}:undefined}/>}
     {tab===0&&owner&&extendedRetail&&<OnboardingProgress {...{client,business,store,revision,lang}} go={change}/>}
     {tab === 0 && <Dashboard lang={lang} days={period} setDays={setPeriod} storeName={branchName} money={money} go={change}
       canSell={access(1) === 'open'} canReview={access(14) === 'open'} limited={true} profile={profile}
@@ -1336,7 +1369,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
           }
           catch (err) { setError(explain(err)); }
         }}>{lifecycle[7]}</button>
-        {owner&&!policies&&<small className="notice">{{uz:'Aksiyalar va chegirmalar · FREE+ · Server yangilanishi kerak',ru:'Акции и скидки · FREE+ · Требуется обновление сервера',en:'Promotions and discounts · FREE+ · Server update required'}[lang]}</small>}
+        {owner&&!policies&&<small className="notice">{{uz:'Aksiyalar va chegirmalar · Hozircha yoqilmagan',ru:'Акции и скидки · Функция пока не включена',en:'Promotions and discounts · Feature not enabled yet'}[lang]}</small>}
         {owner&&retail?.prices&&finance.cost&&<RetailPrices items={snapshot.products} {...{client,business,lang}} done={()=>reload(n=>n+1)}/>}
         {finance.cost && (owner || member?.permissions.includes('catalog')) && <CatalogImport existing={snapshot.products.map(p=>p.barcode)} write={retail105?!!retail?.import:extendedRetail} prices={retail105?!!retail?.prices:extendedRetail} {...{ client, business, user, store, lang }} done={()=>reload(n=>n+1)} />}
       </div>}
@@ -1442,9 +1475,9 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
         <button aria-label={bc[15]} onClick={()=>setPicked([])}>×</button>
       </div>}
       {tab === 3 && !extendedRetail && <p className="notice">
-        {{uz:'Kirim uchun Xaridlar bo‘limidan foydalaning. Tuzatish va ko‘chirish server yangilanishini kutmoqda.',
-          ru:'Приход доступен через закупки. Для корректировок и перемещений требуется обновление сервера.',
-          en:'Receive goods through Purchases. Adjustments and transfers require a server update.'}[lang]}
+        {{uz:'Kirim uchun Xaridlar bo‘limidan foydalaning. Yangi tuzatish va ko‘chirish hozircha yoqilmagan.',
+          ru:'Приход доступен через закупки. Новые корректировки и перемещения пока не включены.',
+          en:'Receive goods through Purchases. New adjustments and transfers are not enabled yet.'}[lang]}
       </p>}
       {tab === 3 && <button onClick={()=>void exportRows([[t[8],t[9],attributeNames[lang][7],t[13],minimumLabel,t[10],...(finance.cost?[t[11]]:[])],
         ...matchingProducts.map(p=>[p.name,p.barcode,p.attributes?.category??'',quantity(p.id),stockFloor(p.attributes?.minimum),p.price,...(finance.cost?[p.cost]:[])])])}>XLSX · {t[3]}</button>}
@@ -1465,7 +1498,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
           {tab === 1 && <div className="pos-item-actions"><button type="button" className="icon-button" aria-label={posText[1] + ': ' + p.name}
             aria-pressed={favorites.includes(p.id)} onClick={() => toggleFavorite(p.id)}><Star size={17} /></button>
             <button type="button" className="icon-button add-product" aria-label={'+' + p.name} disabled={(cart[p.id] || 0) >= (isWeighted(p) ? quantity(p.id) : Math.floor(quantity(p.id)))} onClick={() => add(p.id)}><Plus size={17} /></button></div>}
-          {tab===2&&productModels&&modelProduct===p.id&&<Suspense fallback={<p role="status">3D…</p>}><ProductModelPanel key={scope+':'+p.id} {...{client,business,lang,online}} product={p.id} name={p.name} barcode={p.barcode}/></Suspense>}
+          {tab===2&&productModels&&modelProduct===p.id&&<ScreenRecovery lang={lang} resetKey={scope+':model:'+p.id} onClose={()=>setModelProduct(null)}><Suspense fallback={<p role="status">3D…</p>}><ProductModelPanel key={scope+':'+p.id} {...{client,business,lang,online}} product={p.id} name={p.name} barcode={p.barcode}/></Suspense></ScreenRecovery>}
           {tab===2&&owner&&policies&&<PolicyEditor product={p} {...{client,business,store,lang}}/>}
           {tab===2&&<>
             <label className="code-select"><input type="checkbox" aria-label={bc[2]+' · '+p.name}
@@ -1633,14 +1666,18 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
       {tab === 1 && selected.length > 0 &&
         <CartJump panel={cartPanel} label={t[14]} count={selected.length} amount={total === null ? '—' : money(total)} />}
     </>}
-    {tab === 4 && <form onSubmit={e => void mutate(e, async data => {
+    {tab === 4 && <section className="workspace-directory">
+      <header className="workspace-directory-heading"><h2>{directoryText.locations} · {stores.length}</h2><p>{directoryText.branchHelp}</p></header>
+      <div className="workspace-branch-list">{stores.map(branch=><article key={branch.id}><strong>{branch.name}</strong>{branch.id===store&&<small className="status-chip positive">{directoryText.current}</small>}</article>)}</div>
+      {stores.length>1&&<button type="button" onClick={showBusiness}>{directoryText.switch}</button>}
+      <form className="workspace-branch-add" onSubmit={e => void mutate(e, async data => {
       const result = await client.from('stores').insert({ business_id: business, name: String(data.get('name')).trim() });
       if (!result.error) refresh(n => n + 1);
       return result;
     })}>
-      <input name="name" required maxLength={200} placeholder={t[7]} aria-label={t[7]} /><button>{t[12]}</button>
-    </form>}
-    {tab===5&&activeTab===5&&<SettingsHub {...{lang,prefs,profile,role}} shop={businessName+' · '+branchName}
+      <label>{directoryText.branchName}<input name="name" required maxLength={200} placeholder={t[7]} aria-label={directoryText.branchName} /></label><button>{directoryText.add}</button>
+    </form></section>}
+    {tab===5&&activeTab===5&&<SettingsHub key={settingsEntry.sequence} initialSection={settingsEntry.section} {...{lang,prefs,profile,role}} shop={businessName+' · '+branchName}
       plan={billing?.plan} unsynced={!queueReady||queue.some(q=>q.status!=='confirmed')}
       actions={{4:()=>window.dispatchEvent(new Event('tv-notice-settings')),
         ...(access(9)==='open'?{8:()=>change(9)}:{})}}
@@ -1664,8 +1701,9 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
         11:owner&&(smart103?smart?.reports:extendedRetail)&&<TelegramSettings key={business} expiry={smart?.expiry} smart={smart?.reports} {...{client,lang,business}}/>,
         13:<><ReleaseNews history {...{lang,user}}/><button onClick={()=>change(13)}>{pages[13]}</button></>
       }}>
-      {owner&&walletEnabled&&<Balance key={'wallet'+business} client={client} lang={lang} business={business} refresh={()=>reload(n=>n+1)}/>}
-      {owner&&billing&&<section className="balance-panel">
+      {owner&&<>
+      {walletEnabled&&<Balance key={'wallet'+business} client={client} lang={lang} business={business} refresh={()=>reload(n=>n+1)}/>}
+      {billing&&<section className="balance-panel">
         <small>{{uz:'Joriy tarif',ru:'Текущий тариф',en:'Current plan'}[lang]}</small>
         <h2>{billing.plan}</h2>
         {billing.paid_until&&<p>{{uz:'To‘langan muddat',ru:'Оплачено до',en:'Paid until'}[lang]} · {new Date(billing.paid_until).toLocaleString(lang,{timeZone:'Asia/Tashkent'})}</p>}
@@ -1684,17 +1722,20 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
           {new Date(payment.captured_at).toLocaleString(lang)} · {payment.plan} · {payment.provider} · {money(payment.amount_uzs)}
         </p>)}
       </section>}
-{owner&&extendedRetail&&<LoyaltySettings {...{client,lang,business}}/>}
+{extendedRetail&&<LoyaltySettings {...{client,lang,business}}/>}
+      </>}
     </SettingsHub>}
     {(tab === 6 || tab === 7) && <>
-      <form className="contact-entry" onSubmit={e => void mutate(e, data => client.from('contacts').insert({
+      {tab===7&&!features&&planUnavailable()}
+      {tab===7&&features?.suppliers===false&&<div className="workspace-access-notice"><p>{planText.supplier}</p>{owner&&<button type="button" onClick={()=>change(5,5)}>{({uz:'Tariflar',ru:'Тарифы',en:'Plans'})[lang]}</button>}</div>}
+      {(tab===6||features?.suppliers===true)&&<form className="contact-entry" onSubmit={e => void mutate(e, data => client.from('contacts').insert({
         business_id: business, kind: tab === 6 ? 'customer' : 'supplier',
         name: String(data.get('name')).trim(), phone: String(data.get('phone')).trim() || null,
       }))}>
         <input name="name" required maxLength={200} placeholder={t[8]} aria-label={t[8]} />
         <input name="phone" type="tel" maxLength={50} placeholder={x[3]} aria-label={x[3]} />
         <button>{t[12]}</button>
-      </form>
+      </form>}
       {tab===6&&<div className="controls customer-actions"><Filters kind="customers" lang={lang} value={customerFilters} apply={f=>{setCustomerFilters(f);setCustomerLimit(50);}} balances={allowBalances&&!!balances}/>
       <button onClick={async()=>{
         try {
@@ -1706,14 +1747,19 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
           await exportRows([[x[0],x[3]],...rows.filter(customerMatches).map(row=>[row.name,row.phone])]);
         } catch(err) { setError(explain(err)); }
       }}>XLSX · {x[0]}</button></div>}
+      {tab===7&&supplierLoad!=='ready'&&listStatus(supplierLoad)}
+      {tab===7&&supplierLoad==='ready'&&!suppliers.length&&<div className="workspace-empty-records"><strong>{directoryText.supplierEmpty}</strong>{features?.suppliers===true&&<p>{directoryText.supplierHint}</p>}</div>}
       {tab===6&&loadingCustomers&&<div className="loading-skeleton"/>}
       {tab===6&&!loadingCustomers&&!visibleCustomers.length&&!error&&<p className="empty-state">{{uz:'Mijoz topilmadi',ru:'Клиенты не найдены',en:'No customers found'}[lang]}</p>}
       {(tab===6?visibleCustomers.slice(0,customerLimit):suppliers).map(c => <article key={c.id}><strong>{c.name}</strong>{c.phone && <small>{c.phone}</small>}{tab===6&&allowBalances&&balances&&<small>{{uz:'Qarz qoldig‘i',ru:'Остаток долга',en:'Debt balance'}[lang]} · {new Intl.NumberFormat(lang).format(BigInt(balances[c.id]??'0'))} UZS</small>}{tab===6&&extendedRetail&&<CustomerProfile {...{client,business,owner,lang}} customer={c.id}/>}</article>)}
       {tab===6&&visibleCustomers.length>customerLimit&&<button onClick={()=>setCustomerLimit(n=>n+50)}>{customerLimit} / {visibleCustomers.length} · +50</button>}
     </>}
     {tab === 8 && <>
+      <header className="workspace-directory-heading"><h2>{directoryText.team}{staffLoad==='ready'?' · '+staff.length:''}</h2></header>
       {owner&&(staffAccounts?<StaffCreate {...{client,business,lang}} done={()=>reload(n=>n+1)}/>:<p>{staffCopy[lang].offline}</p>)}
       {canAudit && <Activity {...{client,business,lang}} staffNames={Object.fromEntries(staff.map(m=>[m.user_id,m.display_name||staffCopy[lang].person]))}/>}
+      {staffLoad!=='ready'&&listStatus(staffLoad)}
+      {staffLoad==='ready'&&!staff.length&&<div className="workspace-empty-records"><strong>{directoryText.teamEmpty}</strong>{owner&&staffAccounts&&<p>{directoryText.teamHint}</p>}</div>}
       {staff.map(member => <article className="staff-card" key={member.user_id}>
         <div className="staff-identity"><span className="staff-avatar blue">{(member.display_name?.split(/\s+/).slice(0, 2).map(part => part[0]).join('') || staffCopy[lang].person[0]).toUpperCase()}</span>
           <div><strong>{member.display_name || staffCopy[lang].person}</strong><small>{staffCopy[lang].roles[member.role]||staffCopy[lang].person}</small></div></div>
@@ -1752,27 +1798,32 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
           </form>
         </details>}</article>)}
     </>}
-    {tab === 9 && <Suspense fallback={<div className="loading-skeleton" aria-busy="true"/>}>
+    {tab === 9 && <ScreenRecovery lang={lang} resetKey={scope+':ai'} onClose={()=>change(0)}><Suspense fallback={<div className="loading-skeleton" aria-busy="true"/>}>
       <AIChat plan={trialActive?'PREMIUM':paidActive?billing?.plan:billing?'FREE':undefined}
         analytics={owner||!!member?.permissions.includes('analytics')&&!member.scoped}
         scan={{
           product:canEdit&&access(2)==='open'&&!productDraft.name&&!barcode?()=>{change(2);openScan(2)}:undefined,
-          invoice:access(10)==='open'&&finance.cost&&features?.purchases&&!purchaseDraft&&!invoice&&purchaseRows===1?()=>{change(10);openScan(10)}:undefined
+          invoice:access(10)==='open'&&maySettlePurchase&&finance.cost&&features?.purchases&&!purchaseDraft&&!invoice&&purchaseRows===1?()=>{change(10);openScan(10)}:undefined
         }} notify={aiNotify} canEdit={canEdit&&!member?.scoped} shop={businessName} updated={()=>reload(n=>n+1)} key={business+'-'+user} {...{client,business,user,lang}} />
-    </Suspense>}
+    </Suspense></ScreenRecovery>}
     {tab === 10 && <>
-      {extendedRetail && finance.cost && <PurchaseOrders suggestion={suggestion} clear={()=>suggest(undefined)} {...{client,business,store,user,suppliers,lang}} products={snapshot.products} done={()=>reload(n=>n+1)} />}
-      {features?.purchases===false&&<p className="notice">
-        {({uz:'Yangi xaridlar: START yoki yuqori tarif',ru:'Новые закупки доступны с тарифа START',en:'New purchases require START or higher'})[lang]}
-        {owner&&<button type="button" onClick={()=>change(5)}>{({uz:'Tariflar',ru:'Тарифы',en:'Plans'})[lang]}</button>}
-      </p>}
-      {smartAI&&activeTab===10&&finance.cost&&features?.purchases&&!purchaseDraft&&!invoice&&purchaseRows===1&&<ScanReview autoOpen={scanTarget===tab} key={scope} client={client} business={business} lang={lang} products={snapshot.products} onInvoice={rows=>{
+      {!features&&planUnavailable()}
+      {features?.purchases===true&&!maySettlePurchase&&<p className="workspace-access-notice">{planText.staffPurchase}</p>}
+      {!extendedRetail&&maySettlePurchase&&features?.purchases===true&&<p className="workspace-access-notice">{planText.ordersDeferred}</p>}
+      {maySettlePurchase&&features?.purchases===true&&supplierLoad!=='ready'&&listStatus(supplierLoad)}
+      {maySettlePurchase&&features?.purchases===true&&supplierLoad==='ready'&&!suppliers.length&&<div className="workspace-access-notice"><p>{directoryText.supplierHint}</p>{access(7)!=='hidden'&&<button type="button" onClick={()=>change(7)}>{pages[7]}</button>}</div>}
+      {extendedRetail && mayOrder && features?.purchases===true && <PurchaseOrders canReceive={maySettlePurchase} suggestion={suggestion} clear={()=>suggest(undefined)} {...{client,business,store,user,suppliers,lang}} products={snapshot.products} done={()=>reload(n=>n+1)} />}
+      {features?.purchases===false&&<div className="workspace-access-notice">
+        <p>{({uz:'Yangi xaridlar: START yoki yuqori tarif',ru:'Новые закупки доступны с тарифа START',en:'New purchases require START or higher'})[lang]}</p>
+        {owner&&<button type="button" onClick={()=>change(5,5)}>{({uz:'Tariflar',ru:'Тарифы',en:'Plans'})[lang]}</button>}
+      </div>}
+      {smartAI&&activeTab===10&&maySettlePurchase&&finance.cost&&features?.purchases&&!purchaseDraft&&!invoice&&purchaseRows===1&&<ScanReview autoOpen={scanTarget===tab} key={scope} client={client} business={business} lang={lang} products={snapshot.products} onInvoice={rows=>{
        const form=document.querySelector<HTMLFormElement>('form.purchase-entry');
        if(form&&['quantity','product','total'].some(n=>(form.elements.namedItem(n) as HTMLInputElement)?.value))throw Error();
        setInvoice(rows);setPurchaseRows(rows.length);
       }}/>}
       {invoice&&<button type="button" onClick={()=>{setInvoice(undefined);setPurchaseRows(1)}}>{{uz:'Qoralamani bekor qilish',ru:'Отменить черновик',en:'Cancel draft'}[lang]}</button>}
-      <form className="purchase-entry" hidden={features?.purchases===false} onSubmit={e => void mutate(e, async data => {
+      <form className="purchase-entry" hidden={features?.purchases!==true||!maySettlePurchase} onSubmit={e => void mutate(e, async data => {
         const rows = data.getAll('product').map((product_id, i) => ({
           product_id, quantity: Number(data.getAll('quantity')[i]), total: Number(data.getAll('total')[i]),
         }));
@@ -1851,12 +1902,14 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
       {report.totals.revenue > 0 && <div role="img" className="tender-chart" aria-label={t[16] + ': ' + money(report.totals.cash) + ', ' + t[17] + ': ' + money(report.totals.card)}
         style={{ backgroundImage: 'conic-gradient(#508cf7 0 '+100*report.totals.cash/report.totals.revenue+'%, #28b594 0 '+100*(report.totals.cash+report.totals.card)/report.totals.revenue+'%, #9b7bf0 0)' }} />}
     </>}
-    {tab === 12 && features?.expenses===false && <section>
+    {tab === 12 && !features&&planUnavailable()}
+    {tab === 12 && features?.expenses===false && <section className="workspace-access-notice">
       <p>{({uz:'Xarajatlar: START yoki yuqori tarif',ru:'Расходы доступны с тарифа START',en:'Expenses require START or higher'})[lang]}</p>
-      {owner&&<button type="button" onClick={()=>change(5)}>{({uz:'Tariflar',ru:'Тарифы',en:'Plans'})[lang]}</button>}
+      {owner&&<button type="button" onClick={()=>change(5,5)}>{({uz:'Tariflar',ru:'Тарифы',en:'Plans'})[lang]}</button>}
     </section>}
-    {tab === 12 && features?.expenses!==false && <section><h2>{cashText[2]}</h2>
-      <form className="expense-entry" onSubmit={e => void mutate(e, async data => {
+    {tab === 12 && <section><h2>{cashText[2]}</h2>
+      {!owner&&features?.expenses===true&&<p className="workspace-access-notice">{planText.staffExpense}</p>}
+      {owner&&features?.expenses===true&&<form className="expense-entry" onSubmit={e => void mutate(e, async data => {
         if (!navigator.onLine) throw new Error('network unavailable');
         const key='tovarix.expense-request.'+scope;
         const args={p_business:business,p_store:store,p_amount:Number(data.get('amount')),p_description:data.get('description'),p_method:data.get('method')};
@@ -1872,7 +1925,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
         </select>
         <input name="description" defaultValue={expenseDraft?.p_description} maxLength={300} required aria-label={cashText[4]} placeholder={cashText[4]} />
         <button>{t[12]}</button>
-      </form>
+      </form>}
       {expenses.map(expense => <article key={expense.id}>{expense.description} · {money(expense.amount)}</article>)}
     </section>}
     {tab === 15 && <CustomerDebts notify={debtNotify} {...{ client, business, store, user, lang }} />}
@@ -1882,7 +1935,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
   return <>
     {weigh&&<QuantityDialog item={weigh} existing={cart[weigh.id]||0} initial={scaleInput?.raw} byAmount={scaleInput?.amount} available={Math.round((quantity(weigh.id)-(cart[weigh.id]||0))*1000)/1000} scope={scope} lang={lang} close={()=>measure(undefined)} save={q=>setCart(old=>({...old,[weigh.id]:Math.round(((old[weigh.id]||0)+q)*1000)/1000}))}/>}
     <span hidden data-update-blocked={unsafeUpdate||activeTab===1}/>
-    <AppNavigation labels={snapshot.products.length>0} quick={[1,...extendedRetail&&inventoryAccess&&snapshot.products.length?[3]:[],...canEdit?[2]:[],6,...features?.expenses?[12]:[],15,...features?.purchases?[10]:[]]} scan={()=>{change(1);setScanning(true)}} showBusiness={showBusiness} desktop account={user} canUpgrade={owner} access={access} tab={activeTab} {...{ pages, lang, profile, role, online }} go={change}
+    <AppNavigation labels={snapshot.products.length>0} quick={[1,...extendedRetail&&inventoryAccess&&snapshot.products.length?[3]:[],...canEdit?[2]:[],6,...owner&&features?.expenses?[12]:[],15,...maySettlePurchase&&features?.purchases?[10]:[]]} scan={()=>{change(1);setScanning(true)}} showBusiness={showBusiness} desktop account={user} canUpgrade={owner} openPlans={()=>change(5,5)} access={access} tab={activeTab} {...{ pages, lang, profile, role, online }} go={change}
       noticeScope={scope} alerts={[
         ...expiryNotices(smart?.lots??[],lang,()=>{change(3);requestAnimationFrame(()=>document.querySelector<HTMLElement>('.expiry-panel')?.focus())}),
         ...(smartPlanning&&owner&&online?planNotices.map(n=>({...n,action:()=>{change(0);requestAnimationFrame(()=>n.action?.())}})):[]),
@@ -1890,7 +1943,7 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
         ...(aiNotice&&access(9)==='open'?[{id:'ai:'+tashkentDate(),kind:4 as const,title:pages[9],body:aiNotice,label:pages[9],action:()=>change(9)}]:[]),
         ...announcements.map(n=>({...n,created:Date.parse(n.created_at),important:n.kind==='maintenance',id:'sys:'+n.id,body:n.message,kind:3 as const})),
         ...(syncState==='error'?[{id:'sync:'+pending.length,kind:3 as const,important:true,title:queueText[0],body:{uz:'Sinxronlash xatosi',ru:'Ошибка синхронизации',en:'Sync failed'}[lang],action:()=>{const el=document.querySelector<HTMLDetailsElement>('#sale-queue');if(el){el.open=true;el.scrollIntoView()}}}]:[]),
-        ...(owner&&expiry&&Date.parse(expiry)>Date.now()&&Date.parse(expiry)-Date.now()<=7*86400000?[{id:'end:'+expiry,kind:5 as const,important:true,title:{uz:'Obuna tugash sanasi',ru:'Окончание подписки',en:'Subscription ends'}[lang],body:new Date(expiry).toLocaleDateString(lang,{timeZone:'Asia/Tashkent'}),action:()=>change(5),label:pages[5]}]:[]),
+        ...(owner&&expiry&&Date.parse(expiry)>Date.now()&&Date.parse(expiry)-Date.now()<=7*86400000?[{id:'end:'+expiry,kind:5 as const,important:true,title:{uz:'Obuna tugash sanasi',ru:'Окончание подписки',en:'Subscription ends'}[lang],body:new Date(expiry).toLocaleDateString(lang,{timeZone:'Asia/Tashkent'}),action:()=>change(5,5),label:pages[5]}]:[]),
         ...critical.map(p=>stockNotice(lang,p,()=>{change(3);setLowOnly(false);setQuery(p.barcode||p.name)}))
       ]} />
 
@@ -1916,9 +1969,9 @@ function Operations({ prefs, showBusiness, client, user, business, store, stores
       </article>)}
     </details>}
     {visited.filter(id=>access(id)!=='hidden').map(page=><div key={page} data-screen={page} hidden={page!==activeTab}>{renderPage(page)}</div>)}
-    {label && <Suspense fallback={<div className="loading-skeleton"/>}>
+    {label && <ScreenRecovery lang={lang} resetKey={scope+':label:'+label.map(p=>p.id).join()} onClose={()=>setLabel(null)}><Suspense fallback={<div className="loading-skeleton"/>}>
       <LabelStudio key={label.map(p=>p.id).join()} items={label} shop={branchName} lang={lang} close={()=>setLabel(null)}/>
-    </Suspense>}
+    </Suspense></ScreenRecovery>}
     {receipt && <section className="receipt" key={receipt.id} ref={receiptNode} tabIndex={-1} aria-label={t[21]} style={{ width: width + 'mm' }}>
       {printer.logo&&<img className="slip-logo" alt={businessName} src={printer.logo}/>}
       <small className="manual-receipt-copy">{{uz:'Nusxa',ru:'Копия',en:'Copy'}[lang]}</small>

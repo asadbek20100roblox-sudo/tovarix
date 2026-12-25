@@ -127,7 +127,7 @@ export function ManualSubscriptions({ editTerm, confirmAction, client, lang, bus
   }
 
   const visibleRows=view?(business?view.rows:filterRequests(view.rows,requestStatus)):[];
-  return <section aria-busy={busy} className="page-enter">
+  return <section data-update-blocked={busy} aria-busy={busy} className="page-enter">
     {business && showPlans && <PlanCarousel lang={lang} activePlan={activePlan} trial={trial} onChoose={view && !busy ? id => {
       selectPlan(id);
       cycle.current?.focus();

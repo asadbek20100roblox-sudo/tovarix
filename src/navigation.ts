@@ -16,13 +16,13 @@ export type Group = typeof groups[number];
 export type Access = 'open'|'plan'|'hidden';
 
 const requirements: Record<number,readonly string[]> = {
-  1:['sell'], 6:['customer'], 7:['supplier'], 8:['staff'], 9:['ai'], 10:['inventory'],
+  1:['sell'], 4:['stores'], 6:['customer'], 7:['supplier'], 8:['staff'], 9:['ai'], 10:['inventory'],
   11:['analytics'], 12:['analytics'], 14:['sell','analytics'], 15:['customer'],
 };
-export function toolAccess(tab:number,owner:boolean,permissions:readonly string[],limitedToStores:boolean,purchases?:boolean):Access {
+export function toolAccess(tab:number,owner:boolean,permissions:readonly string[],limitedToStores:boolean,purchases?:boolean,suppliers?:boolean):Access {
   if (!owner && (tab===9||tab===15)&&limitedToStores) return 'hidden';
   if (!owner && requirements[tab] && !requirements[tab].some(permission=>permissions.includes(permission))) return 'hidden';
-  return tab===10 && purchases===false ? 'plan' : 'open';
+  return (tab===10 && purchases===false)||(tab===7 && suppliers===false) ? 'plan' : 'open';
 }
 
 // Navigation history is a device preference only: store numeric tool IDs,

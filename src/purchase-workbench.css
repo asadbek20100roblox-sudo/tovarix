@@ -31,3 +31,12 @@
 .purchase-workbench .purchase-order-line header { flex-wrap:wrap; gap:.35rem; margin-bottom:.35rem; }
 .purchase-workbench .purchase-order-line header strong { overflow-wrap:anywhere; }
 .purchase-workbench .purchase-order-line header small { font-size:.82rem; white-space:normal; overflow-wrap:anywhere; }
+/* Keep supplier/product labels and editable values aligned at narrow POS widths. */
+.purchase-workbench .purchase-new-order label { display:grid; gap:.35rem; min-width:0; width:100%; line-height:1.35; }
+.purchase-workbench .purchase-new-order label :is(input,select) { width:100%; min-width:0; margin:0; }
+.purchase-workbench .purchase-new-order fieldset.controls { display:grid; grid-template-columns:minmax(0,1fr); gap:.7rem; }
+@media(min-width:700px) {
+  .purchase-workbench .purchase-new-order fieldset.controls { grid-template-columns: minmax(0,2fr) repeat(2,minmax(0,1fr)); align-items:end; }
+}
+.purchase-workbench .purchase-line-actions { display:flex; flex-wrap:wrap; gap:.55rem; }
+.purchase-workbench .purchase-line-actions button { flex:1 1 9rem; min-width:0; white-space:normal; overflow-wrap:anywhere; }

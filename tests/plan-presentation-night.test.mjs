@@ -43,3 +43,11 @@ test('each tariff has distinct real audience and benefit descriptions in each la
  assert.match(planStory('START','ru').benefit,/склад|закуп/);
  assert.match(planStory('PRO','ru').benefit,/касс|магазин/);
 });
+
+test('PLUS 3D plan copy matches released pilot and directs user to the actual availability check',()=>{
+ const source=readFileSync(new URL('../src/PlanCarousel.tsx',import.meta.url),'utf8');
+ const notes=[...source.matchAll(/modelNote:'([^']+)'/g)].map(x=>x[1]);
+ assert.equal(notes.length,3);
+ for(const note of notes){assert.match(note,/PLUS.{0,4}5/);assert.match(note,/20/);assert.match(note,/100/);assert.doesNotMatch(note,/PLUS uchun server yangilanishi|Для PLUS требуется обновление сервера|PLUS requires the server update/);}
+ assert.match(notes[0],/mahsulot kartasida/);assert.match(notes[1],/карточке товара/);assert.match(notes[2],/product details/);
+});

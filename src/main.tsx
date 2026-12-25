@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import { PWAUpdate } from './PWAUpdate';
+import {ScreenRecovery} from './ScreenRecovery';
 import './style.css';
 import './client.css';
 import './barcodes.css';
@@ -18,7 +19,7 @@ void (async () => {
       import('./PrivacySettings'), import('./supabase'),
     ]);
     const client = await connectSupabase();
-    root.render(<PrivacySettings client={client}/>);
+    root.render(<ScreenRecovery><PrivacySettings client={client}/></ScreenRecovery>);
     return;
   }
   let hasLegacyData = false;
@@ -40,11 +41,12 @@ void (async () => {
   } else {
     app = <main className="workspace light"><h1>TOVARIX</h1>
       <p role="alert">Bulutga ulanish mavjud emas / Подключение к облаку недоступно / Cloud connection unavailable</p>
+      <button type="button" onClick={()=>location.reload()}>Qayta urinish / Повторить / Retry</button>
       <a href="?mode=demo">Demo</a>
     </main>;
   }
-  root.render(<>{app}<PWAUpdate /></>);
+  root.render(<ScreenRecovery>{app}<PWAUpdate /></ScreenRecovery>);
 })().catch(error => {
   console.error('TOVARIX configuration error', error);
-  root.render(<main><h1>TOVARIX</h1><p role="alert">Sozlashda xatolik / Configuration error</p></main>);
+  root.render(<main><h1>TOVARIX</h1><p role="alert">Sozlashda xatolik / Ошибка запуска / Configuration error</p><button type="button" onClick={()=>location.reload()}>Qayta urinish / Повторить / Retry</button></main>);
 });

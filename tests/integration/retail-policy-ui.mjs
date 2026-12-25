@@ -29,7 +29,7 @@ test('policy editor and checkout use live SQL offers for eight units including a
  createRoot(document.querySelector('main')).render(<App/>);`;
  }}],optimizeDeps:{include:['react','react-dom/client','react/jsx-runtime']}});
  await server.listen();t.after(()=>server.close());
- const browser=await chromium.launch({executablePath:process.env.TOVARIX_CHROMIUM});
+ const browser=await chromium.launch({executablePath:process.env.TOVARIX_CHROMIUM,args:process.env.TVX_SERVERLESS_CHROMIUM?['--no-sandbox','--single-process','--no-zygote','--disable-gpu']:[]});
  t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:390,height:844}});page.setDefaultTimeout(8000);
  page.on('pageerror',e=>console.log(e.message));
@@ -52,5 +52,12 @@ test('policy editor and checkout use live SQL offers for eight units including a
  await page.getByText(/Launch/).waitFor();
  await open();
  await page.getByLabel(/Jami miqdor/).fill('1');
+ await page.locator('output').filter({hasText:'3000'}).waitFor();
+ const packInput=page.getByLabel(/Jami miqdor/);
+ assert.equal(await packInput.evaluate(el=>document.activeElement===el),true,'requesting a new quote must not replace the focused pack input');
+ await packInput.clear();
+ assert.equal(await packInput.inputValue(),'','clearing a package count must leave the input blank, not auto-reinsert zero');
+ await page.locator('output').filter({hasText:/^0$/}).waitFor();
+ await packInput.fill('1');
  await page.locator('output').filter({hasText:'3000'}).waitFor();
 });

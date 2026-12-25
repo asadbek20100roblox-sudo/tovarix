@@ -4,6 +4,7 @@ import type {Language} from './labels';
 import {recommend,type Velocity} from './planning';
 import type {Notice} from './NoticeCenter';
 import {stockFloor} from './retail';
+import './business-revision.css';
 
 type Plan={history:{at:string;amount:number;state:string;due:string}[]|null;entry:string;revision:number;title:string;kind:'goal'|'expense'|'income';metric:'revenue'|'profit'|'sales'|'cash';amount:number;period:string;due:string;first_day:string;last_day:string;current_value:string|null;previous_value:string|null;state:string;store_id:string|null;notes:string;category:string};
 type Data={today:string;stock:Record<string,Velocity>;plans:Plan[]};
@@ -18,7 +19,12 @@ const diff=(a:string,b:string)=>(Date.parse(a)-Date.parse(b))/86400000;
 export function SmartPlanning({client,business,store,revision,lang,products,quantity,notify,draft}:{
  client:SupabaseClient;business:string;store:string;revision:number;lang:Language;products:Product[];quantity:(id:string)=>number;notify:(items:Notice[])=>void;draft?:(lines:DraftLine[])=>void
 }){
- const t=labels[lang];
+ const t=labels[lang],loadText={
+  uz:['Aqlli rejalashtirish','Rejalashtirish ma’lumotlari yuklanmoqda…','Qayta urinish','Ma’lumotlarni yangilash'],
+  ru:['Умное планирование','Загрузка данных планирования…','Повторить','Обновить данные'],
+  en:['Smart planning','Loading planning data…','Retry','Refresh data'],
+ }[lang];
+ const [fetching,setFetching]=useState(true);
  const [data,set]=useState<Data>(),[failed,fail]=useState(false),[busy,lock]=useState(false);
  const [editing,edit]=useState<Plan>(),[filter,select]=useState(22),[category,choose]=useState('');
  const [lead,setLead]=useState(7),[reserve,setReserve]=useState(3);
@@ -28,9 +34,13 @@ export function SmartPlanning({client,business,store,revision,lang,products,quan
  const [date,focus]=useState('');
  useEffect(()=>{
   const abort=new AbortController();
-  void client.rpc('smart_business',{p_business:business,p_store:store}).abortSignal(abort.signal).then(r=>{
-    if(!abort.signal.aborted){set(r.data??undefined);fail(!!r.error)}
-  });
+  setFetching(true);
+  void Promise.resolve(client.rpc('smart_business',{p_business:business,p_store:store}).abortSignal(abort.signal)).then(r=>{
+    if(!abort.signal.aborted){
+      const valid=!r.error&&r.data&&Array.isArray(r.data.plans)&&r.data.stock&&typeof r.data.today==='string';
+      set(valid?r.data:undefined);fail(!valid);
+    }
+  }).catch(()=>{if(!abort.signal.aborted){set(undefined);fail(true)}}).finally(()=>{if(!abort.signal.aborted)setFetching(false)});
   return ()=>abort.abort();
  },[client,business,store,revision,refresh]);
  useEffect(()=>{
@@ -47,7 +57,10 @@ export function SmartPlanning({client,business,store,revision,lang,products,quan
   notify(alerts);
  },[data,notify,t]);
  const [intent,setIntent]=useState(()=>crypto.randomUUID());
- if(!data)return failed?<p role="alert">{t[36]}</p>:null;
+ if(!data)return <section className="tvx-planning-status" aria-busy={fetching}>
+   <h2>{loadText[0]}</h2>
+   {fetching?<p role="status">{loadText[1]}</p>:failed?<><p role="alert">{t[36]}</p><button type="button" onClick={()=>reload(n=>n+1)}>{loadText[2]}</button></>:null}
+ </section>;
  const {today,plans,stock}=data;
  const num=(n:number|bigint)=>n.toLocaleString(lang);
  const goals=plans.filter(p=>p.kind==='goal'&&p.state!=='cancelled');
@@ -83,7 +96,7 @@ export function SmartPlanning({client,business,store,revision,lang,products,quan
    <label>{t[25]}<input name="category" maxLength={60} defaultValue={p?.category}/></label>
    <label>{t[24]}<input name="notes" maxLength={500} defaultValue={p?.notes}/></label></>}
    <select aria-label={t[16]} name="state" defaultValue={p?.state}><option value="planned">{t[16]}</option>{!goal&&<option value="done">{t[17]}</option>}<option value="cancelled">{t[18]}</option></select>
-   <button disabled={busy}>{t[23]}</button>
+   <button disabled={busy||fetching}>{t[23]}</button>
   </form>
  }
  const rows=products.map(p=>{
@@ -94,7 +107,7 @@ export function SmartPlanning({client,business,store,revision,lang,products,quan
  });
  const selected=rows.filter(r=>chosen[r.p.id]>0);
  return <>
- {failed&&<p role="alert">{t[36]}</p>}
+ {failed&&<div role="alert" className="tvx-planning-status"><p>{t[36]}</p><button type="button" disabled={fetching||busy} onClick={()=>reload(n=>n+1)}>{loadText[3]}</button></div>}
  <details className="smart-card"><summary>{t[0]} · {goals.length}</summary>
  {goals.map(p=>{
  const current=p.current_value===null?null:BigInt(p.current_value),target=BigInt(p.amount);

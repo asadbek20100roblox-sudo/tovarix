@@ -21,6 +21,13 @@ unset VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY VITE_TOVARIX_AUTH_REDIRECT
 npm run build
 npm run build:control
 node --test tests/integration/pwa.mjs
+# Release follow-up: guard broken dynamic sections, update races, and scoped forms.
+node --test --test-concurrency=1 tests/integration/revision-screen-recovery.mjs tests/integration/revision-pwa-update.mjs tests/integration/business-revision.mjs tests/integration/client-business-night.mjs tests/integration/revision-audit-activity.mjs
+node --test tests/integration/revision-client-navigation.mjs
+REVISION_NAV_PRODUCTION=1 node --test tests/integration/revision-client-navigation.mjs
+TVX_REVISION_WIDTHS=320,390,768,1440 node tests/integration/control-navigation-revision.mjs
+node --test tests/integration/revision-demo-matrix.mjs
+node --test --test-concurrency=1 tests/integration/retail-workflow.mjs tests/integration/retail-policy-ui.mjs
 node --test tests/integration/client-palette.mjs
 # New client regressions run sequentially against bundled code or synthetic local fixtures.
 node --test --test-concurrency=1 tests/integration/automatic-receipts.mjs tests/integration/analytics-layout.mjs tests/integration/client-theme-sync.mjs

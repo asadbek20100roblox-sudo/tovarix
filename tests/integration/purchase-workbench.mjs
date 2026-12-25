@@ -21,7 +21,32 @@ test('purchase workbench searches and filters authorized orders, receives once, 
  const errors=[],external=[];page.on('pageerror',err=>errors.push(err.message));
  await page.route('**/*',route=>{const u=new URL(route.request().url());if(['data:','blob:'].includes(u.protocol)||u.hostname==='127.0.0.1')return route.continue();external.push(u.origin);return route.abort();});
  await page.goto('http://127.0.0.1:'+server.address().port+'/');
- const work=page.locator('.purchase-workbench');await work.locator(':scope>summary').click();
+ const work=page.locator('.purchase-workbench');
+ {
+  await page.getByRole('button',{name:'Load suggested order'}).click();
+  page.once('dialog',dialog=>dialog.accept());
+  await work.getByRole('button',{name:'Purchase orders · 1',exact:true}).click();
+  assert.equal(await work.locator('.purchase-new-order select[name=product]').inputValue(),'tea');
+  if(process.env.TVX_DRAFT_SHOT)await page.screenshot({path:process.env.TVX_DRAFT_SHOT});
+  assert.equal(await work.locator('.purchase-new-order input[name=qty]').inputValue(),'3.25');
+  assert.equal(await work.locator('.purchase-new-order input[name=total]').inputValue(),'32500');
+  await work.locator('.purchase-new-order input[name=qty]').clear();
+  assert.equal(await work.locator('.purchase-new-order input[name=qty]').inputValue(),'');
+  const form=work.locator('.purchase-new-order');
+  const supplier=await form.locator('select[name=supplier]').evaluate(e=>({control:e.getBoundingClientRect().width,parent:e.parentElement.getBoundingClientRect().width}));
+  assert.ok(supplier.control>=supplier.parent*0.95,'supplier selector should occupy its full labeled row on narrow screens');
+  await form.locator('input[name=qty]').fill('3.25');
+  await form.getByRole('button',{name:'Add line',exact:true}).click();
+  assert.equal(await form.locator('fieldset').count(),2);
+  assert.equal(await form.getByRole('button',{name:'Remove last line',exact:true}).count(),1);
+  await form.getByRole('button',{name:'Remove last line',exact:true}).click();
+  assert.equal(await form.locator('fieldset').count(),1);
+  assert.equal(await form.locator('input[name=qty]').inputValue(),'3.25','removing an added line must preserve the first draft field');
+  assert.deepEqual(await page.evaluate(()=>window.fixture.writes),[],'prefilling or editing a draft is not a write');
+  if(process.env.TVX_DRAFT_ONLY)return;
+  await page.reload();
+ }
+ await work.locator(':scope>summary').click();
  const cards=work.locator('.purchase-order-card:visible');
  await cards.first().waitFor();assert.equal(await cards.count(),3);
  const partial=work.getByRole('button',{name:'Partially received 1'});await partial.click();assert.equal(await cards.count(),1);
@@ -59,5 +84,12 @@ test('purchase workbench searches and filters authorized orders, receives once, 
  await page.getByRole('button',{name:'RU',exact:true}).click();await work.getByRole('heading',{name:'Состояние заказов'}).waitFor();
  await page.getByRole('button',{name:'UZ',exact:true}).click();await work.getByRole('heading',{name:'Buyurtmalar holati'}).waitFor();
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
+ // Scoped staff can review/create their permitted orders without falsely offering settlement.
+ await page.getByRole('button',{name:'Revoke receipt permission'}).click();
+ assert.equal(await work.locator('.purchase-order-line details').count(),0);
+ await work.getByText('Buyurtmani qabul qilish uchun qo‘shimcha ruxsat kerak.',{exact:true}).waitFor();
+ assert.equal(await cards.count(),1);
+ assert.equal(await work.locator('.purchase-new-order button[type=button]').first().isEnabled(),true);
+ assert.equal((await page.evaluate(()=>window.fixture.writes)).length,1);
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
 });

@@ -119,7 +119,7 @@ export function ControlPeople({client,lang,t,manage}:{client:SupabaseClient;lang
   batch(picked);show(picked[0]);choose(key);fail('');tell('');sheet.current?.showModal();
  }
  return <>
- <div className="cp-tools">
+ <div className="cp-tools" data-update-blocked={busy}>
  <label><Search size={17}/><input type="search" aria-label={t[0]} placeholder={t[0]+' · Email, ID, +998'} maxLength={120} value={query} onChange={e=>{search(e.target.value);reset()}}/></label>
  <select aria-label={l[0]} value={filter} onChange={e=>{apply(+e.target.value);reset()}}>{[0,1,2,...(advanced?[16,17]:[])].map(i=><option value={i} key={i}>{l[i]}</option>)}</select>
  <button aria-pressed={sort} onClick={()=>{order(!sort);reset()}}>{l[3]} A–Z</button>

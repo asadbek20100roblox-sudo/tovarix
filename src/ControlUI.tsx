@@ -50,7 +50,7 @@ export function Navigation({lang,labels,selected,choose,busy,logout,preferences,
   const Icon=categories[i];
   const expanded=filtering||i===0||open===i;
   return <div className="cp-group" key={i}>
-  {i!==0&&(filtering?<h3 className="cp-group-heading"><Icon size={18} aria-hidden="true"/>{names[i]}</h3>:<button type="button" aria-expanded={open===i} onClick={()=>expand(open===i?-1:i)}><Icon size={18}/>{names[i]}<ChevronDown size={16}/></button>)}
+  {i!==0&&(filtering?<h3 className="cp-group-heading"><Icon size={18} aria-hidden="true"/>{names[i]}</h3>:<button type="button" aria-expanded={open===i} data-current-group={groups[i].includes(selected)||undefined} onClick={()=>expand(open===i?-1:i)}><Icon size={18} aria-hidden="true"/><span>{names[i]}</span><small className="cp-group-count" aria-hidden="true">{groups[i].length}</small><ChevronDown size={16} aria-hidden="true"/></button>)}
   <div className="cp-links" data-open={expanded}><div inert={!expanded}>
   {group.map(n=>{const Item=icons[n];return <button type="button" key={n} disabled={busy} data-index={n} aria-current={selected===n?'page':undefined} onClick={()=>{setQuery('');choose(n)}}><Item size={17}/>{itemLabel(n)}</button>})}
   {i===5&&!filtering&&<div className="cp-pref"><Languages size={16}/>{names[8]}<Palette size={16}/>{names[9]}{preferences}</div>}

@@ -109,7 +109,7 @@ export function ControlShops({client,lang}:{client:SupabaseClient;lang:Language}
   const attention=loaded.filter(needsInvitationAttention);
   const visible=attentionOnly?attention:loaded;
   const walletScope=activeScope.current;
-  return <div className="control-shops">
+  return <div className="control-shops" data-update-blocked={busy}>
     <button type="button" className="primary-button" disabled={busy} onClick={()=>setForm(value=>!value)}>{form?t.close:t.add}</button>
     {form&&<form className="shop-fields" onSubmit={submit} aria-busy={busy}>
       <label>{t.name}<input name="name" autoComplete="organization" minLength={2} maxLength={100} required/></label>

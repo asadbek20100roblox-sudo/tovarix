@@ -51,7 +51,13 @@ try{
  await test('remaining stock button fills net stock and reports insufficient stock explicitly',async()=>{
   const page=await fixture('?quantity=1');try{
    const dialog=page.getByRole('dialog');
+   await dialog.getByRole('textbox',{name:/Gross weight/}).fill('1.125');
+   await dialog.getByRole('textbox',{name:/Tare/}).fill('0.125');
+   await dialog.getByRole('button',{name:'By quantity',exact:true}).click();
+   assert.equal(await dialog.getByRole('textbox',{name:/Gross weight/}).inputValue(),'1.125','pressing already-selected quantity mode must not erase gross weight');
+   assert.equal(await dialog.getByRole('textbox',{name:/Tare/}).inputValue(),'0.125','pressing already-selected mode must not erase tare');
    await dialog.getByRole('textbox',{name:/Gross weight/}).fill('1.5');
+   await dialog.getByRole('textbox',{name:/Tare/}).clear();
    await dialog.getByRole('alert').filter({hasText:'Not enough stock'}).waitFor();
    assert.equal(await dialog.getByRole('button',{name:'Add to cart'}).isDisabled(),true);
    await dialog.getByRole('textbox',{name:/Tare/}).fill('0.3');
@@ -98,6 +104,19 @@ try{
    await batches.getByRole('button',{name:'Expired',exact:true}).click();
    assert.deepEqual(await batches.locator('li strong').allTextContents(),['Fixture expired']);
    assert.deepEqual((await page.evaluate(()=>window.requests)).map(r=>r.name),['inventory_lots','inventory_lots']);
+  }finally{if(!serverless)await page.close();}
+ });
+ await test('batch filter distinguishes no matching batches from empty inventory',async()=>{
+  const page=await fixture('?noSoon=1');try{
+   const batches=page.locator('section[aria-label="Lots fixture"]');
+   await batches.getByText('Batches',{exact:true}).click();
+   await batches.getByText('Fixture expired',{exact:true}).waitFor();
+   await batches.getByRole('button',{name:'Within 7 days',exact:true}).click();
+   assert.equal(await batches.getByText('No batches match this filter.',{exact:true}).count(),1);
+   assert.equal(await batches.getByText('No batches',{exact:true}).count(),0);
+   assert.match(await batches.getByRole('status').innerText(),/Showing 0 \/ 2/);
+   await batches.getByRole('button',{name:'All',exact:true}).click();
+   assert.equal(await batches.locator('li').count(),2);
   }finally{if(!serverless)await page.close();}
  });
  if(process.env.TVX_RETAIL_SHOTS){await mkdir(process.env.TVX_RETAIL_SHOTS,{recursive:true});}

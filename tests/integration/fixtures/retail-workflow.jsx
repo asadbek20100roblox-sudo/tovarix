@@ -34,7 +34,7 @@ const client={
   if(name==='inventory_lots'){
    reads++;
    if(query.has('retry') && reads===1)return {error:{code:'TEST'},data:null};
-   return {error:null,data:lots};
+   return {error:null,data:query.has('noSoon')?lots.filter(lot=>lot.label!=='Fixture soon'):lots};
   }
   if(name==='retail_prices')return {error:null,data:{updated:payload.p_rows.length}};
   throw new Error('Unexpected request '+name);

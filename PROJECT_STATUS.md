@@ -206,3 +206,6 @@ Owner selected PLUS+PRO+PREMIUM. Additive migration 85 staged locally only (5/20
 
 ### 2026-12-26 — Essential shop workflows
 Four additional workflows merged and target-tested. Owner approved release at 01:01 UZT; publication gated on aggregate tests and hosted configuration validation. Default GitHub branch now contains an independent backup setup; do not replace it. Separate release source branch from dot/pro-product-3d.
+
+## Quality revision candidate · 2026-12-26
+Separate test candidate derived from released CLIENT30/CONTROL27 source `6ae3de2` (not backup-only main). CLIENT31 / CONTROL28 candidate metadata. Post-release user report of inaccessible sections led to localized scope-safe read/retry, navigation, field and POS fixes, explicit status of rollout-disabled features, financial partial-return safety, and old-tab PWA asset recovery. No production authorization or rollout yet. See docs/revision/REPORT.md and docs/revision/ROLLOUT_FLAGS.md. Real encrypted restore and physical printer are still unverified.

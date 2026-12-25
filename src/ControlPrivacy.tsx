@@ -102,9 +102,10 @@ function RowList<Row>({ lang, size, load, children }: {
     let active = true;
     void Promise.resolve(load(offset)).then(({ data, error }) => {
       if (!active) return;
-      setFailed(Boolean(error || !data));
-      setRows(data);
-    }).catch(() => { if (active) setFailed(true); });
+      const valid=Array.isArray(data)&&data.every(row=>row!==null&&typeof row==='object'&&!Array.isArray(row));
+      setFailed(Boolean(error||!valid));
+      setRows(!error&&valid?data:null);
+    }).catch(() => { if (active) {setRows(null);setFailed(true);} });
     return () => { active = false; };
   }, [load, offset, retry]);
   function page(next: number) {
@@ -113,6 +114,7 @@ function RowList<Row>({ lang, size, load, children }: {
     setOffset(next);
   }
   if (failed) return <><p role="alert">{t.error}</p><button onClick={() => {
+    setRows(null);
     setFailed(false);
     setRetry(value => value + 1);
   }}>{t.retry}</button></>;
@@ -142,7 +144,7 @@ function DeletionRequests({ client, lang }: { client: SupabaseClient; lang: Lang
     setFailed(false);
     try {
       const { data, error } = await client.rpc('control_privacy_requests', { p_review: id, p_offset: offset });
-      if (error || !data) setFailed(true);
+      if (error || !Array.isArray(data)) setFailed(true);
       else setRows(data);
     } catch {
       setFailed(true);
@@ -152,6 +154,7 @@ function DeletionRequests({ client, lang }: { client: SupabaseClient; lang: Lang
     }
   }
   return <>
+    <span hidden data-update-blocked={pending}/>
     {failed && <p role="alert">{t.error}</p>}
     <RowList<DeletionRequest> lang={lang} size={25} load={load}>{(rows, offset, setRows) =>
       rows.map(row => <article className="control-record" key={row.id}>
@@ -175,17 +178,17 @@ function LegalDrafts({ client, lang, document, language }: {
   const [refresh, setRefresh] = useState(0);
   const busy = useRef(false);
   const load = useCallback(async (offset: number) => {
-    const response = await client.rpc('control_legal_drafts', {
-      p_document: document, p_language: language, p_offset: offset,
-    });
-    setServerAvailable(!response.error && Array.isArray(response.data));
-    return response;
+    try{
+      const response = await client.rpc('control_legal_drafts', {p_document: document, p_language: language, p_offset: offset});
+      setServerAvailable(!response.error && Array.isArray(response.data));
+      return response;
+    }catch(error){setServerAvailable(false);throw error;}
   }, [client, document, language]);
   async function loadUzbekDraft() {
     const slug=resolveDocument(document);
     if (!slug) return;
-    const text=await bundled['./legal/'+slug+'.md']?.();
-    if(text)setBody(text);
+    try{const text=await bundled['./legal/'+slug+'.md']?.();
+    if(text){setFailed(false);setBody(text)}else setFailed(true)}catch{setFailed(true)}
   }
   function download() {
     const url=URL.createObjectURL(new Blob([body],{type:'text/markdown;charset=utf-8'}));
@@ -215,7 +218,7 @@ function LegalDrafts({ client, lang, document, language }: {
     }
   }
   return <>
-    <form onSubmit={event => { event.preventDefault(); void save(); }}>
+    <form data-update-blocked={pending||!!body.trim()} onSubmit={event => { event.preventDefault(); void save(); }}>
       <label>{t.text}<textarea required maxLength={20000} disabled={pending} value={body} onChange={event => setBody(event.target.value)}/></label>
       {language==='uz'&&<button type="button" disabled={Boolean(body)||pending} onClick={()=>void loadUzbekDraft()}>{work[lang][2]}</button>}
       <button type="button" disabled={pending || !body.trim()} onClick={download}>{work[lang][3]}</button>

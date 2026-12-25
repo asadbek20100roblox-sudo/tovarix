@@ -86,3 +86,10 @@ Allow an administrator to set an earlier future end date for active paid access,
 
 ### 2026-12-26 — Essential workflows (CLIENT build 30 / CONTROL build 27 candidate)
 - Integrated exact receipt lookup/export, replenishment checklist, purchase workbench and cash counting, in addition to the night UI, tariff, 3D and printer improvements. No automatic purchases, cash submits or inventory changes.
+
+## Next candidate — 2026-12-26 quality revision
+- CLIENT/CONTROL navigation, accessible empty/error states, scoped results and retries, menu/section refinements.
+- Prevent incomplete partial credit returns from becoming full returns; validate reconciliation report and retain request on ambiguity.
+- Preserve purchase draft amounts, stock form/pack editor input and authorization boundaries; localize audit detail.
+- Protect AI drafts and update/reload workflow, contain failed dynamic sections, preserve one previous public static shell.
+- No new production flags, financial/tariff rules, schema writes or release.

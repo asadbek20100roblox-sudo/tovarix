@@ -146,7 +146,7 @@ export function AccountAccess({ client, lang, recovery, finishRecovery, showPubl
       <button type="button" aria-label={hints[visible?2:1]+' · '+label} aria-pressed={visible} onClick={()=>reveal(visible?'':label)}>{visible?<EyeOff size={18}/>:<Eye size={18}/>}</button></div></div>;
     return recovery ? input : <label className="access-field">{label}{input}</label>;
   }
-  return <section className={registering?"auth-card signup page-enter":"auth-card page-enter"}>
+  return <section data-update-blocked={busy} className={registering?"auth-card signup page-enter":"auth-card page-enter"}>
     {registering?<SignupHeader {...{title,lang}}/>:<div className="auth-title"><Brand /><h1>{title}</h1></div>}
     {!recovery&&mode==='sign-in'&&<>
       {staffAccounts&&<button type="button" aria-pressed={staffMode} disabled={busy} onClick={()=>{setEmployee(!employee);setStatus('');setCaptcha('');setChallenge(n=>n+1);}}>{employee?sc.owner:sc.choose}</button>}
@@ -179,13 +179,13 @@ export function AccountAccess({ client, lang, recovery, finishRecovery, showPubl
     {invalidLink && <p role="alert">{messages[2]}</p>}
     {status && <p role="status">{status}</p>}
     {!recovery && !staffMode && <div className="controls">
-      {!previewSignup&&mode !== 'resend' && <button onClick={() => { setStatus(''); setMode('resend'); }}>{messages[0]}</button>}
+      {!previewSignup&&mode !== 'resend' && <button type="button" disabled={busy} onClick={() => { setStatus(''); setMode('resend'); }}>{messages[0]}</button>}
       {mode === 'sign-in' ? <>
 
-        <button onClick={() => { setStatus(''); setCaptcha(''); setMode('reset'); }}>{t[5]}</button>
-      </> : <button onClick={() => { setStatus(''); setCaptcha(''); setMode('sign-in'); }}>{t[10]}</button>}
+        <button type="button" disabled={busy} onClick={() => { setStatus(''); setCaptcha(''); setMode('reset'); }}>{t[5]}</button>
+      </> : <button type="button" disabled={busy} onClick={() => { setStatus(''); setCaptcha(''); setMode('sign-in'); }}>{t[10]}</button>}
     </div>}
     {!previewSignup&&showPublicPresentation&&!recovery&&!invalidLink&&mode==='sign-in'&&
-      <PublicPresentation signup={()=>setMode('register')}/>}
+      <PublicPresentation signup={()=>{if(!sending.current)setMode('register')}}/>}
   </section>;
 }

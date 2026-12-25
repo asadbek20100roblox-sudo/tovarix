@@ -24,7 +24,7 @@ export function RetailControl({client,lang,active}:{client:SupabaseClient;lang:L
    set(result.data);fail(false);
   }catch{fail(true)}finally{lock(false)}
  }
- return <details><summary>Smart Retail · 1.0.5</summary>
+ return <details data-update-blocked={busy}><summary>Smart Retail · 1.0.5</summary>
  {!active&&<p>{t[0]}</p>}
  <p>VCR · ASL BELGISI — {t[1]}</p><p>Click · Payme · Uzum · UzQR — {t[1]}</p>
  <small>{t[8]}</small>

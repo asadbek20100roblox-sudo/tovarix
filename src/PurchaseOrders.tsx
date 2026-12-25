@@ -16,12 +16,12 @@ const copy = {
   en: ['Purchase orders','Supplier','Document number','Product','Quantity','Total (UZS)','Add line','Create order','Receive','Due date','Paid','Cash','Card','Transfer','Batch','Expiry','Operation failed. Review the details.','Saved','No orders','Loading'],
 };
 const workbench = {
-  uz:{heading:'Buyurtmalar holati',search:'Yetkazib beruvchi, hujjat yoki mahsulot',all:'Barchasi',open:'Qabul qilinmagan',partial:'Qisman qabul qilingan',complete:'To‘liq qabul qilingan',refresh:'Yangilash',retry:'Qayta urinish',readError:'Buyurtmalarni yuklab bo‘lmadi. Yangilang.',scope:'Bu filialdagi server qaytargan oxirgi 100 tagacha buyurtma.',shown:'Ko‘rsatilmoqda',noMatch:'Filtr bo‘yicha buyurtmalar topilmadi.',lineProgress:'To‘liq qabul qilingan mahsulot qatorlari',ordered:'Buyurtma',received:'Qabul qilingan',remaining:'Qoldiq',newOrder:'Yangi buyurtma',reset:'Filtrni tozalash'},
-  ru:{heading:'Состояние заказов',search:'Поставщик, документ или товар',all:'Все',open:'Не приняты',partial:'Приняты частично',complete:'Приняты полностью',refresh:'Обновить',retry:'Повторить',readError:'Не удалось загрузить заказы. Обновите список.',scope:'До 100 последних заказов этого филиала, возвращённых сервером.',shown:'Показано',noMatch:'Нет заказов по выбранным фильтрам.',lineProgress:'Полностью принятые товарные позиции',ordered:'Заказано',received:'Принято',remaining:'Осталось',newOrder:'Новый заказ',reset:'Сбросить фильтры'},
-  en:{heading:'Order status',search:'Supplier, document or product',all:'All',open:'Not received',partial:'Partially received',complete:'Fully received',refresh:'Refresh',retry:'Retry',readError:'Could not load orders. Refresh the list.',scope:'Up to the latest 100 orders returned by the server for this branch.',shown:'Showing',noMatch:'No orders match these filters.',lineProgress:'Fully received product lines',ordered:'Ordered',received:'Received',remaining:'Remaining',newOrder:'New order',reset:'Clear filters'},
+  uz:{heading:'Buyurtmalar holati',search:'Yetkazib beruvchi, hujjat yoki mahsulot',all:'Barchasi',open:'Qabul qilinmagan',partial:'Qisman qabul qilingan',complete:'To‘liq qabul qilingan',refresh:'Yangilash',retry:'Qayta urinish',readError:'Buyurtmalarni yuklab bo‘lmadi. Yangilang.',scope:'Bu filialdagi server qaytargan oxirgi 100 tagacha buyurtma.',shown:'Ko‘rsatilmoqda',noMatch:'Filtr bo‘yicha buyurtmalar topilmadi.',lineProgress:'To‘liq qabul qilingan mahsulot qatorlari',ordered:'Buyurtma',received:'Qabul qilingan',remaining:'Qoldiq',newOrder:'Yangi buyurtma',removeLine:'Oxirgi qatorni olib tashlash',receiveLocked:'Buyurtmani qabul qilish uchun qo‘shimcha ruxsat kerak.',reset:'Filtrni tozalash'},
+  ru:{heading:'Состояние заказов',search:'Поставщик, документ или товар',all:'Все',open:'Не приняты',partial:'Приняты частично',complete:'Приняты полностью',refresh:'Обновить',retry:'Повторить',readError:'Не удалось загрузить заказы. Обновите список.',scope:'До 100 последних заказов этого филиала, возвращённых сервером.',shown:'Показано',noMatch:'Нет заказов по выбранным фильтрам.',lineProgress:'Полностью принятые товарные позиции',ordered:'Заказано',received:'Принято',remaining:'Осталось',newOrder:'Новый заказ',removeLine:'Убрать последнюю строку',receiveLocked:'Для приёмки заказа требуется дополнительное разрешение.',reset:'Сбросить фильтры'},
+  en:{heading:'Order status',search:'Supplier, document or product',all:'All',open:'Not received',partial:'Partially received',complete:'Fully received',refresh:'Refresh',retry:'Retry',readError:'Could not load orders. Refresh the list.',scope:'Up to the latest 100 orders returned by the server for this branch.',shown:'Showing',noMatch:'No orders match these filters.',lineProgress:'Fully received product lines',ordered:'Ordered',received:'Received',remaining:'Remaining',newOrder:'New order',removeLine:'Remove last line',receiveLocked:'Receiving orders requires additional permission.',reset:'Clear filters'},
 };
 type Props = {
-  suggestion?:import('./SmartPlanning').DraftLine[];clear:()=>void;
+  suggestion?:import('./SmartPlanning').DraftLine[];clear:()=>void;canReceive?:boolean;
   client:SupabaseClient;business:string;store:string;user:string;suppliers:Item[];products:Item[];lang:Language;done:()=>void;
 };
 type OrderRead = {client:SupabaseClient;revision:number;state:'ready';orders:Order[]} | {client:SupabaseClient;revision:number;state:'error'};
@@ -30,11 +30,12 @@ export function PurchaseOrders(props: Props) {
   // Any user/business/branch change destroys local views and draft forms, preventing stale rows.
   return <PurchaseOrdersScope key={JSON.stringify([props.user,props.business,props.store])} {...props}/>;
 }
-function PurchaseOrdersScope({client,business,store,user,suppliers,products,lang,done,suggestion,clear}: Props) {
+function PurchaseOrdersScope({client,business,store,user,suppliers,products,lang,done,suggestion,clear,canReceive=true}: Props) {
   const t=copy[lang];
   const w=workbench[lang];
   const [rows,setRows]=useState(1);
   const [draft,fill]=useState<typeof suggestion>();
+  const [draftVersion,setDraftVersion]=useState(0);
   const [read,setRead]=useState<OrderRead>();
   const [revision,setRevision]=useState(0);
   const [busy,setBusy]=useState(false);
@@ -67,7 +68,7 @@ function PurchaseOrdersScope({client,business,store,user,suppliers,products,lang
   },[client,business,store,revision]);
   async function submit(event:FormEvent<HTMLFormElement>, order?:Order, item?:Line) {
     event.preventDefault();
-    if (sending.current) return;
+    if (sending.current || (order&&!canReceive)) return;
     const form=event.currentTarget;
     const f=new FormData(form);
     const scope=[user,business,store,order?.id??'create',item?.product??''].join('.');
@@ -87,7 +88,7 @@ function PurchaseOrdersScope({client,business,store,user,suppliers,products,lang
       resolveIntent(intent,result.error);
       if (result.error) throw result.error;
       if(!live.current)return;
-      form.reset();receiptEdited.current=false;if(!order){setRows(1);fill(undefined);}
+      form.reset();receiptEdited.current=false;if(!order){setRows(1);fill(undefined);setDraftVersion(n=>n+1);}
       setRevision(n=>n+1);setStatus('saved');done();
     } catch {if(live.current)setStatus('error');}
     finally {sending.current=false;if(live.current)setBusy(false);}
@@ -96,29 +97,33 @@ function PurchaseOrdersScope({client,business,store,user,suppliers,products,lang
     if(receiptEdited.current&&!window.confirm({uz:'Qabul qilishning saqlanmagan ma’lumotlari o‘chadi. Yangilaysizmi?',ru:'Несохранённые данные приёмки будут сброшены. Обновить?',en:'Unsaved receipt details will be cleared. Refresh?'}[lang]))return;
     receiptEdited.current=false;setRevision(n=>n+1);
   }
-  return <details className="purchase-workbench" open={suggestion||draft?true:undefined}><summary>{t[0]}</summary>
+  return <details className="purchase-workbench" data-update-blocked={busy} open={suggestion||draft?true:undefined}><summary>{t[0]}</summary>
     {suggestion&&<button disabled={busy} onClick={()=>{
       if(window.confirm({uz:'Qoralamani almashtirish?',ru:'Заменить черновик?',en:'Replace order draft?'}[lang])){
-        fill(suggestion);setRows(suggestion.length);clear()
+        fill(suggestion);setRows(suggestion.length);setDraftVersion(n=>n+1);clear()
       }
     }}>{t[0]} · {suggestion.length}</button>}
     {status&&<p role={status==='error'?'alert':'status'}>{t[status==='error'?16:17]}</p>}
     <h3>{w.newOrder}</h3>
-    <form className="purchase-new-order" key={JSON.stringify(draft)} onSubmit={event=>void submit(event)}>
+    <form className="purchase-new-order" key={draftVersion} onSubmit={event=>void submit(event)}>
       <label>{t[1]} <select required name="supplier" aria-label={t[1]}><option value="">—</option>{suppliers.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
       <label>{t[2]} <input name="reference" maxLength={100} required/></label>
       {Array.from({length:rows},(_,index)=><fieldset className="controls" key={index}>
         <label>{t[3]} <select defaultValue={draft?.[index]?.product} required name="product" aria-label={t[3]}><option value="">—</option>{products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-        <label>{t[4]} <input name="qty" type="number" min=".001" step=".001" max="1000000" required/></label>
-        <label>{t[5]} <input name="total" type="number" min="1" max="1000000000000" step="1" required/></label>
+        <label>{t[4]} <input name="qty" type="number" min=".001" step=".001" max="1000000" defaultValue={draft?.[index]?.quantity} required/></label>
+        <label>{t[5]} <input name="total" type="number" min="1" max="1000000000000" step="1" defaultValue={draft?.[index]?.total} required/></label>
       </fieldset>)}
-      <button type="button" disabled={busy||rows>=50} onClick={()=>setRows(count=>count+1)}>{t[6]}</button>
-      <button disabled={busy}>{t[7]}</button>
+      <div className="purchase-line-actions">
+        <button type="button" disabled={busy||rows>=50} onClick={()=>setRows(count=>count+1)}>{t[6]}</button>
+        {rows>1&&<button type="button" disabled={busy} onClick={()=>{setRows(count=>Math.max(1,count-1));fill(previous=>previous?.slice(0,rows-1));}}>{w.removeLine}</button>}
+      </div>
+      <button className="primary-button" disabled={busy}>{t[7]}</button>
     </form>
     <section className="purchase-order-list" aria-label={w.heading} aria-busy={!current}>
       <div className="purchase-list-header"><h3>{w.heading}</h3>
         <button type="button" disabled={busy||!current} onClick={refresh}>{w.refresh}</button></div>
       <p className="purchase-scope">{w.scope}</p>
+      {!canReceive&&<p className="purchase-scope">{w.receiveLocked}</p>}
       {!current&&<p role="status">{t[19]}</p>}
       {current?.state==='error'&&<div role="alert" className="purchase-read-error"><p>{w.readError}</p>
         <button type="button" disabled={busy} onClick={()=>setRevision(n=>n+1)}>{w.retry}</button></div>}
@@ -145,7 +150,7 @@ function PurchaseOrdersScope({client,business,store,user,suppliers,products,lang
               <div><dt>{w.received}</dt><dd>{amount(item.received)}</dd></div>
               <div><dt>{w.remaining}</dt><dd>{amount(purchaseRemaining(item))}</dd></div>
             </dl>
-        {purchaseRemaining(item)>0&&<details><summary>{t[8]}</summary><form onChange={()=>{receiptEdited.current=true;}} onSubmit={event=>void submit(event,order,item)}>
+        {canReceive&&purchaseRemaining(item)>0&&<details><summary>{t[8]}</summary><form onChange={()=>{receiptEdited.current=true;}} onSubmit={event=>void submit(event,order,item)}>
           <label>{t[4]} <input name="qty" type="number" min=".001" step=".001" max={purchaseRemaining(item)} required/></label>
           <label>{t[9]} <input name="due" type="date" defaultValue={tashkentDate()} required/></label>
           <label><input type="checkbox" name="paid"/>{t[10]}</label>

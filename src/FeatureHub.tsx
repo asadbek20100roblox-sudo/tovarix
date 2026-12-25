@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Star } from 'lucide-react';
 import type { Language } from './labels';
-import { groups, icons, languageIndex, settingsTab, hubToolVisible } from './navigation';
+import { groups, icons, languageIndex, hubToolVisible } from './navigation';
 import type { Access, Group } from './navigation';
 
 const planFilter={
@@ -15,9 +15,9 @@ const copy = {
   en:['Search tools','Favorites','Add to favorites','Remove from favorites','No tools found','START plan or higher','Plans','All categories'],
 } as const;
 
-export function FeatureHub({pages,lang,account,group,access,open,showAll,canUpgrade}:{
+export function FeatureHub({pages,lang,account,group,access,open,openPlans,showAll,canUpgrade}:{
   pages:string[]; lang:Language; account?:string; group?:Group; access:(id:number)=>Access;
-  open:(id:number)=>void; showAll:()=>void; canUpgrade:boolean;
+  open:(id:number)=>void; openPlans:()=>void; showAll:()=>void; canUpgrade:boolean;
 }) {
   const t=copy[lang];
   const [search,setSearch]=useState('');
@@ -30,7 +30,7 @@ export function FeatureHub({pages,lang,account,group,access,open,showAll,canUpgr
       return Array.isArray(saved)?saved.filter(id=>Number.isInteger(id)):[];
     } catch {return [];}
   });
-  const title=(id:number)=>id===settingsTab?t[6]:pages[id];
+  const title=(id:number)=>pages[id];
   const visible=(id:number)=>hubToolVisible(pages[id],access(id),onlyMyPlan);
   function toggle(id:number) {
     const next=favorites.includes(id)?favorites.filter(value=>value!==id):[...favorites,id];
@@ -46,7 +46,7 @@ export function FeatureHub({pages,lang,account,group,access,open,showAll,canUpgr
         <Icon size={20} aria-hidden="true"/><strong>{title(id)}</strong>
         {locked&&<small>{t[5]}</small>}
       </button>
-      {locked&&canUpgrade&&<button type="button" className="feature-plans" onClick={()=>open(settingsTab)}>{t[6]}</button>}
+      {locked&&canUpgrade&&<button type="button" className="feature-plans" onClick={openPlans}>{t[6]}</button>}
       <button className="icon-button feature-star" type="button" aria-pressed={favorite}
         aria-label={(favorite?t[3]:t[2])+' · '+title(id)} onClick={()=>toggle(id)}>
         <Star size={17} fill={favorite?'currentColor':'none'} aria-hidden="true"/>

@@ -1,4 +1,5 @@
 import {PrinterSetup} from './PrinterSetup';
+import {ScreenRecovery} from './ScreenRecovery';
 import {options} from './retail105';
 import {receiptText} from './receipt-text';
 import {RetailPrices} from './RetailPrices';
@@ -322,8 +323,8 @@ export function DemoWorkspace({ standalone = false,Studio }: {
       <pre style={{whiteSpace:'pre-wrap',font:'inherit'}}>{receiptText({id:slip.id,created_at:slip.date,items:slip.items,total:slip.total,cash:slip.payment==='cash'?slip.total:0,card:slip.payment==='card'?slip.total:0,credit:slip.payment==='credit'},words[0]+' · DEMO',t[2],lang,{...printer,cashier:'Aziza',brand:true})}</pre>
       <div className="no-print controls"><button onClick={()=>window.print()}>PDF · {printer.width} mm</button><button aria-label={l[0]} onClick={()=>showSlip(undefined)}>×</button></div>
     </section>}
-    {Studio&&label&&<Suspense fallback={<div className="loading-skeleton"/>}>
+    {Studio&&label&&<ScreenRecovery lang={lang} resetKey={label.id} onClose={()=>setLabel(undefined)}><Suspense fallback={<div className="loading-skeleton"/>}>
       <Studio key={label.id} items={[{...label,barcode:label.code,name:label.names[loc],attributes:{unit:unitName(label.unit)}}]} shop={t[2]} lang={lang} close={()=>setLabel(undefined)}/>
-    </Suspense>}
+    </Suspense></ScreenRecovery>}
   </main>;
 }

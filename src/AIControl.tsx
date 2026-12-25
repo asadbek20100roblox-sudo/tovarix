@@ -46,7 +46,7 @@ export function AIControl({ client,lang }: { client: SupabaseClient; lang: Langu
   }
   const usage=data?quotaUsage(data.requests,data.request_cap):null;
   const globalBlocked=busy||loading||error;
-  return <section className="page-enter" aria-busy={busy||loading}>
+  return <section className="page-enter" data-update-blocked={busy} aria-busy={busy||loading}>
     <h2>{t[0]}</h2>
     <button className="cp-ops-refresh" type="button" disabled={busy||loading} onClick={()=>{if(!lock.current){stale.current=true;setLoading(true);setError(false);refresh(n=>n+1)}}}>{quotaText[0]}</button>
     {!data&&loading&&<div className="loading-skeleton" aria-busy="true"/>}

@@ -24,12 +24,20 @@ type Wallet={authorized?:number;version:number;cash:number;bonus:number;contract
 type Offer={at:string;cashAfter:number;bonusAfter:number;cashCredit?:number;bonusCredit?:number;cost?:number;until?:string;trial?:string;plan:string};
 type Data=Record<string,unknown>;
 const date=(value:string,lang:Language)=>new Date(value).toLocaleString(lang==='uz'?'uz-UZ':lang,{timeZone:'Asia/Tashkent',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
-export function Balance({client,business,lang,admin=false,refresh,topup,shopName}:{shopName?:string;client:SupabaseClient;business:string;lang:Language;admin?:boolean;refresh?:()=>void;topup?:Topup}){
+type BalanceProps={shopName?:string;client:SupabaseClient;business:string;lang:Language;admin?:boolean;refresh?:()=>void;topup?:Topup};
+// Reset all wallet, quote and confirmation state synchronously across shop or request changes.
+export function Balance(props:BalanceProps){
+ return <ScopedBalance key={JSON.stringify([props.business,!!props.admin,props.topup?.request??null])} {...props}/>;
+}
+function ScopedBalance({client,business,lang,admin=false,refresh,topup,shopName}:BalanceProps){
+ const extra={uz:['Balans yuklanmoqda…','Balans tarixida yozuv yo‘q.'],ru:['Загрузка баланса…','История баланса пока пуста.'],en:['Loading balance…','No balance entries yet.']}[lang];
  const t=titles[lang],name=(id:Action)=>actions[id][['uz','ru','en'].indexOf(lang)];
  const fmt=(n:number)=>n.toLocaleString(lang==='uz'?'uz-UZ':lang)+' UZS';
  const [wallet,set]=useState<Wallet>(),[op,select]=useState<Action>(admin?'credit':'buy');
  const [pending,review]=useState<{data:Data;offer:Offer}>(),[notice,say]=useState(''),[busy,wait]=useState(false);
- const lock=useRef(false);
+ const lock=useRef(false),mounted=useRef(false);
+ const [loading,setLoading]=useState(true);
+ useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false}},[]);
  async function rpc(data:Data){
   const r=await client.rpc('shop_balance',{p_business:business,p_data:data});
   if(r.error||!r.data)throw new Error(r.error?.message);
@@ -37,13 +45,14 @@ export function Balance({client,business,lang,admin=false,refresh,topup,shopName
  }
  useEffect(()=>{
   let active=true;
-  void client.rpc('shop_balance',{p_business:business,p_data:{}}).then(({data,error})=>{
+  setLoading(true);say('');
+  void Promise.resolve(client.rpc('shop_balance',{p_business:business,p_data:{}})).then(({data,error})=>{
    if(active){if(error||!data)say(t[16]);else {set(data);select(admin?'credit':data.frozen?'request':'buy')}}
-  });
+  }).catch(()=>{if(active)say(t[16])}).finally(()=>{if(active)setLoading(false)});
   return ()=>{active=false};
  },[business,client,t,admin]);
  async function guarded(fn:()=>Promise<void>){
-  if(lock.current)return;
+  if(lock.current||loading||!mounted.current)return;
   lock.current=true;wait(true);say('');
   try{await fn()}catch(e){say(e instanceof Error&&e.message.includes('insufficient')?t[13]:t[16])}
   finally{lock.current=false;wait(false)}
@@ -76,10 +85,11 @@ export function Balance({client,business,lang,admin=false,refresh,topup,shopName
  if(!admin&&wallet?.renew)choices.push('auto_off');
  else if(!admin&&wallet?.eligible)choices.push('auto_on');
  const offer=pending?.offer;
- return <section className="balance-panel" aria-busy={busy}>
+ return <section className="balance-panel" data-update-blocked={busy||!!pending} aria-busy={busy||loading}>
  <h2>{t[0]}</h2>
- {notice&&<p role="status">{notice}</p>}
- <button disabled={busy} onClick={()=>void guarded(()=>load())}>{t[15]}</button>
+ {notice&&<p role={wallet?'status':'alert'}>{notice}</p>}
+ {loading&&<p role="status">{extra[0]}</p>}
+ <button type="button" disabled={busy||loading} onClick={()=>void guarded(()=>load())}>{t[15]}</button>
  {wallet&&<>
  <div className="balance-grid"><div>{t[1]}<strong>{fmt(wallet.cash)}</strong></div><div>{t[2]}<strong>{fmt(wallet.bonus)}</strong></div></div>
  <p>{wallet.frozen?t[26]:t[29]} · {wallet.frozen?wallet.contract:wallet.plan} {wallet.until&&date(wallet.until,lang)}</p>
@@ -113,10 +123,11 @@ export function Balance({client,business,lang,admin=false,refresh,topup,shopName
  <p>{t[17]} · {t[1]} {fmt(offer.cashAfter)} · {t[2]} {fmt(offer.bonusAfter)}</p>
  {offer.cashAfter<0||offer.bonusAfter<0?<p role="alert">{t[13]}</p>:
  <button className="primary-button" disabled={busy} onClick={()=>void guarded(async()=>{
-   await rpc(pending.data);review(undefined);await load();say(t[22]);refresh?.();
+   await rpc(pending.data);if(!mounted.current)return;review(undefined);await load();if(!mounted.current)return;say(t[22]);refresh?.();
  })}>{t[11]}</button>}
  <button disabled={busy} onClick={()=>review(undefined)}>{t[12]}</button></div>}
  <h3>{t[3]}</h3>
+ {!wallet.history.length&&<p className="empty-state">{extra[1]}</p>}
  {wallet.history.map(row=><div key={row.revision} className="balance-entry">
  <strong>{name(row.kind)} · {row.plan}</strong><small>{date(row.posted,lang)} · #{row.revision} {row.reference}</small>
  {row.kind==='request'?fmt(Number(row.amount)):<span>{t[1]} {fmt(row.cash_delta)} · {t[2]} {fmt(row.bonus_delta)}</span>}

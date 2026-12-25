@@ -291,6 +291,7 @@ video { display: block; width: min(100%,400px); border-radius: 12px; }
   box-shadow: 0 8px 28px #101d3533; font: 13px system-ui; }
 .pwa-update span { flex: 1 1 175px; }
 .pwa-update button { flex: none; border-color: #9ab9ea; background: #214b91; color: #fff; min-height: 44px; }
+.pwa-update .pwa-update-hint { flex: 0 0 100%; padding-top: 7px; border-top: 1px solid currentColor; font-weight: 650; }
 @media (min-width: 701px) { .pwa-update { bottom: 20px; } }
 
 .control-brand-strip .controls { flex-wrap: wrap; justify-content: flex-end; min-width: 0; }

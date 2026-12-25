@@ -94,6 +94,17 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
   const [question, setQuestion] = useState('');
   const [file, setFile] = useState<File>();
   const hasUnsentDraft=Boolean(question.trim()||file);
+  const draftGuard={
+    uz:{open:'Yuborilmagan qoralama va biriktirma o‘chiriladi. Boshqa suhbatni ochasizmi?',replace:'Joriy qoralama va biriktirma eski savol bilan almashtiriladi. Davom etasizmi?'},
+    ru:{open:'Неотправленный черновик и вложение будут удалены. Открыть другой чат?',replace:'Текущий черновик и вложение будут заменены предыдущим вопросом. Продолжить?'},
+    en:{open:'Your unsent draft and attachment will be discarded. Open another chat?',replace:'Replace the current unsent draft and attachment with the previous question?'},
+  }[lang];
+  function retryPrevious(previous:string){
+    if(busy||loading)return;
+    if(hasUnsentDraft&&(question!==previous||file)&&!window.confirm(draftGuard.replace))return;
+    setQuestion(previous);setFile(undefined);setPendingPrompt(undefined);setPendingMode(undefined);
+    if(attachmentInput.current)attachmentInput.current.value='';
+  }
   const modes=(['assistant','forecast','advisor'] as const).filter(m=>quota?.features?.includes(m));
   // Do not silently re-route a draft if its selected feature loses entitlement.
   const current=modes.includes(mode)?mode:hasUnsentDraft?undefined:modes[0];
@@ -196,12 +207,13 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
   function reset(id: string | null, isLegacy = false) {
     attempt.current=null; setDemo(null);
     setSelected(id); setLegacy(isLegacy); setMessages([]); setChart([]); setPoint(undefined);
-    setProposal(undefined); setError(''); setNotice(''); setDraft(undefined); setQuestion(''); setFile(undefined);setPendingPrompt(undefined);setPendingMode(undefined);
+    setProposal(undefined); setSourcePeriod(undefined); setError(''); setNotice(''); setDraft(undefined); setQuestion(''); setFile(undefined);setPendingPrompt(undefined);setPendingMode(undefined);
     if (attachmentInput.current) attachmentInput.current.value = '';
   }
 
   async function select(id: string | null, isLegacy = false) {
     if (busy || loading) return;
+    if(hasUnsentDraft&&!window.confirm(draftGuard.open))return;
     reset(id,isLegacy);
     history.current?.close();
     setLoading(true);
@@ -332,7 +344,7 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
     const current = chats.find(chat => chat.id === selected)?.title;
     const title = action === 'rename' ? window.prompt(t.rename,current)?.trim() : undefined;
     if (action === 'rename' && !title) return;
-    if (action === 'delete' && !window.confirm(t.remove + '?')) return;
+    if (action === 'delete' && !window.confirm(t.remove + '?'+(hasUnsentDraft?' '+draftGuard.open:''))) return;
     const result = await client.rpc('ai_conversations',{p_business:business,p_action:action,p_id:selected,p_title:title});
     if (result.error) { setError(t.failure); return; }
     if (action === 'delete') reset(null);
@@ -421,7 +433,7 @@ export function AIChat({ client, business, user, lang,shop,canEdit,updated,notif
       <article className="ai-reply"><Markdown skipHtml disallowedElements={['img','a']} unwrapDisallowed remarkPlugins={[remarkGfm]}>{turn.answer}</Markdown>
         <div className="controls">
           <button type="button" className="icon-button" aria-label={t.copy} onClick={()=>void navigator.clipboard.writeText(turn.answer).then(()=>setNotice(t.copied)).catch(()=>setError(t.failure))}><Copy size={16}/></button>
-          <button type="button" className="icon-button" disabled={busy} aria-label={t.retry} onClick={()=>setQuestion(turn.question)}><RotateCcw size={16}/></button>
+          <button type="button" className="icon-button" disabled={busy} aria-label={t.retry} onClick={()=>retryPrevious(turn.question)}><RotateCcw size={16}/></button>
         </div>
       </article>
     </div>)}

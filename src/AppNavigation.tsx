@@ -92,9 +92,9 @@ function currentMobileWorkspace(account:string|undefined):MobileWorkspace {
   try{return account?readMobileWorkspace(localStorage,account):'all'}catch{return 'all'}
 }
 
-export function AppNavigation({ quick=[1,2],labels=false,scan,showBusiness, pages, tab, go, lang, profile, role, online, noticeScope, alerts, showStatus = true, desktop = false, account, access = () => 'open', canUpgrade = false }: {
+export function AppNavigation({ quick=[1,2],labels=false,scan,showBusiness, pages, tab, go, lang, profile, role, online, noticeScope, alerts, showStatus = true, desktop = false, account, access = () => 'open', canUpgrade = false, openPlans }: {
   quick?:number[];labels?:boolean;scan?:()=>void;showBusiness?:()=>void; pages: string[]; tab: number; go: (tab: number) => void; lang: Language;
-  profile?: string; role?: string; online: boolean; noticeScope:string; alerts: Notice[]; showStatus?: boolean; desktop?: boolean; account?: string; access?: (id:number)=>Access; canUpgrade?: boolean;
+  profile?: string; role?: string; online: boolean; noticeScope:string; alerts: Notice[]; showStatus?: boolean; desktop?: boolean; account?: string; access?: (id:number)=>Access; canUpgrade?: boolean; openPlans?:()=>void;
 }) {
   const drawer = useRef<HTMLDialogElement>(null);
 
@@ -124,6 +124,7 @@ export function AppNavigation({ quick=[1,2],labels=false,scan,showBusiness, page
     hub.current?.close();
     go(id);
   }
+  function showPlans() { drawer.current?.close();hub.current?.close();if(openPlans)openPlans();else go(settingsTab); }
   function showHub(group?:Group) {
     drawer.current?.close();
     setHubGroup(group);
@@ -180,7 +181,7 @@ export function AppNavigation({ quick=[1,2],labels=false,scan,showBusiness, page
       <header className="notice-title"><h2 id="feature-hub-title">{hubTitle}</h2>
         <button type="button" className="icon-button" aria-label={t[3]} onClick={()=>hub.current?.close()}><X size={20}/></button>
       </header>
-      {hubSession>0&&<FeatureHub key={hubSession} {...{pages,lang,account,access,canUpgrade}} group={hubGroup} open={route} showAll={()=>setHubGroup(undefined)}/>}
+      {hubSession>0&&<FeatureHub key={hubSession} {...{pages,lang,account,access,canUpgrade}} group={hubGroup} open={route} openPlans={showPlans} showAll={()=>setHubGroup(undefined)}/>}
       {!hubGroup&&businessItem}
     </dialog>
     {desktop&&<nav className="desktop-navigation" aria-label="TOVARIX">
