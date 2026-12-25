@@ -38,8 +38,24 @@ export function SettingsHub({lang,prefs,profile,shop,role,plan,children,unsynced
  },[historyId]);
  function open(i:number){
   if(actions[i])return actions[i]();
-  if(location.protocol!=='file:')history.pushState({...history.state,tvSetting:{id:historyId,page:i}},'');
+  if(location.protocol!=='file:')try{
+   const entry=history.state?.tvSetting;
+   const state={...history.state,tvSetting:{id:historyId,page:i}};
+   // Reuse a list entry left by the explicit in-app Back button instead of
+   // adding a new duplicate browser-history entry on every visit.
+   if(entry?.id===historyId&&entry.page===-1)history.replaceState(state,'');
+   else history.pushState(state,'');
+  }catch{/* History may be restricted in an installed WebView. */}
   select(i);window.scrollTo(0,0);
+ }
+ function backToMenu(){
+  // The application's visible Back button must work immediately, even if
+  // the browser suppresses or delays popstate (mobile/PWA/history changes).
+  select(-1);window.scrollTo(0,0);
+  if(location.protocol!=='file:')try{
+   const entry=history.state?.tvSetting;
+   if(entry?.id===historyId&&entry.page===page)history.replaceState({...history.state,tvSetting:{id:historyId,page:-1}},'');
+  }catch{/* Local navigation is already complete. */}
  }
  function theme(i:number){
   follow(i===18);
@@ -58,6 +74,6 @@ export function SettingsHub({lang,prefs,profile,shop,role,plan,children,unsynced
  return <div className="settings-hub">
  {page<0?<><div className="retail-profile"><span>{profile.slice(0,1).toUpperCase()}</span><div><strong>{profile}</strong><small>{shop} · {role} {plan}</small></div></div>
  <div className="retail-links">{icons.map((Icon,i)=>cards[i]||actions[i]?<button key={i} data-setting={i} onClick={()=>open(i)}><Icon size={20}/><span>{t[i]}{hints[i]&&<small>{hints[i]}</small>}</span><ChevronRight size={17}/></button>:null)}</div>
- </>:<div key={page} className="retail-page"><button className="settings-back" onClick={()=>history.state?.tvSetting?.id===historyId&&history.state?.tvSetting?.page===page?history.back():select(-1)}><ArrowLeft size={18}/>{t[15]}</button><h2>{t[page]}</h2>{cards[page]}</div>}
+ </>:<div key={page} className="retail-page"><button className="settings-back" onClick={backToMenu}><ArrowLeft size={18}/>{t[15]}</button><h2>{t[page]}</h2>{cards[page]}</div>}
  {prefs.logout&&<button className="retail-logout" onClick={()=>{if(!unsynced||window.confirm(t[20]))prefs.logout?.()}}><LogOut size={17}/>{t[14]}</button>}</div>
 }
