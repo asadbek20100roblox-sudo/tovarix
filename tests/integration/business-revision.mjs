@@ -130,8 +130,10 @@ test('sign-in: cannot change auth mode while submitting credentials',async t=>{
  assert.equal(await page.getByRole('button',{name:'Reset password',exact:true}).isEnabled(),false,'mode transition can misattribute async sign-in result');
  assert.equal(await page.getByRole('button',{name:'Resend confirmation',exact:true}).isEnabled(),false);
  await reply('signIn',{error:{message:'synthetic',code:'invalid_credentials'}});
- await page.getByRole('button',{name:'Reset password',exact:true}).waitFor();
+ // The control stays visible throughout the pending operation. Wait for React to commit the enabled state, not mere visibility.
+ await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Reset password'&&!b.disabled));
  assert.equal(await page.getByRole('button',{name:'Reset password',exact:true}).isEnabled(),true);
+ assert.equal(await page.getByRole('button',{name:'Resend confirmation',exact:true}).isEnabled(),true);
 });
 
 test('smart planning: loading never appears missing and failed request can retry',async t=>{
